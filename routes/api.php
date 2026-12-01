@@ -20,7 +20,8 @@ use App\Http\Controllers\Api\OperationController;
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/opd', [OpdController::class, 'opd']);
-    Route::get('/opd', [OpdController::class, 'get_opd']);    
+    Route::get('/opd', [OpdController::class, 'get_opd']);
+    Route::post('/opd_waiting_time', [\App\Http\Controllers\Api\OpdWaitingTimeController::class, 'ingest']);
     Route::post('/ipd', [IpdController::class, 'ipd']);
     Route::get('/ipd', [IpdController::class, 'get_ipd']);
     Route::post('/refer', [ReferController::class, 'refer']);

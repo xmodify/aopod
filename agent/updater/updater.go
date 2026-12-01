@@ -18,6 +18,11 @@ import (
 	"aopod-agent/singleinstance"
 )
 
+// RestartEnv marks a process started by the self-updater.
+const RestartEnv = "AOPOD_AGENT_RESTART"
+
+const detachedProcess = 0x00000008
+
 var (
 	LogFunc     func(level, msg string)
 	isUpdating  bool
@@ -232,14 +237,15 @@ func PerformSelfUpdate(downloadURL, targetVersion, taskID string) error {
 	// 4. Release mutex before exiting
 	singleinstance.Release()
 
-	// 5. Launch new binary via temporary batch script after 2s delay
-	batPath := filepath.Join(os.TempDir(), "aopod_restart.bat")
-	batContent := fmt.Sprintf("@echo off\r\ntimeout /t 2 /nobreak >nul\r\nstart \"\" \"%s\"\r\ndel \"%%~f0\"\r\n", currentExe)
-	_ = os.WriteFile(batPath, []byte(batContent), 0755)
-
-	cmd := exec.Command("cmd.exe", "/c", batPath)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	_ = cmd.Start()
+	// 5. Launch the new binary directly (no cmd.exe, so no console window can appear).
+	// The env var makes it wait until this process has exited and freed the web port.
+	cmd := exec.Command(currentExe, "--autostart")
+	cmd.Env = append(os.Environ(), RestartEnv+"=1")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: detachedProcess | syscall.CREATE_NEW_PROCESS_GROUP}
+	if err := cmd.Start(); err != nil {
+		logMsg("ERROR", fmt.Sprintf("[Auto-Update] ❌ เริ่มโปรแกรมเวอร์ชั่นใหม่ไม่สำเร็จ กรุณาเปิดโปรแกรมใหม่: %v", err))
+		return fmt.Errorf("failed to start new exe: %w", err)
+	}
 
 	// 6. Cleanly terminate old process immediately
 	os.Exit(0)

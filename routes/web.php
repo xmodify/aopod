@@ -25,6 +25,7 @@ Route::get('/bms/aemr', [BmsAutoLoginController::class, 'handleLaunch'])->name('
 Route::match(['get','post'],'web', [DashboardController::class, 'index'])->name('web.index');
 Route::get('web/bed_dep/{hospcode}', [DashboardController::class, 'bed_dep']);
 Route::match(['get','post'],'web/opd', [DashboardOPDController::class, 'index']);
+Route::get('web/opd/waiting-data', [\App\Http\Controllers\Web\DashboardOpdWaitingController::class, 'data'])->name('web.opd.waiting-data');
 Route::match(['get','post'],'web/claim', [DashboardClaimController::class, 'index']);
 Route::match(['get','post'],'web/refer', [DashboardReferController::class, 'index']);
 Route::match(['get','post'],'web/operation', [DashboardOperationController::class, 'index']);

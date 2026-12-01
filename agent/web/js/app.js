@@ -490,7 +490,7 @@ async function handleSyncNow() {
       if ((result.opoh_opd?.total_sent || 0) > 0 || (result.opoh_ipd?.total_sent || 0) > 0) {
         opohText = `\n- OPOH: ส่งสำเร็จ OPD ${result.opoh_opd?.total_sent || 0} / IPD ${result.opoh_ipd?.total_sent || 0} รายการ`;
       }
-      alert(`✅ ${result.message}\n- เตียง: ส่งสำเร็จ ${bedText}\n- IPD: ส่งสำเร็จ ${result.ipd?.total_sent || 0} รายการ\n- OPD: ส่งสำเร็จ ${result.opd?.total_sent || 0} รายการ\n- Refer: ส่งสำเร็จ ${result.refer?.total_sent || 0} รายการ\n- ผ่าตัด (Operation): ส่งสำเร็จ ${result.operation?.total_sent || 0} รายการ${opohText}`);
+      alert(`✅ ${result.message}\n- เตียง: ส่งสำเร็จ ${bedText}\n- IPD: ส่งสำเร็จ ${result.ipd?.total_sent || 0} รายการ\n- OPD: ส่งสำเร็จ ${result.opd?.total_sent || 0} รายการ\n- Refer: ส่งสำเร็จ ${result.refer?.total_sent || 0} รายการ\n- ผ่าตัด (Operation): ส่งสำเร็จ ${result.operation?.total_sent || 0} รายการ\n- ระยะเวลารอคอย: ส่งสำเร็จ ${result.waiting?.total_sent || 0} วัน${opohText}`);
     } else {
       alert(`⚠️ การส่งข้อมูล: ${result.message}`);
     }

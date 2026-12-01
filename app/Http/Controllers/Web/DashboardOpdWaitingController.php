@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class DashboardOpdWaitingController extends Controller
+{
+    private const STEPS = ['register', 'wait_screen', 'screen', 'wait_doctor', 'doctor', 'rx', 'lab', 'xray', 'total'];
+
+    /**
+     * GET /web/opd/waiting-data?budget_year=2570&month=11
+     * ส่งผลรวมนาทีและจำนวนราย ให้หน้าเว็บคำนวณค่าเฉลี่ยเอง (รวมหลาย รพ./หลายวันได้ถูกต้อง)
+     * ไม่ระบุ month = รายเดือนทั้งปีงบ, ระบุ month = รายวันของเดือนนั้น
+     */
+    public function data(Request $request)
+    {
+        $request->validate([
+            'budget_year' => ['required', 'integer'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+        ]);
+
+        if (!Schema::hasTable('opd_waiting_time') || !Schema::hasTable('opd_waiting_hour')) {
+            return response()->json(['message' => 'ยังไม่มีตารางระยะเวลารอคอย กรุณากด Upgrade Structure'], 503);
+        }
+
+        $year = DB::table('budget_year')->where('LEAVE_YEAR_ID', $request->integer('budget_year'))->first();
+        if (!$year) {
+            return response()->json(['message' => 'ไม่พบปีงบประมาณ'], 404);
+        }
+
+        $start = substr($year->DATE_BEGIN, 0, 10);
+        $end = substr($year->DATE_END, 0, 10);
+        $unit = 'month';
+
+        if ($request->filled('month')) {
+            $month = $request->integer('month');
+            // เดือนที่ไม่น้อยกว่าเดือนเริ่มปีงบ อยู่ในปีปฏิทินแรก ที่เหลืออยู่ปีถัดไป
+            $calendarYear = (int) substr($start, 0, 4) + ($month >= (int) substr($start, 5, 2) ? 0 : 1);
+            $start = sprintf('%04d-%02d-01', $calendarYear, $month);
+            $end = date('Y-m-t', strtotime($start));
+            $unit = 'day';
+        }
+
+        $period = $unit === 'month' ? 'SUBSTR(vstdate, 1, 7)' : 'SUBSTR(vstdate, 1, 10)';
+        $today = now()->toDateString();
+
+        $hasVersion = Schema::hasColumn('hospital_config', 'hosxp_version');
+        $hospitals = DB::table('hospital_config')
+            ->orderBy('hospcode')
+            ->get(array_merge(['hospcode', 'hospname'], $hasVersion ? ['hosxp_version'] : []))
+            ->map(fn($h) => [
+                'hospcode' => $h->hospcode,
+                'name' => $h->hospname,
+                'version' => $h->hosxp_version ?? null,
+            ]);
+
+        return response()->json([
+            'hospitals' => $hospitals,
+            // เวลาที่ รพ. แต่ละแห่งส่งข้อมูลล่าสุด
+            'updated' => DB::table('opd_waiting_time')
+                ->select('hospcode')
+                ->selectRaw('MAX(updated_at) AS updated_at')
+                ->groupBy('hospcode')
+                ->pluck('updated_at', 'hospcode'),
+            'today' => [
+                'date' => $today,
+                'updated_at' => DB::table('opd_waiting_time')->whereDate('vstdate', $today)->max('updated_at'),
+                'rows' => $this->daily(DB::table('opd_waiting_time')->whereBetween('vstdate', [$today, $today]))
+                    ->groupBy('hospcode', 'dept_type')
+                    ->get(),
+                'hours' => $this->hourly($today, $today),
+            ],
+            'history' => [
+                'start' => $start,
+                'end' => $end,
+                'unit' => $unit,
+                'rows' => $this->daily(DB::table('opd_waiting_time')->whereBetween('vstdate', [$start, $end]))
+                    ->selectRaw("$period AS period")
+                    ->groupBy('hospcode', 'dept_type', DB::raw($period))
+                    ->orderBy('period')
+                    ->get(),
+                // แยกตามวัน/เดือนเดียวกับ rows เพื่อแสดงตารางรายชั่วโมง
+                'hours' => $this->hourly($start, $end, $period),
+            ],
+        ]);
+    }
+
+    private function hourly(string $start, string $end, ?string $period = null): Collection
+    {
+        return $this->daily(DB::table('opd_waiting_hour')->whereBetween('vstdate', [$start, $end]))
+            ->addSelect('visit_hour')
+            ->groupBy('hospcode', 'dept_type', 'visit_hour')
+            ->when($period, fn(Builder $q) => $q->selectRaw("$period AS period")->groupBy(DB::raw($period)))
+            ->orderBy('visit_hour')
+            ->get();
+    }
+
+    private function daily(Builder $query): Builder
+    {
+        $sums = ['SUM(visit_total) AS visit_total'];
+        foreach (self::STEPS as $step) {
+            $sums[] = "SUM({$step}_sum) AS {$step}_sum";
+            $sums[] = "SUM({$step}_cnt) AS {$step}_cnt";
+        }
+
+        return $query->select('hospcode', 'dept_type')->selectRaw(implode(', ', $sums));
+    }
+}

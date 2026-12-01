@@ -49,6 +49,15 @@ class AgentApiController extends Controller
 
         $latestAgentVersion = \App\Http\Controllers\Web\AgentWebController::getLatestAgentVersion();
 
+        $schedule = \App\Models\AgentSchedule::getForHospital($hospcode);
+
+        // ถ้ายังไม่ได้ Upgrade Structure จะส่ง null เพื่อให้ agent คงค่าเดิม
+        try {
+            $hosxpVersion = (string) DB::table('hospital_config')->where('hospcode', $hospcode)->value('hosxp_version');
+        } catch (\Throwable $e) {
+            $hosxpVersion = null;
+        }
+
         return response()->json([
             'status' => 'success',
             'hospital_code' => $hospcode,
@@ -66,6 +75,7 @@ class AgentApiController extends Controller
                 'bed_cron' => MainSetting::get('agent_bed_cron', '*/15 * * * *'),
                 'sync_days_back' => (int)($schedule->sync_days_back ?? 10),
                 'chunk_size' => 200,
+                'hosxp_version' => $hosxpVersion,
                 'province_hospcodes' => $provinceHospitals,
                 'main_sss_hospcode' => MainSetting::get('opoh_hub_hospcode', '10703'),
                 'latest_agent_version' => $latestAgentVersion,

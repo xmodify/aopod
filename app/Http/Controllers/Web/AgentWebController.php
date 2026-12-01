@@ -554,7 +554,7 @@ SQL,
             'start_date' => 'nullable|date_format:Y-m-d',
             'end_date'   => 'nullable|date_format:Y-m-d',
             'modules'    => 'nullable|array',
-            'modules.*'  => 'string|in:opd,ipd,refer,operation,bed,opoh',
+            'modules.*'  => 'string|in:opd,ipd,refer,operation,bed,opoh,waiting',
             'ranges'     => 'nullable|array',
         ]);
 
@@ -584,7 +584,7 @@ SQL,
 
         $modules = $request->input('modules', []);
         if (empty($modules)) {
-            $modules = ['opd', 'ipd', 'refer', 'operation', 'bed'];
+            $modules = ['opd', 'ipd', 'refer', 'operation', 'bed', 'waiting'];
         }
 
         $ranges = $request->input('ranges', []);

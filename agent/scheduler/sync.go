@@ -3,6 +3,7 @@ package scheduler
 import (
 	"bytes"
 	"crypto/tls"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -166,6 +167,12 @@ func PerformSyncSelectiveWithRanges(startDate, endDate string, modules []string,
 		}
 	}
 
+	// 4.1 ระยะเวลารอคอย OPD/ER
+	if shouldSync("waiting") {
+		sDate, eDate := getDates("waiting")
+		summary.Waiting = syncWaitingTime(db, sDate, eDate)
+	}
+
 	// 5. IPD
 	if shouldSync("ipd") {
 		sDate, eDate := getDates("ipd")
@@ -254,7 +261,7 @@ func PerformSyncSelectiveWithRanges(startDate, endDate string, modules []string,
 	}
 
 	summary.DurationMs = time.Since(startTime).Milliseconds()
-	if summary.OPD.TotalFailed > 0 || summary.IPD.TotalFailed > 0 || summary.Refer.TotalFailed > 0 || summary.Operation.TotalFailed > 0 || summary.OpohOPD.TotalFailed > 0 || summary.OpohIPD.TotalFailed > 0 || summary.OpohOperation.TotalFailed > 0 {
+	if summary.OPD.TotalFailed > 0 || summary.IPD.TotalFailed > 0 || summary.Refer.TotalFailed > 0 || summary.Operation.TotalFailed > 0 || summary.OpohOPD.TotalFailed > 0 || summary.OpohIPD.TotalFailed > 0 || summary.OpohOperation.TotalFailed > 0 || len(summary.Waiting.Errors) > 0 {
 		summary.Success = false
 		summary.Message = "ส่งข้อมูลสำเร็จบางส่วน มีบาง Batch ล้มเหลว"
 	} else {
@@ -318,6 +325,9 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 		summary.OPD = opdResult
 		AddLog("INFO", fmt.Sprintf("ส่งข้อมูลผู้ป่วยนอก (OPD): %d วัน สำเร็จ", len(opdRecords)))
 	}
+
+	// 3.1 ระยะเวลารอคอย OPD/ER (opdDaysBack)
+	summary.Waiting = syncWaitingTime(db, opdStart, today)
 
 	// 4. IPD (ipdDaysBack)
 	ipdRecords, err := collector.CollectIPD(db, ipdStart, today)
@@ -391,7 +401,7 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 	return summary, nil
 }
 
-// PerformBedSync runs Category 2: Bed Snapshot.
+// PerformBedSync runs Category 2 (realtime): bed snapshot, plus today's OPD and waiting time.
 func PerformBedSync() (*sender.SyncSummary, error) {
 	syncMutex.Lock()
 	defer syncMutex.Unlock()
@@ -416,11 +426,51 @@ func PerformBedSync() (*sender.SyncSummary, error) {
 		AddLog("ERROR", "[หมวดที่ 2: รายนาที] ดึงข้อมูลสถานะเตียงล้มเหลว: "+err.Error())
 	}
 
+	// ข้อมูลของวันนี้ (Real-time)
+	today := time.Now().Format("2006-01-02")
+	opdRecords, err := collector.CollectOPD(db, today, today)
+	if err != nil {
+		AddLog("ERROR", "[หมวดที่ 2: รายนาที] Query OPD วันนี้ล้มเหลว: "+err.Error())
+	} else if len(opdRecords) > 0 {
+		opdResult, _ := sender.SendChunks(opdRecords, "/api/opd", func(r collector.OpdRecord) string { return r.Vstdate }, "OPD")
+		summary.OPD = opdResult
+		if opdResult.TotalFailed > 0 {
+			AddLog("ERROR", "[หมวดที่ 2: รายนาที] ส่ง OPD วันนี้ล้มเหลว: "+strings.Join(opdResult.Errors, "; "))
+		}
+	}
+	summary.Waiting = syncWaitingTime(db, today, today)
+
 	summary.DurationMs = time.Since(startTime).Milliseconds()
 	lastSyncSummary = summary
 	go SendHeartbeat(summary)
 
 	return summary, nil
+}
+
+// syncWaitingTime ดึงและส่งระยะเวลารอคอย OPD/ER ของช่วงวันที่ที่กำหนด
+func syncWaitingTime(db *sql.DB, startDate, endDate string) sender.BatchResult {
+	version := config.Get().Hospital.HosxpVersion
+	if version == "" {
+		AddLog("WARNING", "ข้ามระยะเวลารอคอย: ยังไม่ได้ระบุรุ่น HOSxP ของ รพ. ที่เซิร์ฟเวอร์กลาง")
+		return sender.BatchResult{}
+	}
+
+	// จับเวลา query เพื่อดูภาระฐานข้อมูลของแต่ละ รพ. จาก log
+	queryStart := time.Now()
+	records, err := collector.CollectWaitingTime(db, version, startDate, endDate)
+	querySeconds := time.Since(queryStart).Seconds()
+	if err != nil {
+		AddLog("ERROR", fmt.Sprintf("เกิดข้อผิดพลาดในการ Query ระยะเวลารอคอย (%s ถึง %s): %s", startDate, endDate, err.Error()))
+		return sender.BatchResult{Errors: []string{err.Error()}}
+	}
+
+	result, _ := sender.SendChunks(records, "/api/opd_waiting_time", func(r collector.WaitingRecord) string { return r.Vstdate }, "WAITING")
+	if result.TotalFailed > 0 {
+		AddLog("ERROR", "ส่งระยะเวลารอคอยล้มเหลว: "+strings.Join(result.Errors, "; "))
+	} else {
+		AddLog("INFO", fmt.Sprintf("ส่งระยะเวลารอคอย (%s %s ถึง %s): %d วัน สำเร็จ (query %.2f วินาที)", strings.ToUpper(version), startDate, endDate, result.TotalSent, querySeconds))
+	}
+	return result
 }
 
 // SendHeartbeat sends live status to central AOPOD server.
@@ -535,6 +585,7 @@ func PollRemoteTasks() {
 			Schedule           *RemoteSchedule `json:"schedule"`
 			ProvinceHospcodes  []string        `json:"province_hospcodes"`
 			LatestAgentVersion string          `json:"latest_agent_version"`
+			HosxpVersion       *string         `json:"hosxp_version"`
 			AgentDownloadURL   string          `json:"agent_download_url"`
 		} `json:"settings"`
 		PendingTask    *struct {
@@ -553,6 +604,17 @@ func PollRemoteTasks() {
 		// Update province hospcodes if provided
 		if len(result.Settings.ProvinceHospcodes) > 0 {
 			collector.SetProvinceHospcodes(result.Settings.ProvinceHospcodes)
+		}
+
+		// รุ่น HOSxP ที่ตั้งไว้ส่วนกลาง (ต้องอัปเดตก่อนทำ pending task)
+		if v := result.Settings.HosxpVersion; v != nil && *v != config.Get().Hospital.HosxpVersion {
+			updated := *config.Get()
+			updated.Hospital.HosxpVersion = *v
+			if err := config.Update(&updated); err != nil {
+				AddLog("ERROR", "บันทึกรุ่น HOSxP ลง config.yaml ล้มเหลว: "+err.Error())
+			} else {
+				AddLog("INFO", fmt.Sprintf("ได้รับรุ่น HOSxP จากส่วนกลาง: %q", *v))
+			}
 		}
 
 		// Apply dynamic remote schedule if provided from central server

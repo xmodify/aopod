@@ -8,7 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const AppVersion = "1.1.4"
+const AppVersion = "1.1.5"
 
 type Config struct {
 	Hospital HospitalConfig `yaml:"hospital" json:"hospital"`
@@ -22,6 +22,8 @@ type HospitalConfig struct {
 	Name      string `yaml:"name" json:"name"`
 	Token     string `yaml:"token" json:"token"`
 	ServerURL string `yaml:"server_url" json:"server_url"`
+	// รุ่น HOSxP (v3 / xe4) รับจากเซิร์ฟเวอร์กลาง ใช้เลือก query ระยะเวลารอคอย
+	HosxpVersion string `yaml:"hosxp_version" json:"hosxp_version"`
 }
 
 type DatabaseConfig struct {

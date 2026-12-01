@@ -36,6 +36,7 @@ type SyncSummary struct {
 	OpohOPD       BatchResult `json:"opoh_opd"`
 	OpohIPD       BatchResult `json:"opoh_ipd"`
 	OpohOperation BatchResult `json:"opoh_operation"`
+	Waiting       BatchResult `json:"waiting"`
 	Message    string      `json:"message"`
 }
 

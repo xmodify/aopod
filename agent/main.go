@@ -59,6 +59,12 @@ func (p *program) Stop(s service.Service) error {
 }
 
 func main() {
+	// หลังอัปเดตตัวเอง รอให้ process เดิมปิดและคืนพอร์ตก่อน
+	if os.Getenv(updater.RestartEnv) != "" {
+		_ = os.Unsetenv(updater.RestartEnv)
+		time.Sleep(2 * time.Second)
+	}
+
 	updater.CleanOldBinary()
 
 	scheduler.InitLogger()

@@ -14,3 +14,20 @@
 - `php artisan db:export-schema-seeds` **เขียน `extracted_schemas.json` ใหม่ทั้งไฟล์จากฐานข้อมูลในเครื่อง** อย่ารันเมื่อฐานข้อมูลยังไม่ตรงกับ JSON เพราะสิ่งที่เพิ่งเพิ่มจะหาย
 - ถ้าตารางมีข้อมูลตั้งต้น ให้ดู `docs/default_seeds.json` ด้วย (คำสั่ง export อัปเดตเฉพาะ `ipd_bed_type` กับ `budget_year` ส่วนอื่นแก้ด้วยมือ และห้ามใส่ค่าลับ)
 - การกด Upgrade Structure และการรัน migrate กับฐานข้อมูลจริง ให้ผู้ใช้เป็นคนทำ
+
+## AOPOD Agent (`agent/`): ห้ามมีหน้าต่าง cmd
+
+บาง รพ. เคยปิดหน้าต่าง cmd แล้ว agent ปิดตามไปด้วย agent จึงต้องทำงานเบื้องหลังโดย**ไม่มีหน้าต่าง cmd หรือ console ใด ๆ**:
+
+- build ด้วย `-H=windowsgui` เสมอ (รันจากโฟลเดอร์ `agent/`):
+  ```bash
+  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o AOPOD-Agent.exe .
+  ```
+- ห้ามเรียก `cmd.exe`, ไฟล์ `.bat` หรือ PowerShell จาก agent รวมถึงตอนอัปเดตตัวเอง ให้สั่งรันไฟล์ exe โดยตรง
+- การซ่อนหน้าต่างภายหลัง (`HideConsoleWindow`) ไม่พอ เพราะบางเครื่องซ่อนไม่ได้
+- log ต้องเขียนลงไฟล์ ห้ามพึ่งข้อความที่แสดงบน console
+
+## การออกเวอร์ชัน agent
+
+- เลขเวอร์ชันอยู่ที่ `AppVersion` ใน `agent/config/config.go` ต้อง commit พร้อม `agent/AOPOD-Agent.exe` ที่ build จากโค้ดเดียวกัน
+- เมื่อเครื่องจริง Git Pull ได้เลขเวอร์ชันใหม่ **agent ทุก รพ. จะอัปเดตตัวเองทันที** ต้องให้ผู้ใช้ยืนยันก่อน push
