@@ -90,10 +90,17 @@ class ExportSchemaSeedsCommand extends Command
 
         // 2. Export default seeds from ipd_bed_type and budget_year
         $this->info('Exporting default seeds...');
-        $seeds = [
-            'ipd_bed_type' => [],
-            'budget_year' => []
-        ];
+        // อัปเดตเฉพาะตารางที่ export ส่วนอื่นในไฟล์ (เช่น main_setting) คงไว้ตามเดิม
+        // ห้าม export main_setting จากฐานข้อมูล เพราะมีค่าลับ (client secret) ที่จะติดเข้า git
+        $seedsFilePath = $docsPath . '/default_seeds.json';
+        $seeds = [];
+        if (file_exists($seedsFilePath)) {
+            $seeds = json_decode(file_get_contents($seedsFilePath), true);
+            if (!is_array($seeds)) {
+                $this->error('docs/default_seeds.json is not valid JSON. Seeds file was left unchanged.');
+                return 1;
+            }
+        }
 
         if (Schema::hasTable('ipd_bed_type')) {
             $seeds['ipd_bed_type'] = DB::table('ipd_bed_type')->get()->map(function ($row) {
@@ -107,7 +114,6 @@ class ExportSchemaSeedsCommand extends Command
             })->toArray();
         }
 
-        $seedsFilePath = $docsPath . '/default_seeds.json';
         file_put_contents($seedsFilePath, json_encode($seeds, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
         $this->info("Seeds exported successfully to: docs/default_seeds.json");
 

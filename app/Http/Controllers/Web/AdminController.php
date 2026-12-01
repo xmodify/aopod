@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
 {
@@ -31,7 +32,16 @@ class AdminController extends Controller
         } catch (\Throwable $e) {
             $hospitals = collect();
         }
-        
+
+        // ถ้ายังไม่ได้ Upgrade Structure (ไม่มีคอลัมน์ hosxp_version) หน้า settings ต้องยังเปิดได้
+        try {
+            $hosxpVersions = DB::table('hospital_config')->pluck('hosxp_version', 'hospcode');
+            $hosxpVersionReady = true;
+        } catch (\Throwable $e) {
+            $hosxpVersions = collect();
+            $hosxpVersionReady = false;
+        }
+
         $mophSettings = [
             'provider_id_active' => \App\Models\MainSetting::get('provider_id_active', config('moph.provider_id_active', 'Y')),
             'health_id_client_id' => \App\Models\MainSetting::get('health_id_client_id', config('moph.health_id.client_id', '')),
@@ -43,7 +53,38 @@ class AdminController extends Controller
             'moph_alert_client_secret' => \App\Models\MainSetting::get('moph_alert_client_secret', config('moph.alert.client_secret', '')),
         ];
 
-        return view('admin.settings', compact('bedTypes', 'hospitals', 'mophSettings'));
+        return view('admin.settings', compact('bedTypes', 'hospitals', 'mophSettings', 'hosxpVersions', 'hosxpVersionReady'));
+    }
+
+    public function updateHosxpVersion(Request $request, $hospcode)
+    {
+        if (!auth()->check() || !auth()->user()->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+
+        $request->validate([
+            'hosxp_version' => ['nullable', 'string', 'in:v3,xe4'],
+        ]);
+
+        $hospital = \App\Models\Hospital::where('hospcode', $hospcode)->firstOrFail();
+
+        try {
+            $query = DB::table('hospital_config')->where('hospcode', $hospcode);
+            $values = ['hosxp_version' => $request->input('hosxp_version')];
+
+            if ($query->exists()) {
+                $query->update($values);
+            } else {
+                DB::table('hospital_config')->insert($values + [
+                    'hospcode' => $hospcode,
+                    'hospname' => $hospital->name,
+                ]);
+            }
+
+            return response()->json(['success' => true, 'message' => 'บันทึกรุ่น HOSxP เรียบร้อยแล้ว']);
+        } catch (\Exception $e) {
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+        }
     }
 
     public function updateMophSettings(Request $request)

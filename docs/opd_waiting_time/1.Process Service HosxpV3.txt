@@ -1,0 +1,105 @@
+SET @start_date = '2025-10-01';
+SET @end_date   = '2026-09-30';
+SET @year_th    = 2569;
+
+SELECT
+  st_agg.hosp_type         AS 'ประเภท รพ.',
+  @year_th                 AS 'ปี พ.ศ.',
+  st_agg.total_visits      AS 'ผู้ป่วย',
+  st_agg.avg_register_min  AS 'ขึ้นบัตร (นาที)',
+  st_agg.avg_wait_screen   AS 'รอคัดกรอง (นาที)',
+  st_agg.avg_screen_min    AS 'คัดกรอง (นาที)',
+  st_agg.avg_wait_doctor   AS 'รอพบแพทย์ (นาที)',
+  st_agg.avg_doctor_time   AS 'พบแพทย์ (นาที)',
+  st_agg.avg_rx_time       AS 'รับยา (นาที)',
+  lab_agg.avg_lab_min      AS 'Lab (นาที)',
+  xray_agg.avg_xray_min    AS 'X-ray (นาที)',
+  st_agg.avg_total_time    AS 'เวลารวม (นาที)'
+FROM (
+  SELECT
+    x.hosp_type,
+    COUNT(*) AS total_visits,
+
+    -- ขึ้นบัตร: service1 (รับบัตร) -> vsttime
+    ROUND(AVG(CASE WHEN x.vt > x.s1 AND TIME_TO_SEC(TIMEDIFF(x.vt, x.s1)) <= 36000
+                   THEN TIME_TO_SEC(TIMEDIFF(x.vt, x.s1)) / 60.0 END), 1) AS avg_register_min,
+
+    -- รอคัดกรอง: vsttime (OPD ตัด 08:00) -> service4 (เริ่มซักประวัติ)
+    ROUND(AVG(CASE WHEN x.s4 > x.t0 AND TIME_TO_SEC(TIMEDIFF(x.s4, x.t0)) <= 36000
+                   THEN TIME_TO_SEC(TIMEDIFF(x.s4, x.t0)) / 60.0 END), 1) AS avg_wait_screen,
+
+    -- คัดกรอง: service4 -> service11 (เวลาส่งตรวจ)
+    ROUND(AVG(CASE WHEN x.s11 > x.s4 AND TIME_TO_SEC(TIMEDIFF(x.s11, x.s4)) <= 36000
+                   THEN TIME_TO_SEC(TIMEDIFF(x.s11, x.s4)) / 60.0 END), 1) AS avg_screen_min,
+
+    -- รอพบแพทย์: service11 -> service5 (แพทย์เริ่มตรวจ)
+    ROUND(AVG(CASE WHEN x.s5 > x.s11 AND TIME_TO_SEC(TIMEDIFF(x.s5, x.s11)) <= 36000
+                   THEN TIME_TO_SEC(TIMEDIFF(x.s5, x.s11)) / 60.0 END), 1) AS avg_wait_doctor,
+
+    -- พบแพทย์: service5 -> service12 (เวลาตรวจเสร็จ)
+    ROUND(AVG(CASE WHEN x.s12 > x.s5 AND TIME_TO_SEC(TIMEDIFF(x.s12, x.s5)) <= 36000
+                   THEN TIME_TO_SEC(TIMEDIFF(x.s12, x.s5)) / 60.0 END), 1) AS avg_doctor_time,
+
+    -- รับยา: service12 -> service19
+    ROUND(AVG(CASE WHEN x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000
+                   THEN TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) / 60.0 END), 1) AS avg_rx_time,
+
+    -- เวลารวม: เวลาเริ่ม -> service19 / service12 / service5
+    ROUND(AVG(CASE WHEN x.et > x.t0 AND TIME_TO_SEC(TIMEDIFF(x.et, x.t0)) <= 36000
+                   THEN TIME_TO_SEC(TIMEDIFF(x.et, x.t0)) / 60.0 END), 1) AS avg_total_time
+
+  FROM (
+    SELECT
+      IF(o.main_dep = '130', 'ER', 'OPD') AS hosp_type,
+      st.vsttime AS vt,
+      IF(o.main_dep = '130', st.vsttime, GREATEST(st.vsttime, '08:00:00')) AS t0,
+      NULLIF(st.service1 , '00:00:00') AS s1,
+      NULLIF(st.service4 , '00:00:00') AS s4,
+      NULLIF(st.service5 , '00:00:00') AS s5,
+      NULLIF(st.service11, '00:00:00') AS s11,
+      NULLIF(st.service12, '00:00:00') AS s12,
+      NULLIF(st.service19, '00:00:00') AS s19,
+      COALESCE(NULLIF(st.service19,'00:00:00'),
+               NULLIF(st.service12,'00:00:00'),
+               NULLIF(st.service5 ,'00:00:00')) AS et
+    FROM service_time st
+    JOIN ovst o ON o.vn = st.vn
+    WHERE st.vstdate BETWEEN @start_date AND @end_date
+      AND st.vsttime IS NOT NULL
+      AND st.service5 IS NOT NULL
+      AND st.service5 <> '00:00:00'          -- เฉพาะที่มีเวลาแพทย์ตรวจ
+  ) x
+  GROUP BY x.hosp_type
+) st_agg
+
+-- Lab Turnaround Time (นาที)
+LEFT JOIN (
+  SELECT
+    IF(o.main_dep = '130', 'ER', 'OPD') AS hosp_type,
+    ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1) AS avg_lab_min
+  FROM lab_head lh
+  JOIN ovst o ON o.vn = lh.vn
+  WHERE lh.order_date BETWEEN @start_date AND @end_date
+    AND lh.report_date = lh.order_date
+    AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL
+    AND lh.report_time >= lh.order_time
+    AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000
+  GROUP BY IF(o.main_dep = '130', 'ER', 'OPD')
+) lab_agg ON lab_agg.hosp_type = st_agg.hosp_type
+
+-- X-ray Turnaround Time (นาที)
+LEFT JOIN (
+  SELECT
+    IF(o.main_dep = '130', 'ER', 'OPD') AS hosp_type,
+    ROUND(AVG(TIME_TO_SEC(TIMEDIFF(xr.report_time, xr.request_time)) / 60.0), 1) AS avg_xray_min
+  FROM xray_report xr
+  JOIN ovst o ON o.vn = xr.vn
+  WHERE xr.request_date BETWEEN @start_date AND @end_date
+    AND xr.report_date = xr.request_date
+    AND xr.request_time IS NOT NULL AND xr.report_time IS NOT NULL
+    AND xr.report_time >= xr.request_time
+    AND TIME_TO_SEC(TIMEDIFF(xr.report_time, xr.request_time)) BETWEEN 60 AND 36000
+  GROUP BY IF(o.main_dep = '130', 'ER', 'OPD')
+) xray_agg ON xray_agg.hosp_type = st_agg.hosp_type
+
+ORDER BY FIELD(st_agg.hosp_type, 'OPD', 'ER');

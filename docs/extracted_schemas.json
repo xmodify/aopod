@@ -732,6 +732,13 @@
                 "default": null,
                 "extra": ""
             },
+            "hosxp_version": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
             "updated_at": {
                 "type": "timestamp",
                 "null": "YES",
