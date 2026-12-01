@@ -55,8 +55,22 @@ class OpdWaitingTimeController extends Controller
                 $rules["{$set}.*.{$step}_cnt"] = ['nullable', 'integer', 'min:0'];
             }
         }
-        foreach ($request->input('records') as $record) {
-            Validator::make((array) $record, $rules)->validate();
+        // HOSxP บางรายมีเวลามารับบริการเกิน 23:59 (คอลัมน์ TIME เก็บได้) ตัดเฉพาะแถวรายชั่วโมงนั้น
+        // ไม่ปฏิเสธข้อมูลทั้งช่วง ยอดรายวันยังนับรายเหล่านี้อยู่
+        $input = array_map(function ($record) {
+            $record = (array) $record;
+            if (is_array($record['hours'] ?? null)) {
+                $record['hours'] = array_values(array_filter(
+                    $record['hours'],
+                    fn($row) => !(is_numeric($row['visit_hour'] ?? null) && $row['visit_hour'] > 23)
+                ));
+            }
+
+            return $record;
+        }, $request->input('records'));
+
+        foreach ($input as $record) {
+            Validator::make($record, $rules)->validate();
         }
 
         $hospcode = $hospital->hospcode;
@@ -66,7 +80,7 @@ class OpdWaitingTimeController extends Controller
         $hours = [];
 
         // วันที่ซ้ำใน payload: รายการหลังทับรายการแรก
-        $records = collect($request->input('records'))->keyBy('vstdate');
+        $records = collect($input)->keyBy('vstdate');
 
         foreach ($records as $vstdate => $record) {
             $dates[] = $vstdate;

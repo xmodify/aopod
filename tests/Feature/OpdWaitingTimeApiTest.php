@@ -58,6 +58,20 @@ class OpdWaitingTimeApiTest extends TestCase
         $this->assertSame(1, DB::table('opd_waiting_time')->where('hospcode', '10985')->count());
     }
 
+    public function test_hour_beyond_23_is_skipped_without_rejecting_the_day(): void
+    {
+        $this->actingAsHospital('10966');
+        $row = ['dept_type' => 'OPD', 'visit_total' => 1];
+
+        $this->postJson('/api/opd_waiting_time', $this->day(
+            [['dept_type' => 'OPD', 'visit_total' => 2]],
+            [$row + ['visit_hour' => 8], $row + ['visit_hour' => 24]]
+        ))->assertOk()->assertJsonPath('hour_rows', 1);
+
+        $this->assertSame([8], DB::table('opd_waiting_hour')->pluck('visit_hour')->map(fn($h) => (int) $h)->all());
+        $this->assertEquals(2, DB::table('opd_waiting_time')->value('visit_total'));
+    }
+
     public function test_invalid_department_is_rejected(): void
     {
         $this->actingAsHospital('10703');
