@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 class OpdWaitingTimeController extends Controller
 {
@@ -35,24 +36,28 @@ class OpdWaitingTimeController extends Controller
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
+        $request->validate(['records' => ['required', 'array', 'min:1']]);
+
+        // ตรวจทีละวัน: กฎแบบ records.*.hours.* กับทั้งก้อนจะช้าขึ้นแบบยกกำลังสองจน agent หมดเวลารอ
         $rules = [
-            'records' => ['required', 'array', 'min:1'],
-            'records.*.vstdate' => ['required', 'date_format:Y-m-d'],
-            'records.*.daily' => ['present', 'array'],
-            'records.*.daily.*.dept_type' => ['required', 'in:OPD,ER'],
-            'records.*.daily.*.visit_total' => ['required', 'integer', 'min:0'],
-            'records.*.hours' => ['present', 'array'],
-            'records.*.hours.*.dept_type' => ['required', 'in:OPD,ER'],
-            'records.*.hours.*.visit_hour' => ['required', 'integer', 'between:0,23'],
-            'records.*.hours.*.visit_total' => ['required', 'integer', 'min:0'],
+            'vstdate' => ['required', 'date_format:Y-m-d'],
+            'daily' => ['present', 'array'],
+            'daily.*.dept_type' => ['required', 'in:OPD,ER'],
+            'daily.*.visit_total' => ['required', 'integer', 'min:0'],
+            'hours' => ['present', 'array'],
+            'hours.*.dept_type' => ['required', 'in:OPD,ER'],
+            'hours.*.visit_hour' => ['required', 'integer', 'between:0,23'],
+            'hours.*.visit_total' => ['required', 'integer', 'min:0'],
         ];
         foreach (['daily', 'hours'] as $set) {
             foreach (self::STEPS as $step) {
-                $rules["records.*.{$set}.*.{$step}_sum"] = ['nullable', 'numeric', 'min:0'];
-                $rules["records.*.{$set}.*.{$step}_cnt"] = ['nullable', 'integer', 'min:0'];
+                $rules["{$set}.*.{$step}_sum"] = ['nullable', 'numeric', 'min:0'];
+                $rules["{$set}.*.{$step}_cnt"] = ['nullable', 'integer', 'min:0'];
             }
         }
-        $request->validate($rules);
+        foreach ($request->input('records') as $record) {
+            Validator::make((array) $record, $rules)->validate();
+        }
 
         $hospcode = $hospital->hospcode;
         $now = now();
