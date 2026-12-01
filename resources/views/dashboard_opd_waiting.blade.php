@@ -155,8 +155,14 @@
             <option value="{{ $num }}">{{ $name }}</option>
           @endforeach
         </select>
+        <select class="form-select w-auto" id="wtDayType" aria-label="ประเภทวัน">
+          <option value="work" selected>วันทำการ</option>
+          <option value="off">วันหยุด</option>
+          <option value="all">ทุกวัน</option>
+        </select>
         <button type="submit" class="btn btn-primary">ค้นหา</button>
       </form>
+      <div class="small text-secondary text-end mt-1" id="wtDayNote"></div>
     </div>
   </section>
 
@@ -303,6 +309,9 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const round = v => v === null ? null : Math.round(v * 10) / 10;
   const dept = () => root.querySelector('input[name="wtDept"]:checked').value;
+  // OPD ดูวันทำการเป็นค่าตั้งต้น ส่วน ER ให้บริการทุกวัน
+  const defaultDayType = () => dept() === 'ER' ? 'all' : 'work';
+  const dayLabel = () => ({ work: ' (วันทำการ)', off: ' (วันหยุด)', all: ' (ทุกวัน)' })[data.history.day_type];
   const selected = () => root.querySelector('.wt-pill.active');
 
   // รวมผลรวมนาทีและจำนวนรายก่อน แล้วจึงหารเป็นค่าเฉลี่ย
@@ -419,7 +428,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const all = total(rows);
     const yearName = $id('wtYear').selectedOptions[0].textContent.trim();
     const monthName = $id('wtMonth').value ? ' เดือน' + $id('wtMonth').selectedOptions[0].textContent.trim() : '';
-    $id('wtCompareTitle').textContent = `เทียบระยะเวลารอคอย ${dept()} ราย รพ. ${yearName}${monthName}`;
+    $id('wtCompareTitle').textContent = `เทียบระยะเวลารอคอย ${dept()} ราย รพ. ${yearName}${monthName}${dayLabel()}`;
+    $id('wtDayNote').textContent = data.history.day_type === 'all' ? ''
+      : data.history.holidays ? `วันหยุด = เสาร์ อาทิตย์ และวันหยุดในปฏิทิน ${num(data.history.holidays)} วัน`
+        : 'ช่วงนี้ยังไม่มีวันหยุดราชการในปฏิทิน จึงแยกได้เฉพาะเสาร์ อาทิตย์';
 
     $id('wtCompareTable').querySelector('tbody').innerHTML = pills.map(p =>
       compareRow(p.dataset.code, hospitalName(p), '', total(rows.filter(r => r.hospcode === p.dataset.code)))
@@ -575,11 +587,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const version = data.hospitals.find(h => h.hospcode === code)?.version;
     const yearName = $id('wtYear').selectedOptions[0].textContent.trim();
     const monthName = $id('wtMonth').value ? ' เดือน' + $id('wtMonth').selectedOptions[0].textContent.trim() : '';
-    const title = `[${code}] ข้อมูลระยะเวลารอคอย ${dept()} โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}`;
+    const title = `[${code}] ข้อมูลระยะเวลารอคอย ${dept()} โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
 
     $id('wtPanel').style.setProperty('--hosp', pill.dataset.color);
     $id('wtTitle').textContent = title + (version ? ` [${version.toUpperCase()}]` : '');
-    $id('wtHourTitle').textContent = `[${code}] ระยะเวลารอคอย ${dept()} รายชั่วโมง โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}`;
+    $id('wtHourTitle').textContent = `[${code}] ระยะเวลารอคอย ${dept()} รายชั่วโมง โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
     $id('wtHospUpdate').textContent = 'Update ' + dateTime(data.updated[code]);
 
     const match = r => r.hospcode === code && r.dept_type === dept();
@@ -684,7 +696,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function load() {
     const mine = ++requestNo;
-    const params = new URLSearchParams({ budget_year: $id('wtYear').value });
+    const params = new URLSearchParams({ budget_year: $id('wtYear').value, day_type: $id('wtDayType').value });
     if ($id('wtMonth').value) params.set('month', $id('wtMonth').value);
     $id('wtStatus').textContent = '';
     try {
@@ -703,7 +715,16 @@ document.addEventListener('DOMContentLoaded', () => {
     pills.forEach(p => p.classList.toggle('active', p === pill));
     if (data) renderHospital();
   }));
-  root.querySelectorAll('input[name="wtDept"]').forEach(el => el.addEventListener('change', render));
+  root.querySelectorAll('input[name="wtDept"]').forEach(el => el.addEventListener('change', () => {
+    // เปลี่ยนแผนกแล้วกลับไปใช้ประเภทวันตั้งต้นของแผนกนั้น
+    if ($id('wtDayType').value !== defaultDayType()) {
+      $id('wtDayType').value = defaultDayType();
+      load();
+      return;
+    }
+    render();
+  }));
+  $id('wtDayType').addEventListener('change', () => load());
   root.querySelectorAll('input[name="wtHeat"]').forEach(el => el.addEventListener('change', () => {
     if (!data) return;
     renderHeat(data.history.hours.filter(r => r.hospcode === selected().dataset.code && r.dept_type === dept()));

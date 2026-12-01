@@ -65,6 +65,12 @@ Route::middleware('auth:web')->group(function () {
 // Manage Area Protected Routes (Admin Only)
 Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::get('/manage/settings', [AdminController::class, 'settings'])->name('manage.settings');
+    // ปฏิทินวันหยุด (แท็บในหน้าตั้งค่าระบบ)
+    Route::get('/manage/settings/holidays', [\App\Http\Controllers\Web\HolidayController::class, 'index'])->name('manage.holidays.index');
+    Route::get('/manage/settings/holidays/preview', [\App\Http\Controllers\Web\HolidayController::class, 'preview'])->name('manage.holidays.preview');
+    Route::post('/manage/settings/holidays', [\App\Http\Controllers\Web\HolidayController::class, 'store'])->name('manage.holidays.store');
+    Route::post('/manage/settings/holidays/import', [\App\Http\Controllers\Web\HolidayController::class, 'import'])->name('manage.holidays.import');
+    Route::delete('/manage/settings/holidays/{date}', [\App\Http\Controllers\Web\HolidayController::class, 'destroy'])->name('manage.holidays.destroy');
     Route::post('/manage/settings/moph', [AdminController::class, 'updateMophSettings'])->name('manage.settings.moph');
     Route::get('/manage/settings/upgrade-stream', [AdminController::class, 'upgradeStructureStream'])->name('manage.settings.upgrade-stream');
     Route::post('/manage/settings/upgrade-structure', [AdminController::class, 'upgradeStructure'])->name('manage.settings.upgrade-structure');

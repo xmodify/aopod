@@ -23,7 +23,10 @@ class DashboardOpdWaitingController extends Controller
         $request->validate([
             'budget_year' => ['required', 'integer'],
             'month' => ['nullable', 'integer', 'between:1,12'],
+            // ประเภทวัน: ทุกวัน / วันทำการ / วันหยุด (เสาร์-อาทิตย์ และตาราง holiday)
+            'day_type' => ['nullable', 'in:all,work,off'],
         ]);
+        $dayType = $request->input('day_type') ?: 'all';
 
         if (!Schema::hasTable('opd_waiting_time') || !Schema::hasTable('opd_waiting_hour')) {
             return response()->json(['message' => 'ยังไม่มีตารางระยะเวลารอคอย กรุณากด Upgrade Structure'], 503);
@@ -84,7 +87,7 @@ class DashboardOpdWaitingController extends Controller
             'previous' => [
                 'start' => $previousStart,
                 'end' => $previousEnd,
-                'rows' => $this->daily(DB::table('opd_waiting_time')->whereBetween('vstdate', [$previousStart, $previousEnd]))
+                'rows' => $this->daily($this->ofDayType(DB::table('opd_waiting_time')->whereBetween('vstdate', [$previousStart, $previousEnd]), $previousStart, $previousEnd, $dayType))
                     ->groupBy('hospcode', 'dept_type')
                     ->get(),
             ],
@@ -92,20 +95,51 @@ class DashboardOpdWaitingController extends Controller
                 'start' => $start,
                 'end' => $end,
                 'unit' => $unit,
-                'rows' => $this->daily(DB::table('opd_waiting_time')->whereBetween('vstdate', [$start, $end]))
+                'rows' => $this->daily($this->ofDayType(DB::table('opd_waiting_time')->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType))
                     ->selectRaw("$period AS period")
                     ->groupBy('hospcode', 'dept_type', DB::raw($period))
                     ->orderBy('period')
                     ->get(),
                 // แยกตามวัน/เดือนเดียวกับ rows เพื่อแสดงตารางรายชั่วโมง
-                'hours' => $this->hourly($start, $end, $period),
+                'hours' => $this->hourly($start, $end, $period, $dayType),
+                'day_type' => $dayType,
+                // จำนวนวันหยุดราชการที่บันทึกไว้ในช่วง (0 = ยังไม่ได้กรอกปฏิทิน)
+                'holidays' => count($this->holidays($start, $end)),
             ],
         ]);
     }
 
-    private function hourly(string $start, string $end, ?string $period = null): Collection
+    private function holidays(string $start, string $end): array
     {
-        return $this->daily(DB::table('opd_waiting_hour')->whereBetween('vstdate', [$start, $end]))
+        if (!Schema::hasTable('holiday')) {
+            return [];
+        }
+
+        return DB::table('holiday')->whereBetween('holiday_date', [$start, $end])->pluck('holiday_date')
+            ->map(fn($d) => substr($d, 0, 10))->all();
+    }
+
+    /** กรองตามประเภทวัน โดยแยกที่ตอนทำรายงาน ข้อมูลที่ รพ. ส่งมายังเก็บครบทุกวัน */
+    private function ofDayType(Builder $query, string $start, string $end, string $dayType): Builder
+    {
+        if ($dayType === 'all') {
+            return $query;
+        }
+
+        $off = array_fill_keys($this->holidays($start, $end), true);
+        for ($t = strtotime($start); $t <= strtotime($end); $t = strtotime('+1 day', $t)) {
+            if (date('N', $t) >= 6) {
+                $off[date('Y-m-d', $t)] = true;
+            }
+        }
+        $dates = array_keys($off);
+
+        return $dayType === 'off' ? $query->whereIn('vstdate', $dates) : $query->whereNotIn('vstdate', $dates);
+    }
+
+    private function hourly(string $start, string $end, ?string $period = null, string $dayType = 'all'): Collection
+    {
+        return $this->daily($this->ofDayType(DB::table('opd_waiting_hour')->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType))
             ->addSelect('visit_hour')
             ->groupBy('hospcode', 'dept_type', 'visit_hour')
             ->when($period, fn(Builder $q) => $q->selectRaw("$period AS period")->groupBy(DB::raw($period)))

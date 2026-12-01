@@ -71,6 +71,25 @@ class OpdWaitingDashboardTest extends TestCase
         $this->assertSame([], $year['rows']);
     }
 
+    public function test_day_type_separates_working_days_from_weekends_and_holidays(): void
+    {
+        // 2026-11-01 เป็นวันอาทิตย์, 2026-11-02 เป็นวันจันทร์
+        $url = '/web/opd/waiting-data?budget_year=2570&month=11&day_type=';
+        $periods = fn(string $type) => array_column($this->getJson($url . $type)->assertOk()->json('history.rows'), 'period');
+
+        // ยังไม่มีตาราง holiday: แยกได้เฉพาะเสาร์อาทิตย์
+        $this->assertSame(['2026-11-02'], $periods('work'));
+        $this->assertSame(['2026-11-01'], $periods('off'));
+
+        (require database_path('migrations/2026_12_02_000001_create_holiday_table.php'))->up();
+        DB::table('holiday')->insert(['holiday_date' => '2026-11-02', 'name' => 'วันหยุดทดสอบ']);
+
+        $this->assertSame([], $periods('work'));
+        $this->assertSame(['2026-11-01', '2026-11-02'], $periods('off'));
+        $this->assertSame(['2026-11-01', '2026-11-02'], $periods('all'));
+        $this->getJson($url . 'xx')->assertStatus(422);
+    }
+
     public function test_today_includes_its_own_hourly_rows(): void
     {
         $today = now()->toDateString();

@@ -695,6 +695,53 @@
             }
         }
     },
+    "holiday": {
+        "columns": {
+            "holiday_date": {
+                "type": "date",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "name": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "source": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "",
+                "default": "manual",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "holiday_date"
+                ]
+            }
+        }
+    },
     "hospital_config": {
         "columns": {
             "hospcode": {

@@ -24,6 +24,11 @@
                         <i class="fa-solid fa-shield-halved"></i> ตั้งค่าระบบ Login
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link fw-bold px-4 py-2.5 d-flex align-items-center gap-2" id="holiday-tab" data-bs-toggle="tab" data-bs-target="#holiday" type="button" role="tab" aria-controls="holiday" aria-selected="false" style="border-radius: 12px; transition: all 0.2s;">
+                        <i class="fa-solid fa-calendar-days"></i> ปฏิทินวันหยุด
+                    </button>
+                </li>
             </ul>
 
             <div class="tab-content" id="settingsTabContent">
@@ -302,6 +307,9 @@
                         </form>
                     </div>
                 </div>
+
+                {{-- Tab 4: ปฏิทินวันหยุด --}}
+                @include('admin.settings_holiday')
             </div> {{-- End tab-content --}}
 
             </div>
