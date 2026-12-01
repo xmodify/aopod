@@ -43,6 +43,7 @@
 <style>
   #ipdCompareTable th:first-child, #ipdCompareTable td:first-child { position: sticky; left: 0; background: #fff; white-space: nowrap; z-index: 1; }
   #ipdCompareTable thead th:first-child { background: #d9e8fb; }
+  #ipdCompareTable tr.table-light td:first-child { background: var(--bs-table-bg); }
 </style>
 <section id="ipdCompare" class="pb-3">
   <div class="container-fluid">
