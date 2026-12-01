@@ -128,6 +128,8 @@ class DashboardController extends Controller
                     END AS month,
                     SUM(i.an_total) AS an_total,
                     SUM(i.admdate) AS admdate,
+                    MAX(h.bed_report) AS bed_report,
+                    MONTH(MAX(i.dchdate)) AS month_no,
                     ROUND((SUM(i.admdate) * 100) / 
                         (h.bed_report *
                             CASE 
@@ -171,9 +173,28 @@ class DashboardController extends Controller
         $ipd_10703 = getIpdSummary(10703, $start_date, $end_date);
         // END ----------------------------------------------------------------------------------------------
 
+        // ตารางเทียบเลือกดูเฉพาะเดือนได้ (ว่าง = ทั้งปีงบ)
+        $month = (int) $request->input('month');
+        $month = $month >= 1 && $month <= 12 ? $month : null;
+        $compare_days = $diff_days;
+        if ($month) {
+            // เดือน ต.ค.-ธ.ค. อยู่ปีปฏิทินแรกของปีงบ เดือนปัจจุบันนับถึงวันนี้ตามสูตรรายเดือนเดิม
+            $first = Carbon::create(Carbon::parse($start_date)->year + ($month >= 10 ? 0 : 1), $month, 1);
+            $compare_days = $first->isSameMonth(Carbon::today()) ? Carbon::today()->day : $first->daysInMonth;
+        }
+
+        // ข้อมูลรายเดือนของทุก รพ. สำหรับตารางเทียบ
+        $ipdMonths = [
+            '10985' => $ipd_10985, '10986' => $ipd_10986, '10987' => $ipd_10987, '10988' => $ipd_10988,
+            '10989' => $ipd_10989, '10990' => $ipd_10990, '10703' => $ipd_10703,
+        ];
+
 
 
         return view('dashboard', compact(
+            'ipdMonths',
+            'month',
+            'compare_days',
             'budget_year_select',
             'budget_year',
             'diff_days',
