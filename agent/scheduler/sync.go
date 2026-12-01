@@ -464,7 +464,8 @@ func syncWaitingTime(db *sql.DB, startDate, endDate string) sender.BatchResult {
 		return sender.BatchResult{Errors: []string{err.Error()}}
 	}
 
-	result, _ := sender.SendChunks(records, "/api/opd_waiting_time", func(r collector.WaitingRecord) string { return r.Vstdate }, "WAITING")
+	// หนึ่ง record คือหนึ่งวันพร้อมรายชั่วโมง ส่งทีละ 7 วันเพื่อไม่ให้เซิร์ฟเวอร์ตอบไม่ทัน
+	result := sender.SendChunksOf(records, 7, "/api/opd_waiting_time", func(r collector.WaitingRecord) string { return r.Vstdate }, "WAITING")
 	if result.TotalFailed > 0 {
 		AddLog("ERROR", "ส่งระยะเวลารอคอยล้มเหลว: "+strings.Join(result.Errors, "; "))
 	} else {

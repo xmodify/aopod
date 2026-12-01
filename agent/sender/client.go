@@ -66,6 +66,28 @@ func SendChunks[T any](records []T, endpoint string, dateGetter func(item T) str
 	return SendWrappedChunks(records, "records", endpoint, dateGetter, prefix)
 }
 
+// SendChunksOf sends records in batches of a fixed size, for endpoints whose records are large.
+func SendChunksOf[T any](records []T, size int, endpoint string, dateGetter func(item T) string, prefix string) BatchResult {
+	total := BatchResult{Errors: []string{}}
+	for i := 0; i < len(records); i += size {
+		end := i + size
+		if end > len(records) {
+			end = len(records)
+		}
+		r, err := SendChunks(records[i:end], endpoint, dateGetter, prefix)
+		if err != nil {
+			total.TotalFailed += end - i
+			total.Errors = append(total.Errors, err.Error())
+			continue
+		}
+		total.TotalSent += r.TotalSent
+		total.TotalFailed += r.TotalFailed
+		total.Batches += r.Batches
+		total.Errors = append(total.Errors, r.Errors...)
+	}
+	return total
+}
+
 // SendWrappedChunks sends any slice of records wrapped under payloadKey in batches of chunkSize to target URL.
 func SendWrappedChunks[T any](records []T, payloadKey, endpoint string, dateGetter func(item T) string, prefix string) (BatchResult, error) {
 	cfg := config.Get()
