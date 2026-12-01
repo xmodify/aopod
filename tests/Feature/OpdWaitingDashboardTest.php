@@ -60,6 +60,17 @@ class OpdWaitingDashboardTest extends TestCase
             ->assertJsonPath('history.end', '2027-02-28');
     }
 
+    public function test_previous_period_is_the_month_or_budget_year_before(): void
+    {
+        $month = $this->getJson('/web/opd/waiting-data?budget_year=2570&month=11')->assertOk()->json('previous');
+        $this->assertSame(['2026-10-01', '2026-10-31'], [$month['start'], $month['end']]);
+        $this->assertEquals(100, $month['rows'][0]['total_sum']);
+
+        $year = $this->getJson('/web/opd/waiting-data?budget_year=2570')->assertOk()->json('previous');
+        $this->assertSame(['2025-10-01', '2026-09-30'], [$year['start'], $year['end']]);
+        $this->assertSame([], $year['rows']);
+    }
+
     public function test_today_includes_its_own_hourly_rows(): void
     {
         $today = now()->toDateString();

@@ -10,14 +10,18 @@
     '10990' => ['ลืออำนาจ', '#10b981'],
     '10703' => ['อำนาจเจริญ', '#f43f5e'],
   ];
+  // เรียงตามลำดับที่ผู้ป่วยเดินหลังขึ้นบัตร
   $wtSteps = [
-    'register' => ['ขึ้นบัตร', 'dent', '#ab47bc', 'fa-id-card'],
-    'wait_screen' => ['รอคัดกรอง', 'phy', '#ff7043', 'fa-hourglass-half'],
-    'screen' => ['คัดกรอง', 'anc', '#ec407a', 'fa-heart-pulse'],
-    'wait_doctor' => ['รอพบแพทย์', 'hm', '#26a69a', 'fa-clock'],
-    'doctor' => ['พบแพทย์', 'tele', '#26c6da', 'fa-user-doctor'],
-    'rx' => ['รับยา', 'oapp', '#66bb6a', 'fa-pills'],
+    'wait_screen' => ['รอซักประวัติ', 'phy', '#ff7043', 'fa-hourglass-half'],
+    'screen' => ['ซักประวัติ', 'anc', '#ec407a', 'fa-heart-pulse'],
+    'wait_doctor' => ['รอแพทย์ตรวจ', 'hm', '#26a69a', 'fa-clock'],
+    'doctor' => ['ตรวจรักษา', 'tele', '#26c6da', 'fa-user-doctor'],
+    'rx' => ['รอรับยา', 'oapp', '#66bb6a', 'fa-pills'],
   ];
+  // ตารางเทียบ รพ. : คอลัมน์เวลาให้บริการซ่อนไว้จนกว่าจะกด "ดูทุกคอลัมน์"
+  $wtColumns = ['total' => 'เวลารวม'] + array_map(fn($s) => $s[0], $wtSteps) + ['lab' => 'รอผล Lab', 'xray' => 'รอ X-ray'];
+  $wtExtra = ['screen', 'doctor'];
+  $wtTips = ['rx' => 'V3 นับถึงห้องยาคีย์ยาเสร็จ, XE4 นับถึงจ่ายยา จึงเทียบข้ามรุ่นไม่ได้', 'xray' => 'V3 (OPD) นับถึงถ่ายเสร็จ, XE4 นับถึงรายงานผล', 'lab' => 'สั่งตรวจถึงรายงานผล เฉพาะรายที่สั่งตรวจ'];
 @endphp
 
 <style>
@@ -35,7 +39,8 @@
   #waitingTime .wt-unit { font-size: .95rem; font-weight: 600; margin: 0 .15rem; }
   #waitingTime .wt-heat { font-size: .8rem; text-align: center; white-space: nowrap; }
   #waitingTime .wt-heat thead tr:first-child th:first-child, #waitingTime .wt-heat tbody td:first-child { position: sticky; left: 0; background: #fff; text-align: left; }
-  #waitingTime [data-open], #waitingTime #wtTodayTable tbody tr { cursor: pointer; }
+  #waitingTime [data-open], #waitingTime .wt-compare tbody tr[data-code] { cursor: pointer; }
+  #waitingTime:not(.wt-all) .wt-extra { display: none; }
 </style>
 
 <div id="waitingTime" data-url="{{ url('web/opd/waiting-data') }}">
@@ -66,7 +71,7 @@
               </div>
             </div>
             <div class="d-flex justify-content-between align-items-center text-center">
-              @foreach (['total' => ['เวลารวม', 'text-dark'], 'lab' => ['Lab', 'text-primary'], 'xray' => ['X-ray', 'text-success']] as $key => [$label, $color])
+              @foreach (['total' => ['เวลารวม', 'text-dark'], 'lab' => ['รอผล Lab', 'text-primary'], 'xray' => ['รอ X-ray', 'text-success']] as $key => [$label, $color])
                 @if (!$loop->first)
                   <div class="vr mx-2 d-none d-sm-block" style="opacity:0.15;"></div>
                 @endif
@@ -86,7 +91,7 @@
         </div>
 
         @foreach ($wtSteps as $key => [$label, $theme, $color, $icon])
-          <div class="col-12 col-sm-6 col-lg-4 col-xl-2">
+          <div class="col-12 col-sm-6 col-lg-4 col-xl">
             <div class="card card-theme-{{ $theme }} card-hover glass p-3 h-100" data-open="{{ $key }}" role="button" tabindex="0" aria-label="ดู{{ $label }}วันนี้ราย รพ.">
               <div class="d-flex align-items-center justify-content-between mb-3">
                 <h6 class="mb-0 fw-bold" style="color: {{ $color }};">{{ $label }} (เฉลี่ย)</h6>
@@ -115,27 +120,14 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body py-3">
+          <div class="d-flex justify-content-end mb-2"><button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button></div>
           <div class="table-responsive">
-            <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-1 bg-white" style="font-size: .85rem;" id="wtTodayTable">
-              <thead style="background-color:#d9e8fb;">
-                <tr class="text-center text-primary fw-semibold">
-                  <th class="text-start align-middle" rowspan="2">โรงพยาบาล</th>
-                  <th class="align-middle" rowspan="2">Visit (ราย)</th>
-                  <th colspan="{{ count($wtSteps) + 3 }}">เวลาเฉลี่ย (นาที)</th>
-                </tr>
-                <tr class="text-center text-primary fw-semibold">
-                  <th data-col="total">เวลารวม</th>
-                  @foreach ($wtSteps as $key => [$label])
-                    <th data-col="{{ $key }}">{{ $label }}</th>
-                  @endforeach
-                  <th data-col="lab">Lab</th>
-                  <th data-col="xray">X-ray</th>
-                </tr>
-              </thead>
+            <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-1 bg-white wt-compare" style="font-size: .85rem;" id="wtTodayTable">
+              @include('dashboard_opd_waiting_head')
               <tbody></tbody>
             </table>
           </div>
-          <div class="small text-secondary mb-3">คลิกแถวเพื่อดูแนวโน้มรายชั่วโมงของ รพ. นั้น ชี้ที่ตัวเลขเพื่อดูเวลาและจำนวนราย</div>
+          <div class="small text-secondary mb-3">คลิกแถวเพื่อดูรายชั่วโมงของ รพ. นั้น ชี้ที่ตัวเลขเพื่อดูจำนวนราย ตัวแดงคือช่วงรอที่นานสุด</div>
 
           <h6 class="fw-bold text-primary" id="wtTodayHourTitle"></h6>
           @include('dashboard_opd_waiting_steps', ['name' => 'wtTodayStep'])
@@ -168,6 +160,28 @@
     </div>
   </section>
 
+  {{-- ภาพรวมเทียบ รพ. -------------------------------------------------------------------------------------------- --}}
+  <section class="pb-3">
+    <div class="container-fluid">
+      <div class="glass p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <h6 class="fw-bold text-primary mb-1"><i class="fa-solid fa-table me-2"></i><span id="wtCompareTitle"></span></h6>
+            <div class="small fw-semibold" id="wtSummary"></div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle bg-white mb-1 wt-compare" style="font-size: .85rem;" id="wtCompareTable">
+            @include('dashboard_opd_waiting_head')
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด ชี้ที่ตัวเลขเพื่อดูจำนวนราย คลิกแถวเพื่อดูราย รพ.</div>
+      </div>
+    </div>
+  </section>
+
   {{-- ราย รพ. ------------------------------------------------------------------------------------------------------ --}}
   <section class="pb-2">
     <div class="container-fluid">
@@ -188,24 +202,31 @@
             <h6 class="fw-bold wt-heading"><i class="fa-solid fa-hospital-user me-2"></i><span id="wtTitle"></span></h6>
             <span class="text-secondary small" id="wtHospUpdate"></span>
           </div>
-          <div class="row g-3 mb-4 mt-2">
-            @foreach ([['wtChartMain', '#2563eb', 'เวลารวม / รอพบแพทย์ / รอคัดกรอง (นาที)'], ['wtChartStep', '#10b981', 'ขึ้นบัตร / คัดกรอง / พบแพทย์ / รับยา (นาที)'], ['wtChartLab', '#8b5cf6', 'Lab / X-ray (นาที)']] as [$id, $color, $title])
-              <div class="col-lg-4">
-                <div class="card border-0 shadow-sm rounded-4 p-2 wt-chart-card" style="border-top: 4px solid {{ $color }} !important;">
-                  <h6 class="fw-bold text-center mb-2 small" style="color: {{ $color }} !important;"><i class="fa-solid fa-chart-line me-1" style="color: {{ $color }} !important;"></i>{{ $title }}</h6>
-                  <div id="{{ $id }}" style="min-height: 250px;"></div>
+          {{-- กราฟแนวโน้มกราฟเดียว ติ๊กเลือกรายการที่จะแสดง --}}
+          <div class="card border-0 shadow-sm rounded-4 p-2 mb-4 mt-2 wt-chart-card" style="border-top: 4px solid #2563eb !important;">
+            <div class="d-flex flex-wrap justify-content-center align-items-center small pt-1" style="gap: .4rem 1.25rem;">
+              <span class="fw-bold text-secondary">แนวโน้มเวลาเฉลี่ย (นาที):</span>
+              @foreach ($wtColumns as $key => $label)
+                <div class="form-check form-check-inline m-0">
+                  <input class="form-check-input" type="checkbox" name="wtTrend" id="wtTrend-{{ $key }}" value="{{ $key }}"
+                         @checked(in_array($key, ['total', 'wait_screen', 'wait_doctor', 'rx']))>
+                  <label class="form-check-label" for="wtTrend-{{ $key }}">{{ $label }}</label>
                 </div>
-              </div>
-            @endforeach
+              @endforeach
+            </div>
+            <div id="wtChartTrend" style="min-height: 320px;"></div>
           </div>
-          <div class="d-flex justify-content-end mb-2"><div id="wtExport"></div></div>
-          <div class="table-responsive">
+          <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="wtTableToggle" aria-expanded="false" aria-controls="wtTableBox">ดูตาราง</button>
+            <div id="wtExport"></div>
+          </div>
+          <div class="table-responsive d-none" id="wtTableBox">
             <table id="wtTable" class="table custom-table my-3" width="100%">
               <thead>
                 <tr>
                   <th class="th-grey" rowspan="2" id="wtPeriodHead">เดือน</th>
                   <th class="th-blue" colspan="2">ข้อมูลทั้งหมด</th>
-                  <th class="th-green" colspan="6">เวลาเฉลี่ยรายขั้นตอน (นาที)</th>
+                  <th class="th-green" colspan="{{ count($wtSteps) }}">เวลาเฉลี่ยรายขั้นตอน (นาที)</th>
                   <th class="th-orange" colspan="2">ชันสูตร (นาที)</th>
                 </tr>
                 <tr>
@@ -214,8 +235,8 @@
                   @foreach ($wtSteps as [$label])
                     <th class="th-green">{{ $label }}</th>
                   @endforeach
-                  <th class="th-orange">Lab</th>
-                  <th class="th-orange">X-ray</th>
+                  <th class="th-orange">รอผล Lab</th>
+                  <th class="th-orange">รอ X-ray</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -246,9 +267,7 @@
       </div>
 
       <p class="small text-secondary mt-3 mb-0">
-        คำนวณตาม query ของเขตสุขภาพ แยกตามรุ่น HOSxP: <b>V3</b> นับเฉพาะรายที่มีเวลาแพทย์ตรวจ และ OPD เริ่มนับ 08:00
-        ส่วน <b>XE4</b> นับทุกรายและเริ่มตามเวลามาจริง จึงเทียบข้ามรุ่นได้อย่างจำกัด
-        แต่ละขั้นตอนมีจำนวนรายที่บันทึกเวลาไม่เท่ากัน ผลบวกของขั้นตอนจึงไม่เท่ากับเวลารวม
+        ผลบวกของแต่ละช่วงไม่เท่ากับเวลารวม และ <b>รอรับยา</b> เทียบข้าม V3 กับ XE4 ไม่ได้
       </p>
     </div>
   </section>
@@ -259,8 +278,11 @@
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.getElementById('waitingTime');
   const $id = id => document.getElementById(id);
-  const KEYS = ['register', 'wait_screen', 'screen', 'wait_doctor', 'doctor', 'rx', 'lab', 'xray', 'total'];
-  const COLUMNS = ['total', 'register', 'wait_screen', 'screen', 'wait_doctor', 'doctor', 'rx', 'lab', 'xray'];
+  const COLUMNS = @json(array_keys($wtColumns));
+  const KEYS = COLUMNS;
+  const LABELS = @json($wtColumns);
+  const EXTRA = @json($wtExtra);
+  const MAIN_WAITS = ['wait_screen', 'wait_doctor', 'rx'];
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const pills = [...root.querySelectorAll('.wt-pill')];
   const charts = {};
@@ -369,11 +391,63 @@ document.addEventListener('DOMContentLoaded', () => {
     charts[id].render();
   }
 
+  // ช่วงที่บันทึกเวลาน้อย (ไม่ถึง 30% ของ visit, Lab / X-ray ไม่ถึง 30 ราย) ไม่นำมาตัดสินว่ารอนานสุด
+  const isLow = (t, k) => t[k + '_cnt'] > 0 && (k === 'lab' || k === 'xray' ? t[k + '_cnt'] < 30 : t[k + '_cnt'] < t.visit_total * 0.3);
+  const longestWait = t => MAIN_WAITS.filter(k => avg(t, k) !== null && !isLow(t, k))
+    .sort((a, b) => avg(t, b) - avg(t, a))[0];
+
+  function compareRow(code, name, note, t, focus = '') {
+    const longest = longestWait(t);
+    const cell = k => {
+      const css = ['text-end', EXTRA.includes(k) ? 'wt-extra' : '', k === longest ? 'fw-bold text-danger' : '',
+        k === 'total' ? 'fw-bold' : '', k === focus ? 'bg-warning-subtle' : ''].filter(Boolean).join(' ');
+      return `<td class="${css}" title="${minutesTip(avg(t, k))} · ${num(t[k + '_cnt'])} ราย">${fmt(avg(t, k))}</td>`;
+    };
+    return `<tr${code === null ? ' class="table-light"' : ` data-code="${code}" tabindex="0"`}>
+        <td><span class="fw-semibold text-dark">${name}</span>${note ? `<br><small class="text-muted">${note}</small>` : ''}</td>
+        <td class="text-end">${num(t.visit_total)}</td>${COLUMNS.map(cell).join('')}
+      </tr>`;
+  }
+
+  const hospitalName = pill => {
+    const version = data.hospitals.find(h => h.hospcode === pill.dataset.code)?.version;
+    return `รพ.${pill.dataset.name}${version ? ` [${version.toUpperCase()}]` : ''}`;
+  };
+
+  function renderCompare() {
+    const rows = data.history.rows.filter(r => r.dept_type === dept());
+    const all = total(rows);
+    const yearName = $id('wtYear').selectedOptions[0].textContent.trim();
+    const monthName = $id('wtMonth').value ? ' เดือน' + $id('wtMonth').selectedOptions[0].textContent.trim() : '';
+    $id('wtCompareTitle').textContent = `เทียบระยะเวลารอคอย ${dept()} ราย รพ. ${yearName}${monthName}`;
+
+    $id('wtCompareTable').querySelector('tbody').innerHTML = pills.map(p =>
+      compareRow(p.dataset.code, hospitalName(p), '', total(rows.filter(r => r.hospcode === p.dataset.code)))
+    ).join('') + compareRow(null, 'ทั้งจังหวัด', '', all);
+
+    // สรุป: เวลารวมเทียบช่วงก่อน และช่วงรอที่นานสุด
+    const now = avg(all, 'total');
+    if (now === null) {
+      $id('wtSummary').textContent = 'ยังไม่มีข้อมูลในช่วงที่เลือก';
+      return;
+    }
+    const before = avg(total(data.previous.rows.filter(r => r.dept_type === dept())), 'total');
+    const diff = before === null ? null : now - before;
+    const compare = diff === null ? 'ไม่มีข้อมูลช่วงก่อนให้เทียบ'
+      : `${Math.abs(diff) < 0.05 ? 'เท่ากับ' : (diff > 0 ? 'เพิ่มขึ้น ' : 'ลดลง ') + fmt(Math.abs(diff)) + ' นาที จาก'}${data.history.unit === 'month' ? 'ปีงบก่อน' : 'เดือนก่อน'}`;
+    const longest = longestWait(all);
+    $id('wtSummary').textContent = [
+      `ทั้งจังหวัด: เวลารวมเฉลี่ย ${fmt(now)} นาที`,
+      compare + (data.history.end >= data.today.date ? ' (ช่วงนี้ยังไม่จบ)' : ''),
+      longest ? `ช่วงรอนานสุด: ${LABELS[longest]} ${fmt(avg(all, longest))} นาที` : '',
+    ].filter(Boolean).join(' · ');
+  }
+
   function lineChart(id, categories, series, colors) {
     apex(id, {
       series,
       colors,
-      chart: { height: 250, type: 'line', toolbar: { show: false }, animations: { enabled: false } },
+      chart: { height: 320, type: 'line', toolbar: { show: false }, animations: { enabled: false } },
       stroke: { curve: 'smooth', width: 2.5 },
       markers: { size: 4 },
       xaxis: { categories },
@@ -436,10 +510,13 @@ document.addEventListener('DOMContentLoaded', () => {
       return { label: periodLabel(p), cells: hourTotals(own), sum: total(own) };
     });
     const max = Math.max(0, ...body.flatMap(r => r.cells.map(t => value(t) ?? 0)));
+    // ข้อความเมื่อชี้ที่ช่อง เหมือนกันทั้งสองมุมมอง: เวลาเฉลี่ย และจำนวนราย
+    const tip = t => `${step.label}เฉลี่ย: ${minutesTip(avg(t, step.key))}&#10;ผู้รับบริการ: ${num(t.visit_total)} ราย&#10;คิดเวลาเฉลี่ยจาก: ${num(t[step.key + '_cnt'])} ราย`;
+    const sumCell = (t, css = '') => `<td${css} title="${tip(t)}">${show(value(t))}</td>`;
     const cell = t => {
       const v = value(t);
       const shade = v === null || !max ? '' : ` style="background: rgba(234, 88, 12, ${(0.06 + 0.5 * v / max).toFixed(2)})"`;
-      return `<td${shade} title="${num(t.visit_total)} ราย">${show(v)}</td>`;
+      return `<td${shade} title="${tip(t)}">${show(v)}</td>`;
     };
 
     const heading = mode === 'visits' ? 'จำนวนผู้รับบริการ (ราย)' : step.label + 'เฉลี่ย (นาที)';
@@ -449,8 +526,8 @@ document.addEventListener('DOMContentLoaded', () => {
         <tr>${hourLabels().map(h => `<th class="th-grey">${h}</th>`).join('')}</tr>
       </thead><tbody>`
       + (periods.length
-        ? body.map(r => `<tr><td>${r.label}</td>${r.cells.map(cell).join('')}<td class="fw-bold">${show(value(r.sum))}</td></tr>`).join('')
-          + `<tr class="tr-total"><td>รวม</td>${hourTotals(rows).map(t => `<td>${show(value(t))}</td>`).join('')}<td>${show(value(total(rows)))}</td></tr>`
+        ? body.map(r => `<tr><td>${r.label}</td>${r.cells.map(cell).join('')}${sumCell(r.sum, ' class="fw-bold"')}</tr>`).join('')
+          + `<tr class="tr-total"><td>รวม</td>${hourTotals(rows).map(t => sumCell(t)).join('')}${sumCell(total(rows))}</tr>`
         : `<tr><td colspan="${hoursShown().length + 2}" class="text-secondary">ไม่มีข้อมูล</td></tr>`)
       + '</tbody>';
   }
@@ -476,10 +553,20 @@ document.addEventListener('DOMContentLoaded', () => {
       ordering: false,
       paging: false,
       info: false,
+      autoWidth: false,
       language: { emptyTable: 'ไม่มีข้อมูล' },
       buttons: [{ extend: 'excelHtml5', text: '<i class="bi bi-file-earmark-excel"></i> Excel', className: 'btn btn-success btn-sm rounded-pill px-3', title }],
     });
     table.buttons().container().appendTo('#wtExport');
+  }
+
+  // สีประจำรายการ ไม่เปลี่ยนตามการติ๊กเลือก
+  const TREND_COLORS = { total: '#10b981', wait_screen: '#ec4899', screen: '#f43f5e', wait_doctor: '#2563eb', doctor: '#14b8a6', rx: '#d97706', lab: '#8b5cf6', xray: '#0ea5e9' };
+
+  function renderTrend(periods, byPeriod) {
+    const keys = [...root.querySelectorAll('input[name="wtTrend"]:checked')].map(el => el.value);
+    const series = periods.length ? keys.map(k => ({ name: LABELS[k], data: byPeriod.map(t => round(avg(t, k))) })) : [];
+    lineChart('wtChartTrend', periods.map(periodLabel), series, keys.map(k => TREND_COLORS[k]));
   }
 
   function renderHospital() {
@@ -499,12 +586,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rows = data.history.rows.filter(match);
     const periods = [...new Set(rows.map(r => r.period))].sort();
     const byPeriod = periods.map(p => total(rows.filter(r => r.period === p)));
-    const labels = periods.map(periodLabel);
-    const series = list => periods.length ? list.map(([k, name]) => ({ name, data: byPeriod.map(t => round(avg(t, k))) })) : [];
-
-    lineChart('wtChartMain', labels, series([['total', 'เวลารวม'], ['wait_doctor', 'รอพบแพทย์'], ['wait_screen', 'รอคัดกรอง']]), ['#10b981', '#2563eb', '#f59e0b']);
-    lineChart('wtChartStep', labels, series([['register', 'ขึ้นบัตร'], ['screen', 'คัดกรอง'], ['doctor', 'พบแพทย์'], ['rx', 'รับยา']]), ['#8b5cf6', '#f43f5e', '#10b981', '#d97706']);
-    lineChart('wtChartLab', labels, series([['lab', 'Lab'], ['xray', 'X-ray']]), ['#8b5cf6', '#0ea5e9']);
+    renderTrend(periods, byPeriod);
     renderTable(periods, byPeriod, total(rows), title);
 
     const hourRows = data.history.hours.filter(match);
@@ -513,26 +595,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ---------- Modal ของวันนี้ ----------
-  const TODAY_COLUMNS = ['total', 'register', 'wait_screen', 'screen', 'wait_doctor', 'doctor', 'rx', 'lab', 'xray'];
   const modalEl = $id('wtTodayModal');
   let focusStep = 'total';
   let focusCode = ''; // ว่าง = ทั้งจังหวัด
 
   function renderTodayTable() {
     const rows = data.today.rows.filter(r => r.dept_type === dept());
-    const line = (code, name, note, t) => `
-      <tr data-code="${code}" tabindex="0" class="${code === focusCode ? 'table-primary' : ''}">
-        <td><span class="fw-semibold text-dark">${name}</span>${note ? `<br><small class="text-muted">${note}</small>` : ''}</td>
-        <td class="text-end">${num(t.visit_total)}</td>
-        ${TODAY_COLUMNS.map(k => `<td class="text-end ${k === focusStep ? 'fw-bold bg-warning-subtle' : ''}" title="${minutesTip(avg(t, k))} · ${num(t[k + '_cnt'])} ราย">${fmt(avg(t, k))}</td>`).join('')}
-      </tr>`;
 
-    $id('wtTodayTable').querySelector('tbody').innerHTML = pills.map(p => {
-      const hosp = data.hospitals.find(h => h.hospcode === p.dataset.code);
-      const version = hosp?.version ? ` [${hosp.version.toUpperCase()}]` : '';
-      return line(p.dataset.code, `รพ.${p.dataset.name}${version}`, 'อัปเดต: ' + dateTime(data.updated[p.dataset.code]), total(rows.filter(r => r.hospcode === p.dataset.code)));
-    }).join('') + line('', 'ทั้งจังหวัด', '', total(rows));
+    $id('wtTodayTable').querySelector('tbody').innerHTML = pills.map(p =>
+      compareRow(p.dataset.code, hospitalName(p), 'อัปเดต: ' + dateTime(data.updated[p.dataset.code]), total(rows.filter(r => r.hospcode === p.dataset.code)), focusStep)
+    ).join('') + compareRow('', 'ทั้งจังหวัด', '', total(rows), focusStep);
 
+    $id('wtTodayTable').querySelector(`tr[data-code="${focusCode}"]`)?.classList.add('table-primary');
     $id('wtTodayTable').querySelectorAll('th[data-col]').forEach(th => th.classList.toggle('bg-warning-subtle', th.dataset.col === focusStep));
   }
 
@@ -548,6 +622,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!data) return;
     focusStep = step;
     focusCode = '';
+    // การ์ดเวลาให้บริการ: เปิดคอลัมน์ที่ซ่อนไว้ให้เห็นด้วย
+    if (EXTRA.includes(step)) showAll(true);
     // การ์ดที่คลิกกำหนดจุดบริการของกราฟรายชั่วโมงด้วย
     root.querySelector(`input[name="wtTodayStep"][value="${step}"]`).checked = true;
     renderTodayTable();
@@ -575,9 +651,30 @@ document.addEventListener('DOMContentLoaded', () => {
   $id('wtTodayTable').addEventListener('click', pickRow);
   $id('wtTodayTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pickRow(e); });
 
+  function showAll(on) {
+    root.classList.toggle('wt-all', on);
+    root.querySelectorAll('.wt-toggle').forEach(b => {
+      b.textContent = on ? 'ซ่อนคอลัมน์เวลาให้บริการ' : 'ดูทุกคอลัมน์';
+      b.setAttribute('aria-pressed', on);
+    });
+  }
+  root.querySelectorAll('.wt-toggle').forEach(b => b.addEventListener('click', () => showAll(!root.classList.contains('wt-all'))));
+
+  // คลิกแถวในตารางเทียบ รพ. เพื่อเลือก รพ. ด้านล่าง
+  const pickHospital = e => {
+    const row = e.target.closest('tr[data-code]');
+    if (!row) return;
+    e.preventDefault();
+    pills.find(p => p.dataset.code === row.dataset.code)?.click();
+    $id('wtPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  $id('wtCompareTable').addEventListener('click', pickHospital);
+  $id('wtCompareTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pickHospital(e); });
+
   function render() {
     if (!data) return;
     renderToday();
+    renderCompare();
     renderHospital();
     if (modalEl.classList.contains('show')) {
       renderTodayTable();
@@ -611,6 +708,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!data) return;
     renderHeat(data.history.hours.filter(r => r.hospcode === selected().dataset.code && r.dept_type === dept()));
   }));
+  $id('wtTableToggle').addEventListener('click', () => {
+    const hidden = $id('wtTableBox').classList.toggle('d-none');
+    $id('wtTableToggle').textContent = hidden ? 'ดูตาราง' : 'ซ่อนตาราง';
+    $id('wtTableToggle').setAttribute('aria-expanded', !hidden);
+  });
+  root.querySelectorAll('input[name="wtTrend"]').forEach(el => el.addEventListener('change', () => data && renderHospital()));
   root.querySelectorAll('input[name="wtHistStep"]').forEach(el => el.addEventListener('change', () => data && renderHospital()));
   root.querySelectorAll('input[name="wtTodayStep"]').forEach(el => el.addEventListener('change', () => data && renderTodayHours()));
   $id('wtFilter').addEventListener('submit', e => { e.preventDefault(); load(); });

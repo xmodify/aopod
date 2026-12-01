@@ -47,6 +47,11 @@ class DashboardOpdWaitingController extends Controller
             $unit = 'day';
         }
 
+        // ช่วงก่อนหน้าสำหรับเทียบ: เดือนก่อน หรือช่วงเดียวกันของปีงบก่อน
+        $back = $unit === 'month' ? '-1 year' : '-1 month';
+        $previousStart = date('Y-m-d', strtotime("$start $back"));
+        $previousEnd = $unit === 'month' ? date('Y-m-d', strtotime("$end $back")) : date('Y-m-t', strtotime($previousStart));
+
         $period = $unit === 'month' ? 'SUBSTR(vstdate, 1, 7)' : 'SUBSTR(vstdate, 1, 10)';
         $today = now()->toDateString();
 
@@ -75,6 +80,13 @@ class DashboardOpdWaitingController extends Controller
                     ->groupBy('hospcode', 'dept_type')
                     ->get(),
                 'hours' => $this->hourly($today, $today),
+            ],
+            'previous' => [
+                'start' => $previousStart,
+                'end' => $previousEnd,
+                'rows' => $this->daily(DB::table('opd_waiting_time')->whereBetween('vstdate', [$previousStart, $previousEnd]))
+                    ->groupBy('hospcode', 'dept_type')
+                    ->get(),
             ],
             'history' => [
                 'start' => $start,

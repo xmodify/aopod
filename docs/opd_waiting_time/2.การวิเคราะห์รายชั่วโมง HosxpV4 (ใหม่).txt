@@ -1,0 +1,75 @@
+2.การวิเคราะห์รายชั่วโมง (HOSxP V4 / XE4) - นิยามใหม่
+
+-- ชั่วโมงนับตามเวลาขึ้นบัตร (vsttime) ครบ 24 ชั่วโมง นิยามช่วงเวลาเหมือนไฟล์ 1.Process Service (ใหม่)
+-- ER คงนิยามเดิม (รายชั่วโมงรวม service3 เป็นจุดสิ้นสุดด้วย)
+
+SET @start_date = '2026-11-26';
+SET @end_date   = '2026-11-26';
+
+SELECT
+  CONCAT(h.hr, ':00')                 AS 'เวลา',
+  COALESCE(agg.opd_visits, 0)         AS 'OPD จำนวนราย',
+  agg.opd_wait_screen                 AS 'OPD รอซักประวัติ (นาที)',
+  agg.opd_wait_doctor                 AS 'OPD รอแพทย์ตรวจ (นาที)',
+  agg.opd_rx                          AS 'OPD รอรับยา (นาที)',
+  agg.opd_total                       AS 'OPD เวลารวม (นาที)',
+  COALESCE(agg.er_visits, 0)          AS 'ER จำนวนราย',
+  agg.er_total                        AS 'ER เวลารวม (นาที)'
+FROM (
+  SELECT 0 AS hr UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL
+  SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL
+  SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL
+  SELECT 12 UNION ALL SELECT 13 UNION ALL SELECT 14 UNION ALL SELECT 15 UNION ALL
+  SELECT 16 UNION ALL SELECT 17 UNION ALL SELECT 18 UNION ALL SELECT 19 UNION ALL
+  SELECT 20 UNION ALL SELECT 21 UNION ALL SELECT 22 UNION ALL SELECT 23
+) h
+LEFT JOIN (
+  SELECT
+    HOUR(x.vt) AS hr,
+    SUM(x.hosp_type = 'OPD') AS opd_visits,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.sc_begin >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.sc_begin, x.vt)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.sc_begin, x.vt)) / 60.0, NULL)), 1) AS opd_wait_screen,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.dr_begin >= x.sc_end AND TIME_TO_SEC(TIMEDIFF(x.dr_begin, x.sc_end)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.dr_begin, x.sc_end)) / 60.0, NULL)), 1) AS opd_wait_doctor,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.rx_to >= x.dr_end AND TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_end)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_end)) / 60.0, NULL)), 1) AS opd_rx,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS opd_total,
+    SUM(x.hosp_type = 'ER') AS er_visits,
+    ROUND(AVG(IF(x.hosp_type = 'ER' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS er_total
+  FROM (
+    SELECT
+      CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+      IF(er.vn IS NULL, NULLIF(st.vsttime,'00:00:00'), st.vsttime) AS vt,
+      TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')) AS sc_begin,
+      TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),'')) AS sc_end,
+      TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|', 1),'')) AS dr_begin,
+      TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|',-1),'')) AS dr_end,
+      COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00')) AS rx_to,
+      IF(er.vn IS NULL,
+         COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
+                  NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')),
+         COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1, st.service3)) AS et
+    FROM service_time st
+    JOIN ovst o ON o.vn = st.vn
+    LEFT JOIN er_regist er ON er.vn = st.vn
+    LEFT JOIN (
+      SELECT vn,
+        MIN(CASE WHEN ovst_service_time_type_code = 'OPD-SCREEN' AND service_begin_datetime IS NOT NULL
+                 THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS screen_pair,
+        MIN(CASE WHEN ovst_service_time_type_code = 'OPD-DOCTOR' AND service_begin_datetime IS NOT NULL
+                 THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS doctor_pair,
+        MIN(CASE WHEN ovst_service_time_type_code = 'OPD-RX-DISPENSE' AND service_begin_datetime IS NOT NULL
+                 THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS rx_pair
+      FROM ovst_service_time
+      WHERE service_date BETWEEN @start_date AND @end_date
+        AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
+      GROUP BY vn
+    ) ost ON ost.vn = st.vn
+    WHERE st.vstdate BETWEEN @start_date AND @end_date
+  ) x
+  WHERE x.vt IS NOT NULL
+  GROUP BY HOUR(x.vt)
+) agg ON agg.hr = h.hr
+ORDER BY h.hr;

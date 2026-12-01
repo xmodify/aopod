@@ -1,0 +1,61 @@
+2.การวิเคราะห์รายชั่วโมง (HOSxP V3) - นิยามใหม่
+
+-- ชั่วโมงนับตามเวลาขึ้นบัตร (vsttime) ครบ 24 ชั่วโมง นิยามช่วงเวลาเหมือนไฟล์ 1.Process Service (ใหม่)
+-- OPD ไม่ตัดที่ 08:00 และนับทุก visit, ER คงนิยามเดิม
+
+SET @start_date = '2026-11-25';
+SET @end_date   = '2026-11-25';
+
+SELECT
+  CONCAT(h.hr, ':00')                 AS 'เวลา',
+  COALESCE(agg.opd_visits, 0)         AS 'OPD จำนวนราย',
+  agg.opd_wait_screen                 AS 'OPD รอซักประวัติ (นาที)',
+  agg.opd_wait_doctor                 AS 'OPD รอแพทย์ตรวจ (นาที)',
+  agg.opd_rx                          AS 'OPD รอรับยา (นาที)',
+  agg.opd_total                       AS 'OPD เวลารวม (นาที)',
+  COALESCE(agg.er_visits, 0)          AS 'ER จำนวนราย',
+  agg.er_total                        AS 'ER เวลารวม (นาที)'
+FROM (
+  SELECT 0 AS hr UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL
+  SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL
+  SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL
+  SELECT 12 UNION ALL SELECT 13 UNION ALL SELECT 14 UNION ALL SELECT 15 UNION ALL
+  SELECT 16 UNION ALL SELECT 17 UNION ALL SELECT 18 UNION ALL SELECT 19 UNION ALL
+  SELECT 20 UNION ALL SELECT 21 UNION ALL SELECT 22 UNION ALL SELECT 23
+) h
+LEFT JOIN (
+  SELECT
+    HOUR(x.vt) AS hr,
+    SUM(x.hosp_type = 'OPD') AS opd_visits,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s4 >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) / 60.0, NULL)), 1) AS opd_wait_screen,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s5 >= x.s11 AND TIME_TO_SEC(TIMEDIFF(x.s5, x.s11)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.s5, x.s11)) / 60.0, NULL)), 1) AS opd_wait_doctor,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) / 60.0, NULL)), 1) AS opd_rx,
+    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS opd_total,
+    SUM(x.hosp_type = 'ER') AS er_visits,
+    ROUND(AVG(IF(x.hosp_type = 'ER' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS er_total
+  FROM (
+    SELECT
+      CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+      IF(er.vn IS NULL, NULLIF(st.vsttime, '00:00:00'), st.vsttime) AS vt,
+      NULLIF(st.service4 , '00:00:00') AS s4,
+      NULLIF(st.service11, '00:00:00') AS s11,
+      NULLIF(st.service5 , '00:00:00') AS s5,
+      NULLIF(st.service12, '00:00:00') AS s12,
+      NULLIF(st.service19,'00:00:00') AS s19,
+      COALESCE(NULLIF(st.service19,'00:00:00'),
+               NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00')) AS et
+    FROM service_time st
+    JOIN ovst o ON o.vn = st.vn
+    LEFT JOIN er_regist er ON er.vn = st.vn
+    WHERE st.vstdate BETWEEN @start_date AND @end_date
+      AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5,'00:00:00') IS NOT NULL))
+  ) x
+  WHERE x.vt IS NOT NULL
+  GROUP BY HOUR(x.vt)
+) agg ON agg.hr = h.hr
+ORDER BY h.hr;

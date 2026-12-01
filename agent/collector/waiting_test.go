@@ -13,8 +13,8 @@ func TestWaitingQueriesUseOneDateRange(t *testing.T) {
 			for _, src := range waitingSources(version) {
 				q := src.query(hourly)
 				name := version + " " + src.label
-				if n := strings.Count(q, "?"); n != 2 {
-					t.Errorf("%s: want 2 placeholders, got %d", name, n)
+				if n := strings.Count(q, "?"); n == 0 || n != 2*strings.Count(q, "BETWEEN ? AND ?") {
+					t.Errorf("%s: placeholders must be date-range pairs, got %d", name, n)
 				}
 				if !strings.Contains(q, "er_regist") {
 					t.Errorf("%s: ER must come from er_regist", name)
@@ -33,11 +33,26 @@ func TestWaitingQueriesUseOneDateRange(t *testing.T) {
 
 func TestWaitingVersionRules(t *testing.T) {
 	for _, hourly := range []bool{false, true} {
-		if v3 := v3StepsQuery(hourly); !strings.Contains(v3, "'08:00:00'") || !strings.Contains(v3, "st.service5 IS NOT NULL\n") {
-			t.Error("V3 must cut OPD start at 08:00 and require a doctor time")
+		v3, xe4 := v3StepsQuery(hourly), xe4StepsQuery(hourly)
+		if strings.Contains(v3, "'08:00:00'") || strings.Contains(xe4, "'08:00:00'") {
+			t.Error("OPD must start at the real card time, no 08:00 cut")
 		}
-		if xe4 := xe4StepsQuery(hourly); strings.Contains(xe4, "'08:00:00'") || strings.Contains(xe4, "st.service5 <>") {
-			t.Error("XE4 follows the region query: no 08:00 cut, no doctor-time filter")
+		if !strings.Contains(v3, "er.vn IS NULL OR (") {
+			t.Error("V3 doctor-time filter must apply to ER only")
+		}
+		if !strings.Contains(v3, "TIMEDIFF(x.s19, x.s12)") || strings.Contains(v3, "service16") {
+			t.Error("V3 drug wait follows the region query: service12 to service19")
+		}
+		if !strings.Contains(xe4, "'OPD-RX-DISPENSE'") || !strings.Contains(xe4, "service7") {
+			t.Error("XE4 drug point is OPD-RX-DISPENSE, then service7")
+		}
+		for _, want := range []string{"'OPD-SCREEN'", "'OPD-DOCTOR'", "AS screen_sum"} {
+			if !strings.Contains(xe4, want) {
+				t.Errorf("XE4 steps: missing %s", want)
+			}
+		}
+		if !strings.Contains(v3XrayQuery(hourly), "xr.examined_time") || strings.Contains(waitingXrayQuery(hourly), "examined") {
+			t.Error("only V3 measures X-ray up to the examined time")
 		}
 	}
 }
