@@ -143,6 +143,15 @@
   <div class="tab-content">
   <div class="tab-pane show active" id="pane-service" role="tabpanel" aria-labelledby="tab-service">
 
+  @include('layouts.partials.dashboard_zones')
+  <div class="zone zone-now">
+    <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
+      <span class="small fw-semibold">
+        {{ $latestOpd ? 'ข้อมูลล่าสุด ' . \Carbon\Carbon::parse($latestOpd)->locale('th')->isoFormat('D MMM YYYY เวลา H:mm') . ' น.' : 'ยังไม่มีข้อมูล' }}
+      </span>
+    </div>
+
   <!-- SUMMARY (4 blocks, no foreach) -->
   <section id="summary" class="pb-2">
     <div class="container-fluid">
@@ -154,7 +163,7 @@
       <div class="row g-3">  
         
         {{--  ผู้ป่วยนอก ----------------------------------------------------------------------------------------------- --}}
-        <div class="col-12 col-sm-6 col-xl-4">
+        <div class="col-12 col-xl-4">
           <a href="#" data-bs-toggle="modal" data-bs-target="#VisitDetailModal" class="text-decoration-none text-dark">
             <div class="card-opd card card-theme-opd card-hover glass p-3 h-100">
               <!-- Header -->
@@ -194,64 +203,12 @@
           </a>
         </div>
         {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="VisitDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-person-lines-fill me-2"></i> ผู้ป่วยนอก (OPD)
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit OP</th>
-                      <th>Visit PP</th>
-                      <th>ปิดสิทธิ สปสช.</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ $h->last_updated_at ? \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') . ' น.' : 'ยังไม่มีข้อมูลส่ง' }}
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_total_op) }}</td>
-                        <td align="right" class="text-info">{{ number_format($h->visit_total_pp) }}</td>
-                        <td align="right" class="fw-bold text-success">{{ number_format($h->visit_endpoint) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        @include('layouts.partials.opd_today_modal', ['id' => 'VisitDetailModal', 'title' => 'ผู้ป่วยนอก OPD วันนี้', 'icon' => 'fa-user-group', 'columns' => [['Visit OP', 'visit_total_op', '#2563eb'], ['Visit PP', 'visit_total_pp', '#0891b2'], ['ปิดสิทธิ สปสช.', 'visit_endpoint', '#059669']]])
 
         {{--  กราฟแยกสิทธิ------------------------------------------------------------------------------------------------ --}}
-        <div class="col-12 col-sm-6 col-xl-8">
+        <div class="col-12 col-xl-8">
           <div class="card-opd card card-theme-chart glass p-3 h-100">
-            <canvas id="visitRightsChart" height="200"></canvas>
+            <div style="position: relative; height: 230px;"><canvas id="visitRightsChart"></canvas></div>
             <script src="{{ asset('assets/vendor/chart.js/chart.umd.min.js') }}"></script>
             <script src="{{ asset('assets/vendor/chartjs-plugin-datalabels/chartjs-plugin-datalabels.min.js') }}"></script>
             <script>
@@ -290,6 +247,9 @@
                     }]
                   },
                   options: {
+                    // สูงตามกล่อง และจอแคบใช้แท่งแนวนอนให้อ่านชื่อสิทธิได้
+                    maintainAspectRatio: false,
+                    indexAxis: window.innerWidth < 576 ? 'y' : 'x',
                     plugins: {
                       legend: {
                         display: true,
@@ -308,7 +268,7 @@
                       }
                     },
                     scales: {
-                      y: { beginAtZero: true }
+                      [window.innerWidth < 576 ? 'x' : 'y']: { beginAtZero: true }
                     }
                   }
                 });
@@ -333,7 +293,7 @@
       <div class="row g-3">     
 
         {{--  ทันตกรรม วันนี้ -------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#DentDetailModal" class="text-decoration-none text-dark">
             <div class="card-opd card card-theme-dent card-hover glass p-3 h-100">
               <!-- หัวข้อซ้าย + ไอคอนขวา -->
@@ -354,58 +314,10 @@
           </a>
         </div>
         {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="DentDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-building-check me-2"></i>ทันตกรรม วันนี้
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_dent) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        @include('layouts.partials.opd_today_modal', ['id' => 'DentDetailModal', 'title' => 'ทันตกรรม วันนี้', 'icon' => 'fa-tooth', 'columns' => [['Visit', 'visit_dent', '#ab47bc']]])
 
         {{--  กายภาพบำบัด วันนี้ -------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#PhyDetailModal" class="text-decoration-none text-dark">
             <div class="card-opd card card-theme-phy card-hover glass p-3 h-100">
               <!-- หัวข้อซ้าย + ไอคอนขวา -->
@@ -426,58 +338,10 @@
           </a>
         </div>
         {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="PhyDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-person-vcard me-2"></i> กายภาพบำบัด วันนี้
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_physic) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        @include('layouts.partials.opd_today_modal', ['id' => 'PhyDetailModal', 'title' => 'กายภาพบำบัด วันนี้', 'icon' => 'fa-person-walking', 'columns' => [['Visit', 'visit_physic', '#f4511e']]])
 
         {{-- ฝากครรภ์ วันนี้ -------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#AncDetailModal" class="text-decoration-none text-dark">
             <div class="card-opd card card-theme-anc card-hover glass p-3 h-100">
               <!-- หัวข้อซ้าย + ไอคอนขวา -->
@@ -498,65 +362,17 @@
           </a>
         </div>
         {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="AncDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-cash-coin me-2"></i> ฝากครรภ์ วันนี้
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_anc) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        @include('layouts.partials.opd_today_modal', ['id' => 'AncDetailModal', 'title' => 'ฝากครรภ์ วันนี้', 'icon' => 'fa-person-pregnant', 'columns' => [['Visit', 'visit_anc', '#d81b60']]])
 
         {{--  บริการแพทย์แผนไทย -------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#HMDetailModal" class="text-decoration-none text-dark">
             <div class="card-opd card card-theme-hm card-hover glass p-3 h-100">
               <!-- หัวข้อซ้าย + ไอคอนขวา -->
               <div class="d-flex align-items-center justify-content-between mb-2">
                 <h6 class="mb-0 fw-bold" style="color:#26a69a;">แพทย์แผนไทย วันนี้</h6>
                 <div class="bg-opacity-10 rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 45px; height: 45px; background-color: rgba(38, 166, 154, 0.1);">
-                  <i class="bi bi-person-arms-up fs-4" style="color:#26a69a;"></i>
+                  <i class="fa-solid fa-leaf fs-4" style="color:#26a69a;"></i>
                 </div>
               </div>
               <!-- เนื้อหาตรงกลาง -->
@@ -570,58 +386,10 @@
           </a>
         </div>
         {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="HMDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-clipboard2-pulse me-2"></i>แพทย์แผนไทย วันนี้
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>                      
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_healthmed) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        @include('layouts.partials.opd_today_modal', ['id' => 'HMDetailModal', 'title' => 'แพทย์แผนไทย วันนี้', 'icon' => 'fa-leaf', 'columns' => [['Visit', 'visit_healthmed', '#00897b']]])
 
         {{-- การแพทย์ทางไกล วันนี้ -------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#TeleDetailModal" class="text-decoration-none text-dark">
             <div class="card-opd card card-theme-tele card-hover glass p-3 h-100">
               <!-- หัวข้อซ้าย + ไอคอนขวา -->
@@ -642,58 +410,10 @@
           </a>
         </div>
         {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="TeleDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-cash-coin me-2"></i> การแพทย์ทางไกล วันนี้
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_telehealth) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        @include('layouts.partials.opd_today_modal', ['id' => 'TeleDetailModal', 'title' => 'การแพทย์ทางไกล วันนี้', 'icon' => 'fa-video', 'columns' => [['Visit', 'visit_telehealth', '#0097a7']]])
 
         {{-- นัดหมายออนไลน์ วันนี้ -------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-2">
+        <div class="col-6 col-lg-4 col-xl-2">
           <a href="#" data-bs-toggle="modal" data-bs-target="#OappDetailModal" class="text-decoration-none text-dark">
             <div class="card-opd card card-theme-oapp card-hover glass p-3 h-100">
               <!-- หัวข้อ -->
@@ -728,92 +448,41 @@
           </a>
         </div>
         {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="OappDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-cash-coin me-2"></i> นัดหมายออนไลน์ วันนี้
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>จองคิวนัดหมาย</th>
-                      <th>เข้ารับบริการ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') }} น.
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_moph_oapp_booking) }}</td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_moph_oapp) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        @include('layouts.partials.opd_today_modal', ['id' => 'OappDetailModal', 'title' => 'นัดหมายออนไลน์ วันนี้', 'icon' => 'fa-calendar-days', 'columns' => [['จองคิวนัดหมาย', 'visit_moph_oapp_booking', '#43a047'], ['เข้ารับบริการ', 'visit_moph_oapp', '#2563eb']]])
 
         {{-- -------------------------------------------------------------------------------------------------------------- --}}
           
       </div>
     </div>  
   </section>
-  <hr>
+  </div>{{-- จบโซนวันนี้ --}}
 
-  {{-- เลือกปีงบประมาณ ----------------------------------------------------------------------------------------------------------}}
-  <section id="summary" class="pb-2">
-      <div class="container-fluid">
-        <form method="POST" action="{{ url('web/opd') }}" enctype="multipart/form-data">
-        @csrf
-          <div class="row g-4 align-items-center">
-            <div class="col-lg-9">          
-              <h6 class="text-success mb-2"><strong></strong></h6>          
-            </div>
-            {{-- ขวาสุด: select + ปุ่ม ติดกันและชิดขวา --}}
-            <div class="col-lg-3 d-flex justify-content-lg-end">
-              <div class="d-flex align-items-center gap-2">
-                <select class="form-select" name="budget_year">
-                  @foreach ($budget_year_select as $row)
-                    <option value="{{ $row->LEAVE_YEAR_ID }}"
-                      {{ (int)$budget_year === (int)$row->LEAVE_YEAR_ID ? 'selected' : '' }}>
-                      {{ $row->LEAVE_YEAR_NAME }}
-                    </option>
-                  @endforeach
-                </select>
-                <button type="submit" class="btn btn-primary">{{ __('ค้นหา') }}</button>
-              </div>
-            </div>
-          </div>
-        </form>
+  <div class="zone zone-history" id="history">
+    {{-- เลือกปีงบประมาณ ----------------------------------------------------------------------------------------------------------}}
+    <form method="POST" action="{{ url('web/opd') }}#history" class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      @csrf
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-chart-column me-2"></i>รายงานย้อนหลัง</h5>
+      <div class="zone-filter">
+        <label><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+          <select class="form-select" name="budget_year" aria-label="ปีงบประมาณ">
+            @foreach ($budget_year_select as $row)
+              <option value="{{ $row->LEAVE_YEAR_ID }}" {{ (int)$budget_year === (int)$row->LEAVE_YEAR_ID ? 'selected' : '' }}>{{ $row->LEAVE_YEAR_NAME }}</option>
+            @endforeach
+          </select>
+        </label>
+        <label><i class="fa-regular fa-calendar" aria-hidden="true"></i>
+          <select class="form-select" name="month" aria-label="เดือนของตารางเทียบ">
+            <option value="">ทั้งปี</option>
+            @foreach ([10 => 'ตุลาคม', 11 => 'พฤศจิกายน', 12 => 'ธันวาคม', 1 => 'มกราคม', 2 => 'กุมภาพันธ์', 3 => 'มีนาคม', 4 => 'เมษายน', 5 => 'พฤษภาคม', 6 => 'มิถุนายน', 7 => 'กรกฎาคม', 8 => 'สิงหาคม', 9 => 'กันยายน'] as $num => $name)
+              <option value="{{ $num }}" @selected($month === $num)>{{ $name }}</option>
+            @endforeach
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i>{{ __('ค้นหา') }}</button>
       </div>
-  </section>
+    </form>
+
+  @include('dashboard_opd_compare')
 
   {{-- ข้อมูลบริการ----------------------------------------------------------------------------------------------------------}}
   <section id="hospital" class="pb-2">
@@ -3496,6 +3165,7 @@
       </div>
     </div>
   </section>
+  </div>{{-- จบโซนรายงานย้อนหลัง --}}
 
   </div>{{-- /#pane-service --}}
 

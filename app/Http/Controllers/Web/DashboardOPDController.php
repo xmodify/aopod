@@ -151,6 +151,7 @@ class DashboardOPDController extends Controller
                     WHEN MONTH(vstdate)=8  THEN CONCAT('ส.ค. ', RIGHT(YEAR(vstdate)+543, 2))
                     WHEN MONTH(vstdate)=9  THEN CONCAT('ก.ย. ', RIGHT(YEAR(vstdate)+543, 2))
                 END) AS month, 
+                MONTH(MAX(vstdate))             AS month_no,
                 SUM(hn_total)                   AS hn_total,
                 SUM(visit_total)                AS visit_total,
                 SUM(visit_total_op)             AS visit_total_op,
@@ -228,6 +229,15 @@ class DashboardOPDController extends Controller
         $total_10990 = getHospitalOpdSummary(10990, $start_date, $end_date);
         $total_10703 = getHospitalOpdSummary(10703, $start_date, $end_date);
 
+        // ตารางเทียบเลือกดูเฉพาะเดือนได้ (ว่าง = ทั้งปีงบ)
+        $month = (int) $request->input('month');
+        $month = $month >= 1 && $month <= 12 ? $month : null;
+        $opdMonths = [
+            '10985' => $total_10985, '10986' => $total_10986, '10987' => $total_10987, '10988' => $total_10988,
+            '10989' => $total_10989, '10990' => $total_10990, '10703' => $total_10703,
+        ];
+        $latestOpd = DB::table('opd')->max('updated_at');
+
         // ✅ ส่งไปหน้า view
         return view('dashboard_opd', array_merge(
             $card,
@@ -242,7 +252,10 @@ class DashboardOPDController extends Controller
                 'update_at10989', 'total_10989',
                 'update_at10990', 'total_10990',
                 'update_at10703', 'total_10703',
-                'hospitalSummary'
+                'hospitalSummary',
+                'month',
+                'opdMonths',
+                'latestOpd'
             )
         ));
     }
