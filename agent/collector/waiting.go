@@ -315,11 +315,13 @@ func v3XrayQuery(hourly bool) string {
 // ช่วงรอแพทย์/ตรวจรักษาหลายรายคีย์ย้อนหลังเป็นชุด จึงน่าเชื่อถือน้อยกว่าช่วงเข้า-ออก ER
 func erLevelQuery() string {
 	enter := "er.enter_er_time"
+	// เวลาออก ER: รุ่นที่ไม่บันทึก leave_datetime (เช่น V3) ใช้เวลาแพทย์ตรวจเสร็จ (finish_time) แทน เพื่อให้คำนวณระยะเวลาอยู่ ER ได้
+	leave := "COALESCE(er.leave_datetime, er.finish_time)"
 	step := func(name, from, to string, maxSeconds int) string {
 		cond := fmt.Sprintf("%[2]s IS NOT NULL AND %[1]s IS NOT NULL AND %[2]s >= %[1]s AND TIME_TO_SEC(TIMEDIFF(%[2]s, %[1]s)) <= %[3]d", from, to, maxSeconds)
 		return minuteAgg(name, from, to, cond)
 	}
-	stayCond := fmt.Sprintf("er.leave_datetime IS NOT NULL AND %[1]s IS NOT NULL AND er.leave_datetime >= %[1]s AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, %[1]s)) <= 86400", enter)
+	stayCond := fmt.Sprintf("%[2]s IS NOT NULL AND %[1]s IS NOT NULL AND %[2]s >= %[1]s AND TIME_TO_SEC(TIMEDIFF(%[2]s, %[1]s)) <= 86400", enter, leave)
 
 	// ระดับความรุนแรง: ใช้ export_code (มาตรฐาน) ถ้าใช้ไม่ได้ถอยไปรหัสภายใน ค่านอก 1-5 หรือไม่มีในตารางอ้างอิง = 0 (ไม่ระบุ)
 	level := `CASE WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
@@ -332,8 +334,8 @@ func erLevelQuery() string {
 		step("triage", enter, "er.triage_datetime", 36000),
 		step("wait_doctor", enter, "er.doctor_tx_time", 36000),
 		step("doctor", "er.doctor_tx_time", "er.finish_time", 86400),
-		step("stay", enter, "er.leave_datetime", 86400),
-		"COALESCE(MAX(CASE WHEN " + stayCond + " THEN TIME_TO_SEC(TIMEDIFF(er.leave_datetime, " + enter + ")) END), 0) / 60.0 AS stay_max",
+		step("stay", enter, leave, 86400),
+		"COALESCE(MAX(CASE WHEN " + stayCond + " THEN TIME_TO_SEC(TIMEDIFF(" + leave + ", " + enter + ")) END), 0) / 60.0 AS stay_max",
 	}, ",\n") + `
 FROM er_regist er
 JOIN ovst o ON o.vn = er.vn

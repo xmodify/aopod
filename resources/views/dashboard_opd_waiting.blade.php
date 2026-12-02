@@ -289,7 +289,7 @@
             <tbody></tbody>
           </table>
         </div>
-        <div class="small text-secondary">หน่วยเป็นนาที = เวลาอยู่ ER เฉลี่ย (เข้า→ออก ER) ชี้ที่ตัวเลขเพื่อดูจำนวนราย คลิกแถวเพื่อดูราย รพ.</div>
+        <div class="small text-secondary">หน่วยเป็นนาที = เวลาอยู่ ER เฉลี่ย (เข้า ER→ออก ER หรือถึงแพทย์ตรวจเสร็จ ถ้า รพ. ไม่ลงเวลาออก) ชี้ที่ตัวเลขเพื่อดูจำนวนราย คลิกแถวเพื่อดูราย รพ.</div>
       </div>
     </div>
   </section>
@@ -443,7 +443,7 @@
       </div>
 
       <p class="small text-secondary mt-3 mb-0 wt-er-only">
-        เวลาอยู่ ER = เข้า ER → ออก ER จากทะเบียน ER (er_regist) ราย รพ. ที่ยังอยู่ใน ER หรือไม่มีเวลาออกจะไม่ถูกนำมาเฉลี่ย
+        เวลาอยู่ ER = เข้า ER → ออก ER จากทะเบียน ER (er_regist) ถ้า รพ. ไม่ได้ลงเวลาออก (เช่น V3) ใช้เวลาแพทย์ตรวจเสร็จแทน รายที่ยังอยู่ใน ER หรือไม่มีทั้งสองเวลาจะไม่ถูกนำมาเฉลี่ย
       </p>
       <p class="small text-secondary mt-3 mb-0 wt-opd-only">
         ผลบวกของแต่ละช่วงไม่เท่ากับเวลารวม และ <b>รอรับยา</b> เทียบข้าม V3 กับ XE4 ไม่ได้
@@ -891,7 +891,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const stay = avg(t, 'stay');
       root.querySelector(`[data-er-visits="${level}"]`).textContent = num(t.visit_total);
       root.querySelector(`[data-er-stay="${level}"]`).innerHTML = stay === null ? '–' : duration(stay);
-      // ยังอยู่ใน ER หรือไม่มีเวลาออก จะไม่ถูกนำมาเฉลี่ย
+      // ยังอยู่ใน ER หรือไม่มีทั้งเวลาออกและเวลาตรวจเสร็จ จะไม่ถูกนำมาเฉลี่ย
       root.querySelector(`[data-er-note="${level}"]`).textContent = t.visit_total && t.stay_cnt < t.visit_total
         ? `อยู่ ER เฉลี่ย (จาก ${num(t.stay_cnt)} ราย)` : 'อยู่ ER เฉลี่ย';
     });
