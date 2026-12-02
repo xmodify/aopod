@@ -4,7 +4,7 @@
     <th class="text-start">โรงพยาบาล</th>
     <th>Visit (ราย)</th>
     @foreach ($wtColumns as $key => $label)
-      <th data-col="{{ $key }}" @class(['wt-extra' => in_array($key, $wtExtra)]) title="{{ $wtTips[$key] ?? '' }}">{{ $label }}</th>
+      <th data-col="{{ $key }}" @class(['wt-extra' => in_array($key, $wtExtra)]) title="{{ $wtTips[$key] ?? '' }}">{{ $label }}<div class="small fw-normal text-secondary">เฉลี่ย (นาที)</div></th>
     @endforeach
   </tr>
 </thead>

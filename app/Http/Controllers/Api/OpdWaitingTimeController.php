@@ -40,6 +40,38 @@ class OpdWaitingTimeController extends Controller
     }
 
     /**
+     * รหัสความรุนแรงนอก 1-5 (เช่นค่าที่ไม่มีในตารางอ้างอิงของ HIS) รวมเข้า 0 = ไม่ระบุ
+     * แทนการปฏิเสธทั้ง batch (agent รุ่นเก่าส่งค่าดิบมา)
+     */
+    private function normalizeErLevels(array $rows): array
+    {
+        $out = [];
+        foreach ($rows as $row) {
+            $row = (array) $row;
+            $level = $row['er_level'] ?? null;
+            if (is_numeric($level) && ((int) $level < 0 || (int) $level > 5)) {
+                $row['er_level'] = $level = 0;
+            }
+            if (!is_numeric($level) || !isset($out[(int) $level])) {
+                $out[is_numeric($level) ? (int) $level : 'x' . count($out)] = $row;
+                continue;
+            }
+
+            $key = (int) $level;
+            foreach ($row as $field => $value) {
+                if ($field === 'er_level' || !is_numeric($value)) {
+                    continue;
+                }
+                $out[$key][$field] = $field === 'stay_max'
+                    ? max($out[$key][$field] ?? 0, $value)
+                    : ($out[$key][$field] ?? 0) + $value;
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /**
      * POST /api/opd_waiting_time
      * 1 record = 1 วัน ({vstdate, daily: [...], hours: [...]})
      * ข้อมูลของ รพ. ในวันที่ส่งมาจะถูกแทนที่ทั้งชุด รายการว่างหมายถึงวันนั้นไม่มีข้อมูล
@@ -88,6 +120,10 @@ class OpdWaitingTimeController extends Controller
                     $record['hours'],
                     fn($row) => !(is_numeric($row['visit_hour'] ?? null) && $row['visit_hour'] > 23)
                 ));
+            }
+
+            if (is_array($record['er_levels'] ?? null)) {
+                $record['er_levels'] = $this->normalizeErLevels($record['er_levels']);
             }
 
             return $record;

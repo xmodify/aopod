@@ -386,6 +386,10 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('assets/vendor/datatables-buttons/js/dataTables.buttons.min.js') }}"></script>
+<script src="{{ asset('assets/vendor/datatables-buttons/js/buttons.bootstrap5.min.js') }}"></script>
+<script src="{{ asset('assets/vendor/jszip/jszip.min.js') }}"></script>
+<script src="{{ asset('assets/vendor/datatables-buttons/js/buttons.html5.min.js') }}"></script>
 <script>
     $(document).ready(function() {
         // Initialize DataTable for Beds Table
@@ -395,9 +399,21 @@
             },
             ordering: true,
             pageLength: 10,
+            // ปุ่ม Excel อยู่ขวาสุดต่อจากช่องค้นหา (f + B ในแถวบนขวา)
+            dom: "<'row align-items-center mb-2'<'col-sm-6'l><'col-sm-6 d-flex justify-content-end align-items-center gap-2'fB>>" +
+                 "<'row'<'col-12'tr>>" +
+                 "<'row'<'col-sm-5'i><'col-sm-7'p>>",
             columnDefs: [
                 { orderable: false, targets: 3 } // Disable ordering on Action column
-            ]
+            ],
+            buttons: [{
+                extend: 'excelHtml5',
+                text: '<i class="fa-solid fa-file-excel me-1"></i> Excel',
+                className: 'btn btn-success btn-sm px-3 fw-bold',
+                title: 'ข้อมูลประเภทเตียง (IPD Bed Type)',
+                filename: 'ipd_bed_types',
+                exportOptions: { columns: [0, 1, 2] } // ไม่รวมคอลัมน์การจัดการ
+            }]
         });
 
         // บันทึกรุ่น HOSxP ของแต่ละ รพ. ทันทีเมื่อเปลี่ยนค่า

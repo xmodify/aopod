@@ -321,7 +321,12 @@ func erLevelQuery() string {
 	}
 	stayCond := fmt.Sprintf("er.leave_datetime IS NOT NULL AND %[1]s IS NOT NULL AND er.leave_datetime >= %[1]s AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, %[1]s)) <= 86400", enter)
 
-	return `SELECT o.vstdate, COALESCE(er.er_emergency_type, 0) AS er_level, COUNT(*) AS visit_total,
+	// ระดับความรุนแรง: ใช้ export_code (มาตรฐาน) ถ้าใช้ไม่ได้ถอยไปรหัสภายใน ค่านอก 1-5 หรือไม่มีในตารางอ้างอิง = 0 (ไม่ระบุ)
+	level := `CASE WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+	WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+	ELSE 0 END`
+
+	return `SELECT o.vstdate, ` + level + ` AS er_level, COUNT(*) AS visit_total,
 ` + strings.Join([]string{
 		step("register", "TIMESTAMP(o.vstdate, o.vsttime)", enter, 36000),
 		step("triage", enter, "er.triage_datetime", 36000),
@@ -332,8 +337,9 @@ func erLevelQuery() string {
 	}, ",\n") + `
 FROM er_regist er
 JOIN ovst o ON o.vn = er.vn
+LEFT JOIN er_emergency_type et ON et.er_emergency_type = er.er_emergency_type
 WHERE o.vstdate BETWEEN ? AND ?
-GROUP BY o.vstdate, COALESCE(er.er_emergency_type, 0)`
+GROUP BY o.vstdate, ` + level
 }
 
 // ---------- Collector ----------

@@ -309,11 +309,11 @@
               <thead>
                 <tr>
                   <th>โรงพยาบาล</th>
-                  <th class="text-end">ราย</th>
+                  <th class="text-end">ราย<div class="small fw-normal text-secondary">(visit)</div></th>
                   @foreach ($wtErColumns as $key => $title)
-                    <th class="text-end {{ in_array($key, ['wait_doctor', 'doctor']) ? 'wt-er-extra text-secondary' : '' }}">{{ $title }}</th>
+                    <th class="text-end {{ in_array($key, ['wait_doctor', 'doctor']) ? 'wt-er-extra text-secondary' : '' }}">{{ $title }}<div class="small fw-normal text-secondary">เฉลี่ย (นาที)</div></th>
                   @endforeach
-                  <th class="text-end">นานสุด</th>
+                  <th class="text-end">นานสุด<div class="small fw-normal text-secondary">สูงสุด 1 ราย (นาที)</div></th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -906,7 +906,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }).join('')
       + `<td class="text-end">${t.stay_cnt ? fmt(t.stay_max) : '–'}</td>`;
 
-    $id('wtErModalTitle').textContent = `${ER_LEVELS[erLevel]} · วันนี้ ราย รพ. (นาที)`;
+    $id('wtErModalTitle').textContent = `${ER_LEVELS[erLevel]} · เวลาเฉลี่ยวันนี้ ราย รพ. (นาที)`;
     $id('wtErTable').querySelector('tbody').innerHTML = pills.map(p =>
       `<tr><td><span class="fw-semibold text-dark">${hospitalName(p)}</span><br><small class="text-muted">อัปเดต: ${dateTime(data.updated[p.dataset.code])}</small></td>${cells(erTotal(erRows(rows, erLevel, p.dataset.code)))}</tr>`
     ).join('') + `<tr class="table-light"><td class="fw-bold">ทั้งจังหวัด</td>${cells(erTotal(erRows(rows, erLevel)))}</tr>`;

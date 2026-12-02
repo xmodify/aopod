@@ -107,13 +107,20 @@ class OpdWaitingTimeApiTest extends TestCase
         $this->assertSame(0, DB::table('er_waiting_time')->count());
     }
 
-    public function test_er_level_out_of_range_is_rejected(): void
+    public function test_er_level_out_of_range_is_merged_into_unspecified(): void
     {
         $this->actingAsHospital('10985');
+        $row = fn(int $n, int $visits, float $stay) => ['er_level' => $n, 'visit_total' => $visits, 'stay_sum' => $stay, 'stay_cnt' => $visits, 'stay_max' => $stay];
 
         $this->postJson('/api/opd_waiting_time', ['records' => [[
             'vstdate' => '2026-12-01', 'daily' => [], 'hours' => [],
-            'er_levels' => [['er_level' => 6, 'visit_total' => 1]],
-        ]]])->assertStatus(422);
+            'er_levels' => [$row(0, 1, 10), $row(6, 2, 60), $row(-1, 3, 90), $row(3, 4, 40)],
+        ]]])->assertOk();
+
+        $this->assertSame([0, 3], DB::table('er_waiting_time')->orderBy('er_level')->pluck('er_level')->map(fn($v) => (int) $v)->all());
+        $unspecified = DB::table('er_waiting_time')->where('er_level', 0)->first();
+        $this->assertSame(6, (int) $unspecified->visit_total);
+        $this->assertEquals(160, $unspecified->stay_sum);
+        $this->assertEquals(90, $unspecified->stay_max);
     }
 }
