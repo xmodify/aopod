@@ -21,6 +21,7 @@ class OpdWaitingTimeApiTest extends TestCase
         URL::forceRootUrl('http://localhost');
 
         (require database_path('migrations/2026_12_01_000002_create_opd_waiting_time_tables.php'))->up();
+        (require database_path('migrations/2026_12_02_000001_create_er_waiting_time_table.php'))->up();
     }
 
     private function actingAsHospital(string $hospcode): void
@@ -81,5 +82,38 @@ class OpdWaitingTimeApiTest extends TestCase
         ))->assertStatus(422);
 
         $this->assertSame(0, DB::table('opd_waiting_time')->count());
+    }
+
+    public function test_er_levels_are_replaced_per_day_and_kept_when_not_sent(): void
+    {
+        $this->actingAsHospital('10985');
+        $level = fn(int $n, int $visits, float $stay) => ['er_level' => $n, 'visit_total' => $visits, 'stay_sum' => $stay, 'stay_cnt' => $visits, 'stay_max' => $stay];
+        $day = fn(array $levels) => ['records' => [['vstdate' => '2026-12-01', 'daily' => [], 'hours' => [], 'er_levels' => $levels]]];
+
+        $this->postJson('/api/opd_waiting_time', $day([$level(2, 3, 270), $level(5, 9, 135)]))->assertOk();
+        $this->assertSame([2, 5], DB::table('er_waiting_time')->orderBy('er_level')->pluck('er_level')->map(fn($v) => (int) $v)->all());
+        $this->assertEquals(270, DB::table('er_waiting_time')->where('er_level', 2)->value('stay_max'));
+
+        // ส่งใหม่: แทนที่ของวันนั้นทั้งชุด
+        $this->postJson('/api/opd_waiting_time', $day([$level(3, 4, 200)]))->assertOk();
+        $this->assertSame([3], DB::table('er_waiting_time')->pluck('er_level')->map(fn($v) => (int) $v)->all());
+
+        // agent รุ่นเก่าไม่ส่ง er_levels: ไม่ล้างข้อมูลเดิม
+        $this->postJson('/api/opd_waiting_time', $this->day([['dept_type' => 'OPD', 'visit_total' => 1]]))->assertOk();
+        $this->assertSame(1, DB::table('er_waiting_time')->count());
+
+        // รายการว่าง = วันนั้นไม่มี ER
+        $this->postJson('/api/opd_waiting_time', $day([]))->assertOk();
+        $this->assertSame(0, DB::table('er_waiting_time')->count());
+    }
+
+    public function test_er_level_out_of_range_is_rejected(): void
+    {
+        $this->actingAsHospital('10985');
+
+        $this->postJson('/api/opd_waiting_time', ['records' => [[
+            'vstdate' => '2026-12-01', 'daily' => [], 'hours' => [],
+            'er_levels' => [['er_level' => 6, 'visit_total' => 1]],
+        ]]])->assertStatus(422);
     }
 }

@@ -41,7 +41,7 @@ LEFT JOIN (
   FROM (
     SELECT
       CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
-      IF(er.vn IS NULL, NULLIF(st.vsttime,'00:00:00'), st.vsttime) AS vt,
+      IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
       TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')) AS sc_begin,
       TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),'')) AS sc_end,
       TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|', 1),'')) AS dr_begin,
@@ -51,9 +51,9 @@ LEFT JOIN (
          COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
                   NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')),
          COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1, st.service3)) AS et
-    FROM service_time st
-    JOIN ovst o ON o.vn = st.vn
-    LEFT JOIN er_regist er ON er.vn = st.vn
+    FROM ovst o
+    LEFT JOIN service_time st ON st.vn = o.vn
+    LEFT JOIN er_regist er ON er.vn = o.vn
     LEFT JOIN (
       SELECT vn,
         MIN(CASE WHEN ovst_service_time_type_code = 'OPD-SCREEN' AND service_begin_datetime IS NOT NULL
@@ -66,8 +66,8 @@ LEFT JOIN (
       WHERE service_date BETWEEN @start_date AND @end_date
         AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
       GROUP BY vn
-    ) ost ON ost.vn = st.vn
-    WHERE st.vstdate BETWEEN @start_date AND @end_date
+    ) ost ON ost.vn = o.vn
+    WHERE o.vstdate BETWEEN @start_date AND @end_date
   ) x
   WHERE x.vt IS NOT NULL
   GROUP BY HOUR(x.vt)

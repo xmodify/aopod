@@ -22,6 +22,7 @@ class OpdWaitingDashboardTest extends TestCase
         foreach (['000001_create_hospital_config_and_add_hosxp_version', '000002_create_opd_waiting_time_tables'] as $name) {
             (require database_path("migrations/2026_12_01_{$name}.php"))->up();
         }
+        (require database_path('migrations/2026_12_02_000001_create_er_waiting_time_table.php'))->up();
         Schema::create('budget_year', function (Blueprint $table) {
             $table->integer('LEAVE_YEAR_ID');
             $table->date('DATE_BEGIN');
@@ -122,5 +123,34 @@ class OpdWaitingDashboardTest extends TestCase
     {
         $this->getJson('/web/opd/waiting-data?budget_year=2570&month=13')->assertStatus(422);
         $this->getJson('/web/opd/waiting-data?budget_year=1999')->assertStatus(404);
+    }
+
+    public function test_er_levels_are_sent_for_today_and_grouped_by_period(): void
+    {
+        $today = now()->toDateString();
+        $row = ['hospcode' => '10989', 'er_level' => 2, 'visit_total' => 5, 'stay_sum' => 100, 'stay_cnt' => 2, 'stay_max' => 70];
+        DB::table('er_waiting_time')->insert([
+            $row + ['vstdate' => $today],
+            ['vstdate' => '2026-11-01', 'stay_max' => 40] + $row,
+            ['vstdate' => '2026-11-02', 'stay_max' => 90] + $row,
+        ]);
+
+        $json = $this->getJson('/web/opd/waiting-data?budget_year=2570&day_type=all')->assertOk();
+
+        $this->assertSame([2], array_map('intval', array_column($json->json('today.er_levels'), 'er_level')));
+        $november = collect($json->json('history.er_levels'))->firstWhere('period', '2026-11');
+        $this->assertEquals(10, $november['visit_total']);
+        $this->assertEquals(200, $november['stay_sum']);
+        $this->assertEquals(90, $november['stay_max']); // ค่าสูงสุดของช่วง ไม่ใช่ผลรวม
+    }
+
+    public function test_er_levels_are_empty_before_the_table_is_upgraded(): void
+    {
+        Schema::drop('er_waiting_time');
+
+        $json = $this->getJson('/web/opd/waiting-data?budget_year=2570')->assertOk();
+
+        $this->assertSame([], $json->json('today.er_levels'));
+        $this->assertSame([], $json->json('history.er_levels'));
     }
 }

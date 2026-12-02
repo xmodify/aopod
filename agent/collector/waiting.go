@@ -50,11 +50,30 @@ type WaitingHour struct {
 	WaitingDaily
 }
 
+// ErWaitingLevel คือสรุป ER รายวันแยกตามความรุนแรง (er_regist.er_emergency_type 1-5, 0 = ไม่ระบุ)
+// หน่วยของ *_sum และ StayMax เป็นนาที
+type ErWaitingLevel struct {
+	ErLevel       int     `json:"er_level"`
+	VisitTotal    int     `json:"visit_total"`
+	RegisterSum   float64 `json:"register_sum"`
+	RegisterCnt   int     `json:"register_cnt"`
+	TriageSum     float64 `json:"triage_sum"`
+	TriageCnt     int     `json:"triage_cnt"`
+	WaitDoctorSum float64 `json:"wait_doctor_sum"`
+	WaitDoctorCnt int     `json:"wait_doctor_cnt"`
+	DoctorSum     float64 `json:"doctor_sum"`
+	DoctorCnt     int     `json:"doctor_cnt"`
+	StaySum       float64 `json:"stay_sum"`
+	StayCnt       int     `json:"stay_cnt"`
+	StayMax       float64 `json:"stay_max"`
+}
+
 // WaitingRecord คือข้อมูลหนึ่งวัน เซิร์ฟเวอร์จะแทนที่ข้อมูลของวันนั้นทั้งชุด
 type WaitingRecord struct {
-	Vstdate string         `json:"vstdate"`
-	Daily   []WaitingDaily `json:"daily"`
-	Hours   []WaitingHour  `json:"hours"`
+	Vstdate  string           `json:"vstdate"`
+	Daily    []WaitingDaily   `json:"daily"`
+	Hours    []WaitingHour    `json:"hours"`
+	ErLevels []ErWaitingLevel `json:"er_levels"`
 }
 
 const deptTypeExpr = `CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END`
@@ -116,22 +135,23 @@ func stepsQuery(hourly bool, source string, cols []string) string {
 
 // ---------- HOSxP V3 ----------
 
-// OPD นับทุก visit ส่วน ER นับเฉพาะรายที่มีเวลาแพทย์ตรวจเหมือน query เขต
+// ยึด ovst เป็นหลัก OPD นับทุก visit แม้ไม่มีแถวใน service_time (จะไม่มีเวลาของแต่ละช่วงเท่านั้น)
+// ส่วน ER นับเฉพาะรายที่มีเวลาแพทย์ตรวจเหมือน query เขต
 func v3Source() string {
 	return `SELECT
-		st.vstdate,
+		o.vstdate,
 		` + deptTypeExpr + ` AS dept_type,
-		` + byDept(nz("st.vsttime"), "st.vsttime") + ` AS vt,
+		` + byDept(nz("o.vsttime"), "st.vsttime") + ` AS vt,
 		NULLIF(st.service1 , '00:00:00') AS s1,
 		NULLIF(st.service4 , '00:00:00') AS s4,
 		NULLIF(st.service5 , '00:00:00') AS s5,
 		NULLIF(st.service11, '00:00:00') AS s11,
 		NULLIF(st.service12, '00:00:00') AS s12,
 		NULLIF(st.service19, '00:00:00') AS s19
-	FROM service_time st
-	JOIN ovst o ON o.vn = st.vn
-	LEFT JOIN er_regist er ON er.vn = st.vn
-	WHERE st.vstdate BETWEEN ? AND ?
+	FROM ovst o
+	LEFT JOIN service_time st ON st.vn = o.vn
+	LEFT JOIN er_regist er ON er.vn = o.vn
+	WHERE o.vstdate BETWEEN ? AND ?
 	  AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5, '00:00:00') IS NOT NULL))`
 }
 
@@ -183,9 +203,9 @@ func xe4Source(hourly bool) string {
 		nz("st.service2") + ", " + nz("st.service1") + ")"
 
 	cols := []string{
-		"st.vstdate",
+		"o.vstdate",
 		deptTypeExpr + " AS dept_type",
-		byDept(nz("st.vsttime"), "st.vsttime") + " AS vt",
+		byDept(nz("o.vsttime"), "st.vsttime") + " AS vt",
 		byDept(screenBegin, "st.service1") + " AS wait_screen_to",
 		byDept(screenBegin, "NULL") + " AS screen_from",
 		byDept(screenEnd, "NULL") + " AS screen_to",
@@ -199,9 +219,9 @@ func xe4Source(hourly bool) string {
 	}
 
 	return "SELECT " + strings.Join(cols, ",\n\t\t") + `
-	FROM service_time st
-	JOIN ovst o ON o.vn = st.vn
-	LEFT JOIN er_regist er ON er.vn = st.vn
+	FROM ovst o
+	LEFT JOIN service_time st ON st.vn = o.vn
+	LEFT JOIN er_regist er ON er.vn = o.vn
 	LEFT JOIN (
 		SELECT vn,
 			` + ostPair("OPD-SCREEN", "screen_pair") + `,
@@ -211,8 +231,8 @@ func xe4Source(hourly bool) string {
 		WHERE service_date BETWEEN ? AND ?
 		  AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
 		GROUP BY vn
-	) ost ON ost.vn = st.vn
-	WHERE st.vstdate BETWEEN ? AND ?`
+	) ost ON ost.vn = o.vn
+	WHERE o.vstdate BETWEEN ? AND ?`
 }
 
 func xe4StepsQuery(hourly bool) string {
@@ -289,15 +309,72 @@ func v3XrayQuery(hourly bool) string {
 		byDept(nz("xr.examined_time"), "xr.report_time"))
 }
 
+// ---------- ER แยกตามความรุนแรง (เหมือนกันทั้งสองรุ่น เพราะใช้ er_regist) ----------
+
+// erLevelQuery ใช้เวลาจาก er_regist เพราะครบกว่า service_time มาก (เข้า ER ครบทุกราย)
+// ช่วงรอแพทย์/ตรวจรักษาหลายรายคีย์ย้อนหลังเป็นชุด จึงน่าเชื่อถือน้อยกว่าช่วงเข้า-ออก ER
+func erLevelQuery() string {
+	enter := "er.enter_er_time"
+	step := func(name, from, to string, maxSeconds int) string {
+		cond := fmt.Sprintf("%[2]s IS NOT NULL AND %[1]s IS NOT NULL AND %[2]s >= %[1]s AND TIME_TO_SEC(TIMEDIFF(%[2]s, %[1]s)) <= %[3]d", from, to, maxSeconds)
+		return minuteAgg(name, from, to, cond)
+	}
+	stayCond := fmt.Sprintf("er.leave_datetime IS NOT NULL AND %[1]s IS NOT NULL AND er.leave_datetime >= %[1]s AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, %[1]s)) <= 86400", enter)
+
+	return `SELECT o.vstdate, COALESCE(er.er_emergency_type, 0) AS er_level, COUNT(*) AS visit_total,
+` + strings.Join([]string{
+		step("register", "TIMESTAMP(o.vstdate, o.vsttime)", enter, 36000),
+		step("triage", enter, "er.triage_datetime", 36000),
+		step("wait_doctor", enter, "er.doctor_tx_time", 36000),
+		step("doctor", "er.doctor_tx_time", "er.finish_time", 86400),
+		step("stay", enter, "er.leave_datetime", 86400),
+		"COALESCE(MAX(CASE WHEN " + stayCond + " THEN TIME_TO_SEC(TIMEDIFF(er.leave_datetime, " + enter + ")) END), 0) / 60.0 AS stay_max",
+	}, ",\n") + `
+FROM er_regist er
+JOIN ovst o ON o.vn = er.vn
+WHERE o.vstdate BETWEEN ? AND ?
+GROUP BY o.vstdate, COALESCE(er.er_emergency_type, 0)`
+}
+
 // ---------- Collector ----------
 
 type waitingBuilder struct {
-	daily map[string]map[string]*WaitingDaily // วันที่ -> OPD/ER
-	hours map[string]map[string]*WaitingHour  // วันที่ -> ชั่วโมง|OPD/ER
+	daily    map[string]map[string]*WaitingDaily // วันที่ -> OPD/ER
+	hours    map[string]map[string]*WaitingHour  // วันที่ -> ชั่วโมง|OPD/ER
+	erLevels map[string][]ErWaitingLevel         // วันที่ -> ระดับความรุนแรง
 }
 
 func newWaitingBuilder() *waitingBuilder {
-	return &waitingBuilder{daily: map[string]map[string]*WaitingDaily{}, hours: map[string]map[string]*WaitingHour{}}
+	return &waitingBuilder{
+		daily:    map[string]map[string]*WaitingDaily{},
+		hours:    map[string]map[string]*WaitingHour{},
+		erLevels: map[string][]ErWaitingLevel{},
+	}
+}
+
+func (b *waitingBuilder) loadErLevels(db *sql.DB, startDate, endDate string) error {
+	rows, err := db.Query(erLevelQuery(), startDate, endDate)
+	if err != nil {
+		return fmt.Errorf("query er_regist: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var date string
+		var v ErWaitingLevel
+		if err := rows.Scan(&date, &v.ErLevel, &v.VisitTotal,
+			&v.RegisterSum, &v.RegisterCnt, &v.TriageSum, &v.TriageCnt,
+			&v.WaitDoctorSum, &v.WaitDoctorCnt, &v.DoctorSum, &v.DoctorCnt,
+			&v.StaySum, &v.StayCnt, &v.StayMax); err != nil {
+			return fmt.Errorf("scan er_regist: %w", err)
+		}
+		date = shortDate(date)
+		b.erLevels[date] = append(b.erLevels[date], v)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read er_regist: %w", err)
+	}
+	return nil
 }
 
 func (b *waitingBuilder) day(date, dept string) *WaitingDaily {
@@ -335,7 +412,11 @@ func (b *waitingBuilder) records(start, end time.Time) []WaitingRecord {
 	var out []WaitingRecord
 	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
 		date := d.Format("2006-01-02")
-		r := WaitingRecord{Vstdate: date, Daily: []WaitingDaily{}, Hours: []WaitingHour{}}
+		r := WaitingRecord{Vstdate: date, Daily: []WaitingDaily{}, Hours: []WaitingHour{}, ErLevels: []ErWaitingLevel{}}
+		if levels := b.erLevels[date]; len(levels) > 0 {
+			r.ErLevels = append(r.ErLevels, levels...)
+			sort.Slice(r.ErLevels, func(i, j int) bool { return r.ErLevels[i].ErLevel < r.ErLevels[j].ErLevel })
+		}
 		for _, dept := range []string{"OPD", "ER"} {
 			if v := b.daily[date][dept]; v != nil {
 				r.Daily = append(r.Daily, *v)
@@ -465,6 +546,10 @@ func CollectWaitingTime(db *sql.DB, version, startDate, endDate string) ([]Waiti
 				return nil, err
 			}
 		}
+	}
+
+	if err := b.loadErLevels(db, startDate, endDate); err != nil {
+		return nil, err
 	}
 
 	return b.records(start, end), nil

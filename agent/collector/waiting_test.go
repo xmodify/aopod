@@ -2,6 +2,7 @@ package collector
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -95,5 +96,55 @@ func TestWaitingHourKeepsSteps(t *testing.T) {
 func TestWaitingNeedsKnownVersion(t *testing.T) {
 	if _, err := CollectWaitingTime(nil, "", "2026-12-01", "2026-12-01"); err == nil {
 		t.Error("want error when HOSxP version is not set")
+	}
+}
+
+func TestErLevelQueryUsesErRegistAndOneDateRange(t *testing.T) {
+	q := erLevelQuery()
+
+	if got := strings.Count(q, "?"); got != 2 {
+		t.Errorf("want one BETWEEN ? AND ? range, got %d placeholders", got)
+	}
+	// เวลาต้องมาจาก er_regist ไม่ใช่ service_time (ER ในนั้นมี service5 เพียง ~40%)
+	for _, want := range []string{"FROM er_regist er", "er.enter_er_time", "er.triage_datetime", "er.doctor_tx_time", "er.finish_time", "er.leave_datetime", "er_emergency_type", "AS stay_max"} {
+		if !strings.Contains(q, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(q, "service_time") {
+		t.Error("ER levels must not depend on service_time")
+	}
+	// ทุกวัน/ทุกระดับต้องนับ visit แม้ไม่มีเวลาบันทึก
+	if strings.Contains(q, "WHERE o.vstdate BETWEEN ? AND ?\n  AND") {
+		t.Error("ER visits must not be filtered by recorded times")
+	}
+}
+
+func TestWaitingRecordsKeepErLevelsSortedAndNeverNull(t *testing.T) {
+	b := newWaitingBuilder()
+	b.erLevels["2026-12-02"] = []ErWaitingLevel{{ErLevel: 5, VisitTotal: 9}, {ErLevel: 0, VisitTotal: 1}, {ErLevel: 2, VisitTotal: 3, StaySum: 270, StayCnt: 3, StayMax: 120}}
+
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	got := b.records(start, start.AddDate(0, 0, 1))
+
+	if got[0].ErLevels == nil || len(got[0].ErLevels) != 0 {
+		t.Error("day without ER must send an empty array, not null")
+	}
+	levels := []int{}
+	for _, l := range got[1].ErLevels {
+		levels = append(levels, l.ErLevel)
+	}
+	if fmt.Sprint(levels) != "[0 2 5]" {
+		t.Errorf("want levels sorted, got %v", levels)
+	}
+
+	raw, err := json.Marshal(got[1].ErLevels[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"er_level":2`, `"stay_sum":270`, `"stay_max":120`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("missing %s in %s", want, raw)
+		}
 	}
 }

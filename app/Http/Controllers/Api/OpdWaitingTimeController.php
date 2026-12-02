@@ -6,17 +6,32 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 
 class OpdWaitingTimeController extends Controller
 {
     private const STEPS = ['register', 'wait_screen', 'screen', 'wait_doctor', 'doctor', 'rx', 'lab', 'xray', 'total'];
 
+    /** ช่วงเวลาของ ER แยกตามความรุนแรง (er_regist) */
+    private const ER_STEPS = ['register', 'triage', 'wait_doctor', 'doctor', 'stay'];
+
     /** คอลัมน์สรุปที่ตารางรายวันและรายชั่วโมงมีเหมือนกัน */
     private function summary(array $row): array
     {
         $values = ['dept_type' => $row['dept_type'], 'visit_total' => $row['visit_total']];
         foreach (self::STEPS as $step) {
+            $values["{$step}_sum"] = $row["{$step}_sum"] ?? 0;
+            $values["{$step}_cnt"] = $row["{$step}_cnt"] ?? 0;
+        }
+
+        return $values;
+    }
+
+    private function erSummary(array $row): array
+    {
+        $values = ['er_level' => $row['er_level'], 'visit_total' => $row['visit_total'], 'stay_max' => $row['stay_max'] ?? 0];
+        foreach (self::ER_STEPS as $step) {
             $values["{$step}_sum"] = $row["{$step}_sum"] ?? 0;
             $values["{$step}_cnt"] = $row["{$step}_cnt"] ?? 0;
         }
@@ -55,6 +70,15 @@ class OpdWaitingTimeController extends Controller
                 $rules["{$set}.*.{$step}_cnt"] = ['nullable', 'integer', 'min:0'];
             }
         }
+        // agent รุ่นเก่าไม่ส่ง er_levels จึงไม่บังคับ และจะไม่ล้างข้อมูลระดับความรุนแรงเดิม
+        $rules['er_levels'] = ['nullable', 'array'];
+        $rules['er_levels.*.er_level'] = ['required', 'integer', 'between:0,5'];
+        $rules['er_levels.*.visit_total'] = ['required', 'integer', 'min:0'];
+        $rules['er_levels.*.stay_max'] = ['nullable', 'numeric', 'min:0'];
+        foreach (self::ER_STEPS as $step) {
+            $rules["er_levels.*.{$step}_sum"] = ['nullable', 'numeric', 'min:0'];
+            $rules["er_levels.*.{$step}_cnt"] = ['nullable', 'integer', 'min:0'];
+        }
         // HOSxP บางรายมีเวลามารับบริการเกิน 23:59 (คอลัมน์ TIME เก็บได้) ตัดเฉพาะแถวรายชั่วโมงนั้น
         // ไม่ปฏิเสธข้อมูลทั้งช่วง ยอดรายวันยังนับรายเหล่านี้อยู่
         $input = array_map(function ($record) {
@@ -78,6 +102,8 @@ class OpdWaitingTimeController extends Controller
         $dates = [];
         $daily = [];
         $hours = [];
+        $erDates = [];
+        $erLevels = [];
 
         // วันที่ซ้ำใน payload: รายการหลังทับรายการแรก
         $records = collect($input)->keyBy('vstdate');
@@ -85,6 +111,13 @@ class OpdWaitingTimeController extends Controller
         foreach ($records as $vstdate => $record) {
             $dates[] = $vstdate;
             $base = ['hospcode' => $hospcode, 'vstdate' => $vstdate, 'created_at' => $now, 'updated_at' => $now];
+
+            if (is_array($record['er_levels'] ?? null)) {
+                $erDates[] = $vstdate;
+                foreach ($record['er_levels'] as $row) {
+                    $erLevels["{$vstdate}|{$row['er_level']}"] = $base + $this->erSummary($row);
+                }
+            }
 
             foreach ($record['daily'] as $row) {
                 $daily["{$vstdate}|{$row['dept_type']}"] = $base + $this->summary($row);
@@ -97,12 +130,21 @@ class OpdWaitingTimeController extends Controller
             }
         }
 
-        DB::transaction(function () use ($hospcode, $dates, $daily, $hours) {
+        DB::transaction(function () use ($hospcode, $dates, $daily, $hours, $erDates, $erLevels) {
             foreach (['opd_waiting_time' => $daily, 'opd_waiting_hour' => $hours] as $table => $rows) {
                 DB::table($table)->where('hospcode', $hospcode)->whereIn('vstdate', $dates)->delete();
 
                 foreach (array_chunk(array_values($rows), 500) as $chunk) {
                     DB::table($table)->insert($chunk);
+                }
+            }
+
+            // ถ้ายังไม่ได้ Upgrade Structure ให้ข้ามข้อมูล ER ตามความรุนแรง แต่ยังรับข้อมูลส่วนอื่นตามเดิม
+            if ($erDates && Schema::hasTable('er_waiting_time')) {
+                DB::table('er_waiting_time')->where('hospcode', $hospcode)->whereIn('vstdate', $erDates)->delete();
+
+                foreach (array_chunk(array_values($erLevels), 500) as $chunk) {
+                    DB::table('er_waiting_time')->insert($chunk);
                 }
             }
         });

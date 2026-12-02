@@ -218,6 +218,11 @@
     $fmtMoney = fn($n) => number_format((float)($n ?? 0), 2);
   @endphp
 
+  @include('layouts.partials.dashboard_zones')
+  <div class="zone zone-now">
+    <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
+    </div>
   <!-- แถว 2 จำนวน 3 Block (Refer Out, In, Back) -->
     <section id="summary" class="pb-2">
     <div class="container-fluid">      
@@ -514,35 +519,25 @@
       </div>
     </div>
   </section>
-  <hr>
-  
-  {{-- เลือกปีงบประมาณ ----------------------------------------------------------------------------------------------------------}}
-  <section id="budget-year-select" class="pb-2">
-      <div class="container-fluid">
-        <form method="POST" action="{{ url('web/refer') }}" enctype="multipart/form-data">
-        @csrf
-          <div class="row g-4 align-items-center">
-            <div class="col-lg-9">          
-              <h6 class="text-success mb-2"><strong></strong></h6>          
-            </div>
-            {{-- ขวาสุด: select + ปุ่ม ติดกันและชิดขวา --}}
-            <div class="col-lg-3 d-flex justify-content-lg-end">
-              <div class="d-flex align-items-center gap-2">
-                <select class="form-select" name="budget_year">
-                  @foreach ($budget_year_select as $row)
-                    <option value="{{ $row->LEAVE_YEAR_ID }}"
-                      {{ (int)$budget_year === (int)$row->LEAVE_YEAR_ID ? 'selected' : '' }}>
-                      {{ $row->LEAVE_YEAR_NAME }}
-                    </option>
-                  @endforeach
-                </select>
-                <button type="submit" class="btn btn-primary">{{ __('ค้นหา') }}</button>
-              </div>
-            </div>
-          </div>
-        </form>
+  </div>{{-- จบโซนวันนี้ --}}
+
+  <div class="zone zone-history" id="history">
+    {{-- เลือกปีงบประมาณ --}}
+    <form method="POST" action="{{ url('web/refer') }}#history" enctype="multipart/form-data" class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+      @csrf
+      <h5 class="fw-bold mb-0"><i class="fa-solid fa-chart-column me-2"></i>รายงานย้อนหลัง</h5>
+      <div class="zone-filter">
+        <label><i class="fa-solid fa-calendar-days" aria-hidden="true"></i>
+          <select class="form-select" name="budget_year" aria-label="ปีงบประมาณ">
+            @foreach ($budget_year_select as $row)
+              <option value="{{ $row->LEAVE_YEAR_ID }}" {{ (int) $budget_year === (int) $row->LEAVE_YEAR_ID ? 'selected' : '' }}>{{ $row->LEAVE_YEAR_NAME }}</option>
+            @endforeach
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i>{{ __('ค้นหา') }}</button>
       </div>
-  </section>
+    </form>
+
   <!-- ข้อมูลบริการ -->
   <section id="hospital" class="pb-2">
     <div class="container-fluid">
@@ -1081,6 +1076,7 @@
       </div>
     </div>
   </section>
+  </div>{{-- จบโซนรายงานย้อนหลัง --}}
 
    @if($errors->any())
     <script>

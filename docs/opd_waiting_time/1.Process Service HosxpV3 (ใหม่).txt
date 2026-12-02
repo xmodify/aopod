@@ -56,7 +56,7 @@ FROM (
     FROM (
       SELECT
         CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
-        IF(er.vn IS NULL, NULLIF(st.vsttime, '00:00:00'), st.vsttime) AS vt,
+        IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
         NULLIF(st.service4 , '00:00:00') AS s4,
         NULLIF(st.service11, '00:00:00') AS s11,
         NULLIF(st.service5 , '00:00:00') AS s5,
@@ -64,10 +64,10 @@ FROM (
         NULLIF(st.service19,'00:00:00') AS s19,
         COALESCE(NULLIF(st.service19,'00:00:00'),
                  NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00')) AS et
-      FROM service_time st
-      JOIN ovst o ON o.vn = st.vn
-      LEFT JOIN er_regist er ON er.vn = st.vn
-      WHERE st.vstdate BETWEEN @start_date AND @end_date
+      FROM ovst o
+      LEFT JOIN service_time st ON st.vn = o.vn
+      LEFT JOIN er_regist er ON er.vn = o.vn
+      WHERE o.vstdate BETWEEN @start_date AND @end_date
         AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5,'00:00:00') IS NOT NULL))
     ) x
   ) y

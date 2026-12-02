@@ -1,0 +1,52 @@
+ER แยกตามความรุนแรง (HOSxP V3 และ XE4 ใช้ query เดียวกัน เพราะใช้ตาราง er_regist)
+
+-- ตรงกับ erLevelQuery() ใน agent/collector/waiting.go
+-- นับทุก visit ที่อยู่ใน er_regist (ยึด ovst) แยกตาม er_emergency_type 1-5 และ 0 = ไม่ระบุ
+-- ไม่ใช้ service_time เพราะ ER มี service5 เพียง ~40% แต่ er_regist มีเวลาเข้า ER ครบทุกราย
+--
+-- ช่วงเวลา (นาที) นับเฉพาะรายที่มีเวลาทั้งต้นและปลาย และปลาย >= ต้น:
+--   register     ขึ้นบัตร -> เข้า ER        ovst.vsttime -> enter_er_time      (ไม่เกิน 10 ชม.)  เชื่อถือได้
+--   triage       เข้า ER -> คัดกรอง         enter_er_time -> triage_datetime   (ไม่เกิน 10 ชม.)  เชื่อถือได้
+--   wait_doctor  เข้า ER -> แพทย์ตรวจ       enter_er_time -> doctor_tx_time    (ไม่เกิน 10 ชม.)  ใช้ประกอบ*
+--   doctor       แพทย์ตรวจ -> จบ            doctor_tx_time -> finish_time      (ไม่เกิน 24 ชม.)  ใช้ประกอบ*
+--   stay         เข้า ER -> ออก ER          enter_er_time -> leave_datetime    (ไม่เกิน 24 ชม.)  ตัวหลัก
+--   stay_max     ค่านานสุดของ stay
+-- * หลาย รพ. คีย์ doctor_tx_time/finish_time ย้อนหลังเป็นชุด (ภายในไม่กี่วินาทีหลังเข้า ER) จึงต่ำกว่าความจริง
+-- คอลัมน์ door_to_doctor_second / length_of_stay_second ของ HOSxP ว่างเกือบหมด จึงคำนวณเองจาก datetime
+
+SET @start_date = '2026-11-25';
+SET @end_date   = '2026-11-25';
+
+SELECT
+  o.vstdate,
+  COALESCE(er.er_emergency_type, 0) AS 'ระดับความรุนแรง',
+  COUNT(*)                          AS 'จำนวนราย',
+
+  ROUND(AVG(CASE WHEN er.enter_er_time >= TIMESTAMP(o.vstdate, o.vsttime)
+                  AND TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) END) / 60.0, 1) AS 'ขึ้นบัตร->เข้า ER (นาที)',
+
+  ROUND(AVG(CASE WHEN er.triage_datetime >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) END) / 60.0, 1) AS 'เข้า ER->คัดกรอง (นาที)',
+
+  ROUND(AVG(CASE WHEN er.doctor_tx_time >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) END) / 60.0, 1) AS 'รอแพทย์ตรวจ* (นาที)',
+
+  ROUND(AVG(CASE WHEN er.finish_time >= er.doctor_tx_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) END) / 60.0, 1) AS 'ตรวจรักษา* (นาที)',
+
+  ROUND(AVG(CASE WHEN er.leave_datetime >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.enter_er_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.enter_er_time)) END) / 60.0, 1) AS 'เข้า->ออก ER (นาที)',
+
+  ROUND(MAX(CASE WHEN er.leave_datetime >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.enter_er_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.enter_er_time)) END) / 60.0, 1) AS 'นานสุด (นาที)'
+FROM er_regist er
+JOIN ovst o ON o.vn = er.vn
+WHERE o.vstdate BETWEEN @start_date AND @end_date
+GROUP BY o.vstdate, COALESCE(er.er_emergency_type, 0)
+ORDER BY o.vstdate, COALESCE(er.er_emergency_type, 0) = 0, COALESCE(er.er_emergency_type, 0);

@@ -68,6 +68,12 @@ class DashboardOpdWaitingController extends Controller
                 'version' => $h->hosxp_version ?? null,
             ]);
 
+        // ER แยกตามความรุนแรง: ตารางใหม่ ถ้ายังไม่ได้ Upgrade Structure ให้ส่งรายการว่าง
+        $hasEr = Schema::hasTable('er_waiting_time');
+        $er = fn(string $a, string $b, ?string $periodExpr = null, string $type = 'all') => $hasEr
+            ? $this->erLevels($a, $b, $periodExpr, $type)
+            : collect();
+
         return response()->json([
             'hospitals' => $hospitals,
             // เวลาที่ รพ. แต่ละแห่งส่งข้อมูลล่าสุด
@@ -83,6 +89,7 @@ class DashboardOpdWaitingController extends Controller
                     ->groupBy('hospcode', 'dept_type')
                     ->get(),
                 'hours' => $this->hourly($today, $today),
+                'er_levels' => $er($today, $today),
             ],
             'previous' => [
                 'start' => $previousStart,
@@ -90,6 +97,7 @@ class DashboardOpdWaitingController extends Controller
                 'rows' => $this->daily($this->ofDayType(DB::table('opd_waiting_time')->whereBetween('vstdate', [$previousStart, $previousEnd]), $previousStart, $previousEnd, $dayType))
                     ->groupBy('hospcode', 'dept_type')
                     ->get(),
+                'er_levels' => $er($previousStart, $previousEnd, null, $dayType),
             ],
             'history' => [
                 'start' => $start,
@@ -102,6 +110,7 @@ class DashboardOpdWaitingController extends Controller
                     ->get(),
                 // แยกตามวัน/เดือนเดียวกับ rows เพื่อแสดงตารางรายชั่วโมง
                 'hours' => $this->hourly($start, $end, $period, $dayType),
+                'er_levels' => $er($start, $end, $period, $dayType),
                 'day_type' => $dayType,
                 // จำนวนวันหยุดราชการที่บันทึกไว้ในช่วง (0 = ยังไม่ได้กรอกปฏิทิน)
                 'holidays' => count($this->holidays($start, $end)),
@@ -144,6 +153,24 @@ class DashboardOpdWaitingController extends Controller
             ->groupBy('hospcode', 'dept_type', 'visit_hour')
             ->when($period, fn(Builder $q) => $q->selectRaw("$period AS period")->groupBy(DB::raw($period)))
             ->orderBy('visit_hour')
+            ->get();
+    }
+
+    /** ER แยกตามความรุนแรง รวมผลรวมนาทีและจำนวนราย (เฉลี่ยคำนวณที่หน้าเว็บ) ส่วน stay_max เป็นค่าสูงสุดของช่วง */
+    private function erLevels(string $start, string $end, ?string $period = null, string $dayType = 'all'): Collection
+    {
+        $sums = ['SUM(visit_total) AS visit_total', 'MAX(stay_max) AS stay_max'];
+        foreach (['register', 'triage', 'wait_doctor', 'doctor', 'stay'] as $step) {
+            $sums[] = "SUM({$step}_sum) AS {$step}_sum";
+            $sums[] = "SUM({$step}_cnt) AS {$step}_cnt";
+        }
+
+        return $this->ofDayType(DB::table('er_waiting_time')->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType)
+            ->select('hospcode', 'er_level')
+            ->selectRaw(implode(', ', $sums))
+            ->when($period, fn(Builder $q) => $q->selectRaw("$period AS period")->groupBy(DB::raw($period)))
+            ->groupBy('hospcode', 'er_level')
+            ->orderBy('er_level')
             ->get();
     }
 

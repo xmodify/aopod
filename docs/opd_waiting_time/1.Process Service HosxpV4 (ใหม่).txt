@@ -53,7 +53,7 @@ FROM (
     FROM (
       SELECT
         CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
-        IF(er.vn IS NULL, NULLIF(st.vsttime,'00:00:00'), st.vsttime) AS vt,
+        IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), st.service1) AS ws_to,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), NULL) AS sc_from,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),'')), NULL) AS sc_to,
@@ -66,9 +66,9 @@ FROM (
            COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
                     NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')),
            COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1)) AS et
-      FROM service_time st
-      JOIN ovst o ON o.vn = st.vn
-      LEFT JOIN er_regist er ON er.vn = st.vn
+      FROM ovst o
+      LEFT JOIN service_time st ON st.vn = o.vn
+      LEFT JOIN er_regist er ON er.vn = o.vn
       -- หนึ่ง visit มีได้หลายแถว ใช้แถวที่เริ่มแรกสุดของแต่ละกิจกรรม
       LEFT JOIN (
         SELECT vn,
@@ -82,8 +82,8 @@ FROM (
         WHERE service_date BETWEEN @start_date AND @end_date
           AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
         GROUP BY vn
-      ) ost ON ost.vn = st.vn
-      WHERE st.vstdate BETWEEN @start_date AND @end_date
+      ) ost ON ost.vn = o.vn
+      WHERE o.vstdate BETWEEN @start_date AND @end_date
     ) x
   ) y
   GROUP BY y.hosp_type
