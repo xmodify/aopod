@@ -144,7 +144,7 @@
   <div class="tab-pane show active" id="pane-service" role="tabpanel" aria-labelledby="tab-service">
 
   @include('layouts.partials.dashboard_zones')
-  <div class="zone zone-now">
+  <div class="zone zone-now zone-round">
     <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
       <span class="small fw-semibold">

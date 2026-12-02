@@ -58,7 +58,7 @@
               </tr>
             </thead>
             <tbody>
-              @foreach ($hospitalSummary as $h)
+              @forelse ($hospitalSummary as $h)
                 <tr>
                   <td>
                     <div class="fw-semibold text-dark">{{ $h->hospname }}</div>
@@ -80,7 +80,9 @@
                     </td>
                   @endif
                 </tr>
-              @endforeach
+              @empty
+                <tr><td colspan="{{ count($columns) + ($single ? 2 : 1) }}" class="text-center text-secondary">ยังไม่มีข้อมูลของวันนี้</td></tr>
+              @endforelse
             </tbody>
           </table>
         </div>

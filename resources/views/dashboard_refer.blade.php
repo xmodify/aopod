@@ -219,7 +219,7 @@
   @endphp
 
   @include('layouts.partials.dashboard_zones')
-  <div class="zone zone-now">
+  <div class="zone zone-now zone-round">
     <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
     </div>
@@ -537,6 +537,32 @@
         <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i>{{ __('ค้นหา') }}</button>
       </div>
     </form>
+
+  @php
+    $cmpNames = ['10985' => 'รพ.ชานุมาน', '10986' => 'รพ.ปทุมราชวงศา', '10987' => 'รพ.พนา', '10988' => 'รพ.เสนางคนิคม',
+                 '10989' => 'รพ.หัวตะพาน', '10990' => 'รพ.ลืออำนาจ', '10703' => 'รพ.อำนาจเจริญ'];
+    $cmpSeries = ['10985' => $refer_10985, '10986' => $refer_10986, '10987' => $refer_10987, '10988' => $refer_10988, '10989' => $refer_10989, '10990' => $refer_10990, '10703' => $refer_10703];
+    $cmpTitle = 'เทียบการส่งต่อ Refer ราย รพ. ปีงบประมาณ ' . ($budget_year_select->firstWhere('LEAVE_YEAR_ID', $budget_year)->LEAVE_YEAR_NAME ?? $budget_year);
+    $cmpColumns = [];
+    foreach ([
+      ['Refer Out', 'referout', 'text-primary'], ['Refer In', 'referin', 'text-success'],
+    ] as [$grp, $k, $cls]) {
+      foreach ([['OPD ในจังหวัด', "visit_{$k}_inprov"], ['OPD ต่างจังหวัด', "visit_{$k}_outprov"], ['IPD ในจังหวัด', "visit_{$k}_inprov_ipd"], ['IPD ต่างจังหวัด', "visit_{$k}_outprov_ipd"]] as [$label, $key]) {
+        $cmpColumns[$key] = ['label' => $label, 'group' => $grp];
+      }
+    }
+    $cmpColumns['visit_referback_inprov'] = ['label' => 'ในจังหวัด', 'group' => 'Refer Back'];
+    $cmpColumns['visit_referback_outprov'] = ['label' => 'ต่างจังหวัด', 'group' => 'Refer Back'];
+    $cmpRows = [];
+    foreach ($cmpSeries as $code => $records) {
+      foreach (array_keys($cmpColumns) as $key) {
+        $cmpRows[$code][$key] = collect($records)->sum($key);
+      }
+    }
+    $cmpId = 'referCompare';
+    $cmpNote = '';
+  @endphp
+  @include('layouts.partials.hospital_compare')
 
   <!-- ข้อมูลบริการ -->
   <section id="hospital" class="pb-2">

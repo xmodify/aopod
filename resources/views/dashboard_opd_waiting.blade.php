@@ -74,7 +74,7 @@
 <div id="waitingTime" data-url="{{ url('web/opd/waiting-data') }}">
 
   {{-- วันนี้ ------------------------------------------------------------------------------------------------------- --}}
-  <div class="zone zone-now">
+  <div class="zone zone-now zone-round">
     <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h5 class="fw-bold mb-0"><i class="fa-solid fa-signal me-2"></i>สถานการณ์วันนี้</h5>
     </div>

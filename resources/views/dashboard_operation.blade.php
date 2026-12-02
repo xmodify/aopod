@@ -52,6 +52,9 @@
     border-left: 6px solid #475569 !important;
   }
 
+  /* การ์ดสรุปวันนี้: มุมโค้งมน (แถบสีซ้ายโค้งตามมุม) */
+  #summary .card { border-radius: 20px !important; overflow: hidden; }
+
   .card-hover {
     transition: all 0.3s ease-in-out;
   }
@@ -324,6 +327,44 @@
       </div>
     </form>
 
+  @php
+    $cmpNames = ['10985' => 'รพ.ชานุมาน', '10986' => 'รพ.ปทุมราชวงศา', '10987' => 'รพ.พนา', '10988' => 'รพ.เสนางคนิคม',
+                 '10989' => 'รพ.หัวตะพาน', '10990' => 'รพ.ลืออำนาจ', '10703' => 'รพ.อำนาจเจริญ'];
+    $cmpSeries = ['10985' => $operation_10985, '10986' => $operation_10986, '10987' => $operation_10987, '10988' => $operation_10988, '10989' => $operation_10989, '10990' => $operation_10990, '10703' => $operation_10703];
+    $cmpTitle = 'เทียบการผ่าตัดราย รพ. ปีงบประมาณ ' . ($budget_year_select->firstWhere('LEAVE_YEAR_ID', $budget_year)->LEAVE_YEAR_NAME ?? $budget_year);
+    // คอลัมน์ = เดือนที่มีข้อมูล เรียงตามปี/เดือนจริง (label เช่น 'ต.ค. 68')
+    $cmpMonthNo = ['ม.ค.' => 1, 'ก.พ.' => 2, 'มี.ค.' => 3, 'เม.ย.' => 4, 'พ.ค.' => 5, 'มิ.ย.' => 6, 'ก.ค.' => 7, 'ส.ค.' => 8, 'ก.ย.' => 9, 'ต.ค.' => 10, 'พ.ย.' => 11, 'ธ.ค.' => 12];
+    $cmpLabels = [];
+    foreach ($cmpSeries as $records) {
+      foreach ($records as $r) {
+        $cmpLabels[$r->month] = true;
+      }
+    }
+    $cmpLabels = array_keys($cmpLabels);
+    usort($cmpLabels, function ($a, $b) use ($cmpMonthNo) {
+      [$ma, $ya] = array_pad(explode(' ', $a), 2, 0);
+      [$mb, $yb] = array_pad(explode(' ', $b), 2, 0);
+      return [(int) $ya, $cmpMonthNo[$ma] ?? 0] <=> [(int) $yb, $cmpMonthNo[$mb] ?? 0];
+    });
+    $cmpColumns = [];
+    foreach ($cmpLabels as $label) {
+      $cmpColumns[$label] = ['label' => $label];
+    }
+    $cmpColumns['__total'] = ['label' => 'รวม'];
+    $cmpRows = [];
+    foreach ($cmpSeries as $code => $records) {
+      $sum = 0;
+      foreach ($records as $r) {
+        $cmpRows[$code][$r->month] = (int) $r->visit_operation;
+        $sum += (int) $r->visit_operation;
+      }
+      $cmpRows[$code]['__total'] = $sum;
+    }
+    $cmpId = 'operationCompare';
+    $cmpNote = '';
+  @endphp
+  @include('layouts.partials.hospital_compare')
+
   {{-- แท็บแสดงตารางแยก รพ --}}
   <section id="hospital" class="pb-2">
     <div class="container-fluid">
@@ -376,13 +417,15 @@
               <h6 class="fw-bold text-10985"><i class="fa-solid fa-scissors text-10985 me-2"></i>[10985] ข้อมูลการผ่าตัด โรงพยาบาลชานุมาน</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update: {{$update_at10985}}</span>
-                <div id="btn-10985-op"></div>
               </div>
             </div>
             
             <div class="row g-4">
               <!-- Left: Table -->
               <div class="col-lg-6">
+                <div class="d-flex justify-content-end mb-2">
+                  <div id="btn-10985-op"></div>
+                </div>
                 <div class="table-responsive">
                   <table id="table10985_op" class="table custom-table my-2" width="100%">
                     <thead>
@@ -427,12 +470,14 @@
               <h6 class="fw-bold text-10986"><i class="fa-solid fa-scissors text-10986 me-2"></i>[10986] ข้อมูลการผ่าตัด โรงพยาบาลปทุมราชวงศา</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update: {{$update_at10986}}</span>
-                <div id="btn-10986-op"></div>
               </div>
             </div>
             
             <div class="row g-4">
               <div class="col-lg-6">
+                <div class="d-flex justify-content-end mb-2">
+                  <div id="btn-10986-op"></div>
+                </div>
                 <div class="table-responsive">
                   <table id="table10986_op" class="table custom-table my-2" width="100%">
                     <thead>
@@ -475,12 +520,14 @@
               <h6 class="fw-bold text-10987"><i class="fa-solid fa-scissors text-10987 me-2"></i>[10987] ข้อมูลการผ่าตัด โรงพยาบาลพนา</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update: {{$update_at10987}}</span>
-                <div id="btn-10987-op"></div>
               </div>
             </div>
             
             <div class="row g-4">
               <div class="col-lg-6">
+                <div class="d-flex justify-content-end mb-2">
+                  <div id="btn-10987-op"></div>
+                </div>
                 <div class="table-responsive">
                   <table id="table10987_op" class="table custom-table my-2" width="100%">
                     <thead>
@@ -523,12 +570,14 @@
               <h6 class="fw-bold text-10988"><i class="fa-solid fa-scissors text-10988 me-2"></i>[10988] ข้อมูลการผ่าตัด โรงพยาบาลเสนางคนิคม</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update: {{$update_at10988}}</span>
-                <div id="btn-10988-op"></div>
               </div>
             </div>
             
             <div class="row g-4">
               <div class="col-lg-6">
+                <div class="d-flex justify-content-end mb-2">
+                  <div id="btn-10988-op"></div>
+                </div>
                 <div class="table-responsive">
                   <table id="table10988_op" class="table custom-table my-2" width="100%">
                     <thead>
@@ -571,12 +620,14 @@
               <h6 class="fw-bold text-10989"><i class="fa-solid fa-scissors text-10989 me-2"></i>[10989] ข้อมูลการผ่าตัด โรงพยาบาลหัวตะพาน</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update: {{$update_at10989}}</span>
-                <div id="btn-10989-op"></div>
               </div>
             </div>
             
             <div class="row g-4">
               <div class="col-lg-6">
+                <div class="d-flex justify-content-end mb-2">
+                  <div id="btn-10989-op"></div>
+                </div>
                 <div class="table-responsive">
                   <table id="table10989_op" class="table custom-table my-2" width="100%">
                     <thead>
@@ -619,12 +670,14 @@
               <h6 class="fw-bold text-10990"><i class="fa-solid fa-scissors text-10990 me-2"></i>[10990] ข้อมูลการผ่าตัด โรงพยาบาลลืออำนาจ</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update: {{$update_at10990}}</span>
-                <div id="btn-10990-op"></div>
               </div>
             </div>
             
             <div class="row g-4">
               <div class="col-lg-6">
+                <div class="d-flex justify-content-end mb-2">
+                  <div id="btn-10990-op"></div>
+                </div>
                 <div class="table-responsive">
                   <table id="table10990_op" class="table custom-table my-2" width="100%">
                     <thead>
@@ -667,12 +720,14 @@
               <h6 class="fw-bold text-10703"><i class="fa-solid fa-scissors text-10703 me-2"></i>[10703] ข้อมูลการผ่าตัด โรงพยาบาลอำนาจเจริญ</h6>
               <div class="d-flex align-items-center gap-2">
                 <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update: {{$update_at10703}}</span>
-                <div id="btn-10703-op"></div>
               </div>
             </div>
             
             <div class="row g-4">
               <div class="col-lg-6">
+                <div class="d-flex justify-content-end mb-2">
+                  <div id="btn-10703-op"></div>
+                </div>
                 <div class="table-responsive">
                   <table id="table10703_op" class="table custom-table my-2" width="100%">
                     <thead>

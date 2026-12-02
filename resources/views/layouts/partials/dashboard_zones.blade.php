@@ -3,6 +3,8 @@
     .zone { margin: 0 .5rem 1.75rem; border-radius: 22px; padding-bottom: .75rem; border: 1px solid transparent; }
     .zone-now { background: rgba(209, 250, 229, .45); border-color: rgba(16, 185, 129, .25); }
     .zone-history { background: rgba(219, 234, 254, .5); border-color: rgba(59, 130, 246, .25); scroll-margin-top: 90px; }
+    /* การ์ดในโซนวันนี้ที่เปิดใช้ zone-round: มุมโค้งมน แถบสีซ้ายโค้งตามมุม */
+    .zone-round .card { border-radius: 20px !important; overflow: hidden; }
     .zone-head { border-radius: 21px 21px 0 0; padding: .7rem 1rem; margin-bottom: 1rem; }
     .zone-now .zone-head { background: #d1fae5; color: #065f46; }
     .zone-history .zone-head { background: #dbeafe; color: #1e40af; }
