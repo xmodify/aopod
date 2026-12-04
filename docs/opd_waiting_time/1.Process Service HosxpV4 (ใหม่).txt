@@ -7,6 +7,7 @@
 -- ER  : คงนิยามเดิม แยก ER จาก er_regist
 -- ทุกช่วงคิดทีละ VN แล้วจึงเฉลี่ย ไม่เกิน 600 นาที, OPD ถือว่า 00:00:00 ไม่ได้บันทึก
 -- ผลบวกของแต่ละช่วงไม่เท่าเวลารวม เพราะจำนวนรายที่บันทึกเวลาไม่เท่ากัน
+-- Query 1 = แถวรวม OPD / ER, Query 2 = OPD แยกรายแผนก (ท้ายไฟล์)
 
 SET @start_date = '2025-10-01';
 SET @end_date   = '2026-09-30';
@@ -147,3 +148,132 @@ LEFT JOIN (
 ) xray_agg ON xray_agg.hosp_type = st_agg.hosp_type
 
 ORDER BY FIELD(st_agg.hosp_type, 'OPD', 'ER');
+
+-- =====================================================================
+-- Query 2 : OPD แยกรายแผนก (ovst.main_dep) ช่วงวันที่เดียวกับ Query 1
+-- นิยามทุกคอลัมน์เหมือน Query 1 (เฉพาะ OPD: ไม่รวม er_regist และฟอกเลือด)
+-- แถว OPD ของ Query 1 คือแถวรวมของตารางนี้ (เฉลี่ยทีละ VN ไม่ใช่เฉลี่ยของค่าเฉลี่ยรายแผนก)
+-- Lab / X-ray นับตามแผนกของ visit ที่สั่ง
+-- =====================================================================
+
+SELECT
+  st_agg.depcode           AS 'รหัสแผนก',
+  COALESCE(k.department, CONCAT('แผนก ', st_agg.depcode)) AS 'แผนก',
+  st_agg.total_visits      AS 'ผู้ป่วย',
+  st_agg.avg_wait_screen   AS 'รอซักประวัติ (นาที)',
+  st_agg.avg_screen        AS 'ซักประวัติ (นาที)',
+  st_agg.avg_wait_doctor   AS 'รอแพทย์ตรวจ (นาที)',
+  st_agg.avg_doctor        AS 'ตรวจรักษา (นาที)',
+  st_agg.avg_rx            AS 'รอรับยา (นาที)',
+  lab_agg.avg_lab          AS 'รอผล Lab (นาที)',
+  xray_agg.avg_xray        AS 'รอ X-ray (นาที)',
+  st_agg.avg_total         AS 'เวลารวม (นาที)',
+  st_agg.pct_rx            AS 'มีเวลารอรับยา (%)'
+FROM (
+  SELECT
+    y.depcode,
+    COUNT(*) AS total_visits,
+    ROUND(AVG(y.wait_screen), 1) AS avg_wait_screen,
+    ROUND(AVG(y.screen), 1)      AS avg_screen,
+    ROUND(AVG(y.wait_doctor), 1) AS avg_wait_doctor,
+    ROUND(AVG(y.doctor), 1)      AS avg_doctor,
+    ROUND(AVG(y.rx), 1)          AS avg_rx,
+    ROUND(AVG(y.total), 1)       AS avg_total,
+    ROUND(100 * COUNT(y.rx) / COUNT(*), 0) AS pct_rx
+  FROM (
+    SELECT
+      x.depcode,
+      IF(x.sc_from >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.sc_from, x.vt)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.sc_from, x.vt)) / 60.0, NULL) AS wait_screen,
+      IF(x.sc_to >= x.sc_from AND TIME_TO_SEC(TIMEDIFF(x.sc_to, x.sc_from)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.sc_to, x.sc_from)) / 60.0, NULL) AS screen,
+      IF(x.dr_from >= x.sc_to AND TIME_TO_SEC(TIMEDIFF(x.dr_from, x.sc_to)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.dr_from, x.sc_to)) / 60.0, NULL) AS wait_doctor,
+      IF(x.dr_to >= x.dr_from AND TIME_TO_SEC(TIMEDIFF(x.dr_to, x.dr_from)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.dr_to, x.dr_from)) / 60.0, NULL) AS doctor,
+      IF(x.rx_to >= x.dr_to AND TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_to)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_to)) / 60.0, NULL) AS rx,
+      IF(x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
+         TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL) AS total
+    FROM (
+      SELECT
+        o.main_dep AS depcode,
+        NULLIF(o.vsttime, '00:00:00') AS vt,
+        TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')) AS sc_from,
+        TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),'')) AS sc_to,
+        TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|', 1),'')) AS dr_from,
+        TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|',-1),'')) AS dr_to,
+        COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
+                 IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)) AS rx_to,
+        COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
+                 IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL), NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
+                 NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')) AS et
+      FROM ovst o
+      LEFT JOIN service_time st ON st.vn = o.vn
+      LEFT JOIN er_regist er ON er.vn = o.vn
+      LEFT JOIN rx_stat rs ON rs.vn = o.vn
+      LEFT JOIN (
+        SELECT vn,
+          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-SCREEN' AND service_begin_datetime IS NOT NULL
+                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS screen_pair,
+          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-DOCTOR' AND service_begin_datetime IS NOT NULL
+                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS doctor_pair,
+          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-RX-DISPENSE' AND service_begin_datetime IS NOT NULL
+                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS rx_pair
+        FROM ovst_service_time
+        WHERE service_date BETWEEN @start_date AND @end_date
+          AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
+        GROUP BY vn
+      ) ost ON ost.vn = o.vn
+      WHERE o.vstdate BETWEEN @start_date AND @end_date
+        AND er.vn IS NULL
+        AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
+    ) x
+  ) y
+  GROUP BY y.depcode
+) st_agg
+LEFT JOIN kskdepartment k ON k.depcode = st_agg.depcode
+
+LEFT JOIN (
+  SELECT
+    o.main_dep AS depcode,
+    ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1) AS avg_lab
+  FROM lab_head lh
+  JOIN ovst o ON o.vn = lh.vn
+  LEFT JOIN er_regist er ON er.vn = lh.vn
+  WHERE lh.order_date BETWEEN @start_date AND @end_date
+    AND lh.report_date = lh.order_date
+    AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL
+    AND lh.report_time >= lh.order_time
+    AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000
+    AND er.vn IS NULL
+    AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95'))
+  GROUP BY o.main_dep
+) lab_agg ON lab_agg.depcode = st_agg.depcode
+
+LEFT JOIN (
+  SELECT
+    z.depcode,
+    ROUND(AVG(TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) / 60.0), 1) AS avg_xray
+  FROM (
+    SELECT
+      o.main_dep AS depcode,
+      xr.request_date,
+      xr.request_time AS start_time,
+      IF(xr.report_time IS NOT NULL, xr.report_date, IF(xr.accept_time IS NOT NULL, xr.accept_date, xr.confirm_radiology_date)) AS end_date,
+      COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time) AS end_time
+    FROM xray_report xr
+    JOIN ovst o ON o.vn = xr.vn
+    LEFT JOIN er_regist er ON er.vn = xr.vn
+    WHERE xr.request_date BETWEEN @start_date AND @end_date
+      AND er.vn IS NULL
+      AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95'))
+  ) z
+  WHERE z.end_date = z.request_date
+    AND z.start_time IS NOT NULL AND z.end_time IS NOT NULL
+    AND z.end_time >= z.start_time
+    AND TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) BETWEEN 60 AND 36000
+  GROUP BY z.depcode
+) xray_agg ON xray_agg.depcode = st_agg.depcode
+
+ORDER BY st_agg.total_visits DESC;
