@@ -2,6 +2,7 @@
 
 -- OPD : นับจากเวลาขึ้นบัตรจริง (vsttime) ไม่ตัดที่ 08:00 นับทุก visit และแยกเวลารอออกจากเวลาให้บริการ
 -- ER  : คงนิยามเดิม (นับเฉพาะรายที่มีเวลาแพทย์ตรวจ) แยก ER จาก er_regist
+-- OPD ตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
 -- ทุกช่วงคิดทีละ VN แล้วจึงเฉลี่ย ไม่เกิน 600 นาที, เวลา 00:00:00 ถือว่าไม่ได้บันทึก
 -- ผลบวกของแต่ละช่วงไม่เท่าเวลารวม เพราะจำนวนรายที่บันทึกเวลาไม่เท่ากัน
 --
@@ -69,6 +70,7 @@ FROM (
       LEFT JOIN er_regist er ON er.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
         AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5,'00:00:00') IS NOT NULL))
+        AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95')))
     ) x
   ) y
   GROUP BY y.hosp_type
@@ -87,6 +89,7 @@ LEFT JOIN (
     AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL
     AND lh.report_time >= lh.order_time
     AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000
+    AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95')))
   GROUP BY CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END
 ) lab_agg ON lab_agg.hosp_type = st_agg.hosp_type
 
@@ -106,6 +109,7 @@ LEFT JOIN (
     JOIN ovst o ON o.vn = xr.vn
     LEFT JOIN er_regist er ON er.vn = xr.vn
     WHERE xr.request_date BETWEEN @start_date AND @end_date
+      AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95')))
   ) z
   WHERE z.end_date = z.request_date
     AND z.start_time IS NOT NULL AND z.end_time IS NOT NULL

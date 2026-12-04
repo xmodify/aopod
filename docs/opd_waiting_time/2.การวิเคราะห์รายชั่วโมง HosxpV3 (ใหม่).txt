@@ -2,6 +2,7 @@
 
 -- ชั่วโมงนับตามเวลาขึ้นบัตร (vsttime) ครบ 24 ชั่วโมง นิยามช่วงเวลาเหมือนไฟล์ 1.Process Service (ใหม่)
 -- OPD ไม่ตัดที่ 08:00 และนับทุก visit, ER คงนิยามเดิม
+-- OPD ตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
 
 SET @start_date = '2026-11-25';
 SET @end_date   = '2026-11-25';
@@ -54,6 +55,7 @@ LEFT JOIN (
     LEFT JOIN er_regist er ON er.vn = o.vn
     WHERE o.vstdate BETWEEN @start_date AND @end_date
       AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5,'00:00:00') IS NOT NULL))
+      AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95')))
   ) x
   WHERE x.vt IS NOT NULL
   GROUP BY HOUR(x.vt)

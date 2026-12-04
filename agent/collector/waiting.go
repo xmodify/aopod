@@ -5,6 +5,7 @@ package collector
 // ส่วน ER และ Lab ยังตาม query ของเขตสุขภาพ (ดู docs/opd_waiting_time)
 // ต่างจากต้นฉบับ: จัดกลุ่มรายวัน, ส่งผลรวมนาทีกับจำนวนราย แทนค่าเฉลี่ย
 // และ V3 แยก ER จาก er_regist เหมือน XE4
+// OPD ทั้งสองรุ่นตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
 
 import (
 	"database/sql"
@@ -106,6 +107,12 @@ func byDept(opd, er string) string {
 	return "IF(er.vn IS NULL, " + opd + ", " + er + ")"
 }
 
+// notDialysis ตัดเคสฟอกเลือดออกจาก OPD (ER คงไว้) เพราะเป็นเวลารับบริการ ไม่ใช่เวลารอ
+func notDialysis(vn string) string {
+	return "(er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = " + vn +
+		" AND hd.icd9 IN ('3995', '39.95')))"
+}
+
 // nz ถือว่าเวลา 00:00:00 คือไม่ได้บันทึก
 func nz(col string) string {
 	return "NULLIF(" + col + ", '00:00:00')"
@@ -152,7 +159,8 @@ func v3Source() string {
 	LEFT JOIN service_time st ON st.vn = o.vn
 	LEFT JOIN er_regist er ON er.vn = o.vn
 	WHERE o.vstdate BETWEEN ? AND ?
-	  AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5, '00:00:00') IS NOT NULL))`
+	  AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5, '00:00:00') IS NOT NULL))
+	  AND ` + notDialysis("o.vn")
 }
 
 // v3StepsQuery ใช้นิยามเดียวกันทั้งรายวันและรายชั่วโมง
@@ -191,15 +199,17 @@ func ostTime(name string, part int) string {
 func xe4Source(hourly bool) string {
 	screenBegin, screenEnd := ostTime("screen_pair", 1), ostTime("screen_pair", -1)
 	doctorBegin, doctorEnd := ostTime("doctor_pair", 1), ostTime("doctor_pair", -1)
-	// จ่ายยาเสร็จ: ใช้ ovst_service_time ก่อน ถ้าไม่มีจึงใช้ service7 (เหตุการณ์เดียวกัน)
-	dispensed := "COALESCE(" + ostTime("rx_pair", -1) + ", " + nz("st.service7") + ")"
+	// จ่ายยาเสร็จ: ใช้ ovst_service_time ก่อน ถ้าไม่มีใช้ service7 (เหตุการณ์เดียวกัน)
+	// ถ้ายังไม่มีใช้เวลาเภสัชตรวจเสร็จจาก rx_stat (เร็วกว่าจ่ายยาจริงเล็กน้อย แต่บันทึกครบกว่ามาก)
+	rxFinish := "IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)"
+	dispensed := "COALESCE(" + ostTime("rx_pair", -1) + ", " + nz("st.service7") + ", " + rxFinish + ")"
 
 	// จุดสิ้นสุดของเวลารวม รายชั่วโมงของ ER ใน query เขตรวม service3 ด้วย
 	erEnd := "COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1)"
 	if hourly {
 		erEnd = "COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1, st.service3)"
 	}
-	opdEnd := "COALESCE(" + ostTime("rx_pair", -1) + ", " + nz("st.service7") + ", " + nz("st.service6") + ", " + nz("st.service5") + ", " +
+	opdEnd := "COALESCE(" + ostTime("rx_pair", -1) + ", " + nz("st.service7") + ", " + rxFinish + ", " + nz("st.service6") + ", " + nz("st.service5") + ", " +
 		nz("st.service2") + ", " + nz("st.service1") + ")"
 
 	cols := []string{
@@ -222,6 +232,7 @@ func xe4Source(hourly bool) string {
 	FROM ovst o
 	LEFT JOIN service_time st ON st.vn = o.vn
 	LEFT JOIN er_regist er ON er.vn = o.vn
+	LEFT JOIN rx_stat rs ON rs.vn = o.vn
 	LEFT JOIN (
 		SELECT vn,
 			` + ostPair("OPD-SCREEN", "screen_pair") + `,
@@ -232,7 +243,8 @@ func xe4Source(hourly bool) string {
 		  AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
 		GROUP BY vn
 	) ost ON ost.vn = o.vn
-	WHERE o.vstdate BETWEEN ? AND ?`
+	WHERE o.vstdate BETWEEN ? AND ?
+	  AND ` + notDialysis("o.vn")
 }
 
 func xe4StepsQuery(hourly bool) string {
@@ -268,7 +280,8 @@ FROM ovst_service_time ost` + join + `
 LEFT JOIN er_regist er ON er.vn = ost.vn
 WHERE ost.service_date BETWEEN ? AND ?
   AND ost.service_time_second BETWEEN 1 AND 36000
-  AND ost.ovst_service_time_type_code IN ('OPD-NEW-VISIT', 'OPD-SCREEN')` + hourFilter(hourly, "o.vsttime") +
+  AND ost.ovst_service_time_type_code IN ('OPD-NEW-VISIT', 'OPD-SCREEN')
+  AND ` + notDialysis("ost.vn") + hourFilter(hourly, "o.vsttime") +
 		"\nGROUP BY " + group
 }
 
@@ -288,7 +301,8 @@ WHERE %[5]s.%[6]s BETWEEN ? AND ?
   AND %[7]s = %[5]s.%[6]s
   AND %[8]s IS NOT NULL AND %[9]s IS NOT NULL
   AND %[9]s >= %[8]s
-  AND %[2]s BETWEEN 60 AND 36000`, sel, diff, name, table, alias, dateCol, reportDate, startTime, endTime) +
+  AND %[2]s BETWEEN 60 AND 36000
+  AND %[10]s`, sel, diff, name, table, alias, dateCol, reportDate, startTime, endTime, notDialysis(alias+".vn")) +
 		hourFilter(hourly, "o.vsttime") + "\nGROUP BY " + group
 }
 
@@ -296,9 +310,13 @@ func waitingLabQuery(hourly bool) string {
 	return turnaroundQuery(hourly, "lab", "lab_head", "lh", "order_date", "lh.report_date", "lh.order_time", "lh.report_time")
 }
 
-// X-ray ของ XE4 นับถึงรายงานผล
+// X-ray ของ XE4 นับถึงรายงานผล ถ้าไม่มี (XE4 ส่วนใหญ่ไม่บันทึก report_time) ใช้เวลารับผล (accept)
+// แล้วจึงเวลายืนยันผล (confirm_radiology) ซึ่งห่างจาก accept เพียงไม่กี่วินาที
 func waitingXrayQuery(hourly bool) string {
-	return turnaroundQuery(hourly, "xray", "xray_report", "xr", "request_date", "xr.report_date", "xr.request_time", "xr.report_time")
+	return turnaroundQuery(hourly, "xray", "xray_report", "xr", "request_date",
+		"IF(xr.report_time IS NOT NULL, xr.report_date, IF(xr.accept_time IS NOT NULL, xr.accept_date, xr.confirm_radiology_date))",
+		"xr.request_time",
+		"COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time)")
 }
 
 // X-ray ของ OPD รุ่น V3 นับถึงถ่ายเสร็จ (examined) เพราะเวลารายงานผลแทบใช้ไม่ได้

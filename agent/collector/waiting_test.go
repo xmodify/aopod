@@ -55,6 +55,30 @@ func TestWaitingVersionRules(t *testing.T) {
 		if !strings.Contains(v3XrayQuery(hourly), "xr.examined_time") || strings.Contains(waitingXrayQuery(hourly), "examined") {
 			t.Error("only V3 measures X-ray up to the examined time")
 		}
+		xr := waitingXrayQuery(hourly)
+		for _, want := range []string{"xr.report_time", "xr.accept_time", "xr.confirm_radiology_time"} {
+			if !strings.Contains(xr, want) {
+				t.Errorf("XE4 X-ray must fall back report -> accept -> confirm_radiology, missing %s", want)
+			}
+		}
+		if !strings.Contains(xe4, "rx_stat") || strings.Contains(v3, "rx_stat") {
+			t.Error("only XE4 falls back to rx_stat for the drug point")
+		}
+	}
+}
+
+func TestOpdExcludesDialysis(t *testing.T) {
+	for _, hourly := range []bool{false, true} {
+		for _, version := range []string{HosxpV3, HosxpXE4} {
+			for _, src := range waitingSources(version) {
+				if !strings.Contains(src.query(hourly), "hd.icd9 IN ('3995', '39.95')") {
+					t.Errorf("%s %s hourly=%v: OPD must exclude dialysis", version, src.label, hourly)
+				}
+			}
+		}
+	}
+	if strings.Contains(erLevelQuery(), "doctor_operation") {
+		t.Error("ER levels must not exclude dialysis")
 	}
 }
 
