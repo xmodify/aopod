@@ -3,6 +3,7 @@
 -- ชั่วโมงนับตามเวลาขึ้นบัตร (vsttime) ครบ 24 ชั่วโมง นิยามช่วงเวลาเหมือนไฟล์ 1.Process Service (ใหม่)
 -- ER คงนิยามเดิม (รายชั่วโมงรวม service3 เป็นจุดสิ้นสุดด้วย)
 -- OPD ตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
+-- รอผล Lab / รอ X-ray (เฉพาะ OPD) นับตามชั่วโมงขึ้นบัตรของ visit ที่สั่งตรวจ เหมือน agent
 
 SET @start_date = '2026-11-26';
 SET @end_date   = '2026-11-26';
@@ -13,6 +14,8 @@ SELECT
   agg.opd_wait_screen                 AS 'OPD รอซักประวัติ (นาที)',
   agg.opd_wait_doctor                 AS 'OPD รอแพทย์ตรวจ (นาที)',
   agg.opd_rx                          AS 'OPD รอรับยา (นาที)',
+  lab_h.opd_lab                       AS 'OPD รอผล Lab (นาที)',
+  xray_h.opd_xray                     AS 'OPD รอ X-ray (นาที)',
   agg.opd_total                       AS 'OPD เวลารวม (นาที)',
   COALESCE(agg.er_visits, 0)          AS 'ER จำนวนราย',
   agg.er_total                        AS 'ER เวลารวม (นาที)'
@@ -75,4 +78,48 @@ LEFT JOIN (
   WHERE x.vt IS NOT NULL
   GROUP BY HOUR(x.vt)
 ) agg ON agg.hr = h.hr
+LEFT JOIN (
+  -- รอผล Lab : สั่งตรวจ -> รายงานผล (วันเดียวกัน 1-600 นาที) ชั่วโมงตามเวลาขึ้นบัตรของ visit ที่สั่ง
+  SELECT
+    HOUR(o.vsttime) AS hr,
+    ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1) AS opd_lab
+  FROM lab_head lh
+  JOIN ovst o ON o.vn = lh.vn
+  LEFT JOIN er_regist er ON er.vn = lh.vn
+  WHERE lh.order_date BETWEEN @start_date AND @end_date
+    AND lh.report_date = lh.order_date
+    AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL
+    AND lh.report_time >= lh.order_time
+    AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000
+    AND o.vsttime IS NOT NULL
+    AND er.vn IS NULL
+    AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95'))
+  GROUP BY HOUR(o.vsttime)
+) lab_h ON lab_h.hr = h.hr
+LEFT JOIN (
+  -- รอ X-ray : สั่ง -> รายงานผล ถ้าไม่มี (XE4 ส่วนใหญ่ไม่บันทึก report_time) ใช้ accept แล้ว confirm_radiology
+  SELECT
+    HOUR(z.vsttime) AS hr,
+    ROUND(AVG(TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) / 60.0), 1) AS opd_xray
+  FROM (
+    SELECT
+      o.vsttime,
+      xr.request_date,
+      xr.request_time AS start_time,
+      IF(xr.report_time IS NOT NULL, xr.report_date, IF(xr.accept_time IS NOT NULL, xr.accept_date, xr.confirm_radiology_date)) AS end_date,
+      COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time) AS end_time
+    FROM xray_report xr
+    JOIN ovst o ON o.vn = xr.vn
+    LEFT JOIN er_regist er ON er.vn = xr.vn
+    WHERE xr.request_date BETWEEN @start_date AND @end_date
+      AND er.vn IS NULL
+      AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95'))
+  ) z
+  WHERE z.end_date = z.request_date
+    AND z.vsttime IS NOT NULL
+    AND z.start_time IS NOT NULL AND z.end_time IS NOT NULL
+    AND z.end_time >= z.start_time
+    AND TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) BETWEEN 60 AND 36000
+  GROUP BY HOUR(z.vsttime)
+) xray_h ON xray_h.hr = h.hr
 ORDER BY h.hr;
