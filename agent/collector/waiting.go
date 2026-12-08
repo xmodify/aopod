@@ -5,7 +5,10 @@ package collector
 // ส่วน ER และ Lab ยังตาม query ของเขตสุขภาพ (ดู docs/opd_waiting_time)
 // ต่างจากต้นฉบับ: จัดกลุ่มรายวัน, ส่งผลรวมนาทีกับจำนวนราย แทนค่าเฉลี่ย
 // และ V3 แยก ER จาก er_regist เหมือน XE4
+// ทุก query จัดกลุ่มตามห้องตรวจ (ovst.main_dep) ด้วย แล้วรวมเป็นยอด OPD/ER ที่ agent จึงไม่ต้อง query ซ้ำ
 // OPD ทั้งสองรุ่นตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
+// รายที่ผล Lab ออกระหว่างที่ยังไม่ปิดซักประวัติ (เวลานั้นคือการรอผล Lab): ไม่นับเวลาซักประวัติ
+// และนับรอแพทย์ตรวจจากเวลาที่ผล Lab ออก
 
 import (
 	"database/sql"
@@ -43,6 +46,7 @@ type WaitingDaily struct {
 	XrayCnt       int     `json:"xray_cnt"`
 	TotalSum      float64 `json:"total_sum"`
 	TotalCnt      int     `json:"total_cnt"`
+	TotalOver2h   int     `json:"total_over2h"` // รายที่เวลารวมเกิน 2 ชั่วโมง
 }
 
 // WaitingHour คือสรุปรายชั่วโมงที่มารับบริการ (0-23) มีขั้นตอนครบเหมือนรายวัน
@@ -50,6 +54,23 @@ type WaitingHour struct {
 	VisitHour int `json:"visit_hour"`
 	WaitingDaily
 }
+
+// WaitingDep คือสรุป OPD รายวันของห้องตรวจหนึ่งห้อง เซิร์ฟเวอร์กลางเป็นผู้จับคู่ห้องกับคลินิก
+type WaitingDep struct {
+	Depcode string `json:"depcode"`
+	Depname string `json:"depname"`
+	WaitingDaily
+}
+
+// WaitingDepHour คือสรุป OPD รายชั่วโมงของห้องตรวจหนึ่งห้อง
+type WaitingDepHour struct {
+	Depcode   string `json:"depcode"`
+	VisitHour int    `json:"visit_hour"`
+	WaitingDaily
+}
+
+// noDepcode ใช้แทน visit ที่ไม่ระบุห้องตรวจ (ส่งค่าว่างไม่ได้ เพราะเซิร์ฟเวอร์แปลงเป็น null)
+const noDepcode = "-"
 
 // ErWaitingLevel คือสรุป ER รายวันแยกตามความรุนแรง (er_regist.er_emergency_type 1-5, 0 = ไม่ระบุ)
 // หน่วยของ *_sum และ StayMax เป็นนาที
@@ -75,6 +96,9 @@ type WaitingRecord struct {
 	Daily    []WaitingDaily   `json:"daily"`
 	Hours    []WaitingHour    `json:"hours"`
 	ErLevels []ErWaitingLevel `json:"er_levels"`
+
+	Departments     []WaitingDep     `json:"departments"`
+	DepartmentHours []WaitingDepHour `json:"department_hours"`
 }
 
 const deptTypeExpr = `CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END`
@@ -85,13 +109,35 @@ func minuteAgg(name, from, to, cond string) string {
 	return fmt.Sprintf("COALESCE(SUM(%s), 0) / 60.0 AS %s_sum, COUNT(%s) AS %s_cnt", seconds, name, seconds, name)
 }
 
-// grouping คืนคอลัมน์และ GROUP BY ของรายวัน หรือรายวันแยกชั่วโมงที่มารับบริการ
-func grouping(hourly bool, date, timeCol, dept string) (string, string) {
+// depExpr คือรหัสห้องตรวจของ visit
+func depExpr(col string) string {
+	return "COALESCE(NULLIF(TRIM(" + col + "), ''), '" + noDepcode + "')"
+}
+
+// grouping คืนคอลัมน์และ GROUP BY ของรายวัน หรือรายวันแยกชั่วโมงที่มารับบริการ (แยกห้องตรวจและ OPD/ER เสมอ)
+func grouping(hourly bool, date, timeCol, depcode, dept string) (string, string) {
 	if hourly {
 		hour := "HOUR(" + timeCol + ")"
-		return date + ", " + hour + " AS visit_hour, " + dept, date + ", " + hour + ", " + dept
+		return date + ", " + hour + " AS visit_hour, " + depcode + ", " + dept,
+			date + ", " + hour + ", " + depcode + ", " + dept
 	}
-	return date + ", " + dept, date + ", " + dept
+	return date + ", " + depcode + ", " + dept, date + ", " + depcode + ", " + dept
+}
+
+// labWindow คือผล Lab ของ visit ที่ออกในช่วงที่ยังเปิดซักประวัติอยู่
+func labWindow(from, to string) string {
+	return "lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate" +
+		" AND lb.report_time > " + from + " AND lb.report_time <= " + to
+}
+
+// spansLab จริงเมื่อมีผล Lab ออกระหว่างซักประวัติ
+func spansLab(from, to string) string {
+	return "EXISTS (SELECT 1 FROM " + labWindow(from, to) + ")"
+}
+
+// afterLab คือเวลาเริ่มรอแพทย์: ผล Lab ใบสุดท้ายที่ออกระหว่างซักประวัติ ถ้าไม่มีใช้เวลาซักประวัติเสร็จ
+func afterLab(from, to string) string {
+	return "COALESCE((SELECT MAX(lb.report_time) FROM " + labWindow(from, to) + "), " + to + ")"
 }
 
 // hourFilter ตัดรายที่ไม่มีเวลามารับบริการออกจากรายชั่วโมง
@@ -128,9 +174,14 @@ func totalCond(from, to string) string {
 	return fmt.Sprintf("%s > %s AND TIME_TO_SEC(TIMEDIFF(%s, %s)) BETWEEN 1 AND 36000", to, from, to, from)
 }
 
+// over2h นับรายที่เวลารวมเกิน 2 ชั่วโมง จากรายที่คิดเวลารวมได้
+func over2h(from, to string) string {
+	return fmt.Sprintf("COUNT(CASE WHEN %s AND TIME_TO_SEC(TIMEDIFF(%s, %s)) > 7200 THEN 1 END) AS total_over2h", totalCond(from, to), to, from)
+}
+
 // stepsQuery รวมแต่ละช่วงจากแถวราย visit ของ source (คอลัมน์ x.*)
 func stepsQuery(hourly bool, source string, cols []string) string {
-	sel, group := grouping(hourly, "x.vstdate", "x.vt", "x.dept_type")
+	sel, group := grouping(hourly, "x.vstdate", "x.vt", "x.depcode", "x.dept_type")
 	where := ""
 	if hourly {
 		where = "\nWHERE x.vt IS NOT NULL"
@@ -147,10 +198,13 @@ func stepsQuery(hourly bool, source string, cols []string) string {
 func v3Source() string {
 	return `SELECT
 		o.vstdate,
+		` + depExpr("o.main_dep") + ` AS depcode,
 		` + deptTypeExpr + ` AS dept_type,
 		` + byDept(nz("o.vsttime"), "st.vsttime") + ` AS vt,
 		NULLIF(st.service1 , '00:00:00') AS s1,
 		NULLIF(st.service4 , '00:00:00') AS s4,
+		IF(er.vn IS NULL AND ` + spansLab(nz("st.service4"), nz("st.service11")) + `, NULL, NULLIF(st.service4, '00:00:00')) AS screen_from,
+		IF(er.vn IS NULL, ` + afterLab(nz("st.service4"), nz("st.service11")) + `, NULLIF(st.service11, '00:00:00')) AS wait_doctor_from,
 		NULLIF(st.service5 , '00:00:00') AS s5,
 		NULLIF(st.service11, '00:00:00') AS s11,
 		NULLIF(st.service12, '00:00:00') AS s12,
@@ -175,11 +229,12 @@ func v3StepsQuery(hourly bool) string {
 	return stepsQuery(hourly, v3Source(), []string{
 		minuteAgg("register", "x.s1", "x.vt", within("x.s1", "x.vt", ">")),
 		step("wait_screen", "x.vt", "x.s4"),
-		step("screen", "x.s4", "x.s11"),
-		step("wait_doctor", "x.s11", "x.s5"),
+		step("screen", "x.screen_from", "x.s11"),
+		step("wait_doctor", "x.wait_doctor_from", "x.s5"),
 		step("doctor", "x.s5", "x.s12"),
 		minuteAgg("rx", "x.s12", "x.s19", within("x.s12", "x.s19", ">")),
 		minuteAgg("total", "x.vt", end, totalCond("x.vt", end)),
+		over2h("x.vt", end),
 	})
 }
 
@@ -214,12 +269,13 @@ func xe4Source(hourly bool) string {
 
 	cols := []string{
 		"o.vstdate",
+		depExpr("o.main_dep") + " AS depcode",
 		deptTypeExpr + " AS dept_type",
 		byDept(nz("o.vsttime"), "st.vsttime") + " AS vt",
 		byDept(screenBegin, "st.service1") + " AS wait_screen_to",
-		byDept(screenBegin, "NULL") + " AS screen_from",
+		byDept("IF("+spansLab(screenBegin, screenEnd)+", NULL, "+screenBegin+")", "NULL") + " AS screen_from",
 		byDept(screenEnd, "NULL") + " AS screen_to",
-		byDept(screenEnd, "COALESCE(st.service1, st.service3)") + " AS wait_doctor_from",
+		byDept(afterLab(screenBegin, screenEnd), "COALESCE(st.service1, st.service3)") + " AS wait_doctor_from",
 		byDept(doctorBegin, "st.service2") + " AS wait_doctor_to",
 		byDept(doctorBegin, "st.service2") + " AS doctor_from",
 		byDept(doctorEnd, "st.service5") + " AS doctor_to",
@@ -259,24 +315,22 @@ func xe4StepsQuery(hourly bool) string {
 		step("doctor", "x.doctor_from", "x.doctor_to"),
 		step("rx", "x.rx_from", "x.rx_to"),
 		minuteAgg("total", "x.vt", "x.end_time", totalCond("x.vt", "x.end_time")),
+		over2h("x.vt", "x.end_time"),
 	})
 }
 
 // ขึ้นบัตรของ XE4 และคัดกรองของ ER มาจาก ovst_service_time ตาม query เขต
 // (คัดกรองของ OPD คิดจากเวลาเริ่มและจบใน xe4StepsQuery)
 func xe4ServiceTimeQuery(hourly bool) string {
-	sel, group := grouping(hourly, "ost.service_date", "o.vsttime", deptTypeExpr)
-	join := ""
-	if hourly {
-		join = "\nJOIN ovst o ON o.vn = ost.vn"
-	}
+	sel, group := grouping(hourly, "ost.service_date", "o.vsttime", depExpr("o.main_dep"), deptTypeExpr)
 	screen := "CASE WHEN ost.ovst_service_time_type_code = 'OPD-SCREEN' AND er.vn IS NOT NULL THEN ost.service_time_second END"
 	return "SELECT " + sel + ` AS dept_type,
 	COALESCE(SUM(CASE WHEN ost.ovst_service_time_type_code = 'OPD-NEW-VISIT' THEN ost.service_time_second END), 0) / 60.0 AS register_sum,
 	COUNT(CASE WHEN ost.ovst_service_time_type_code = 'OPD-NEW-VISIT' THEN ost.service_time_second END) AS register_cnt,
 	COALESCE(SUM(` + screen + `), 0) / 60.0 AS screen_sum,
 	COUNT(` + screen + `) AS screen_cnt
-FROM ovst_service_time ost` + join + `
+FROM ovst_service_time ost
+LEFT JOIN ovst o ON o.vn = ost.vn
 LEFT JOIN er_regist er ON er.vn = ost.vn
 WHERE ost.service_date BETWEEN ? AND ?
   AND ost.service_time_second BETWEEN 1 AND 36000
@@ -289,7 +343,7 @@ WHERE ost.service_date BETWEEN ? AND ?
 
 // turnaroundQuery เวลาตั้งแต่สั่งจนรายงานผลในวันเดียวกัน ชั่วโมงนับตามเวลาที่ผู้ป่วยมารับบริการ
 func turnaroundQuery(hourly bool, name, table, alias, dateCol, reportDate, startTime, endTime string) string {
-	sel, group := grouping(hourly, alias+"."+dateCol, "o.vsttime", deptTypeExpr)
+	sel, group := grouping(hourly, alias+"."+dateCol, "o.vsttime", depExpr("o.main_dep"), deptTypeExpr)
 	diff := fmt.Sprintf("TIME_TO_SEC(TIMEDIFF(%s, %s))", endTime, startTime)
 	return fmt.Sprintf(`SELECT %[1]s AS dept_type,
 	COALESCE(SUM(%[2]s), 0) / 60.0 AS %[3]s_sum,
@@ -365,9 +419,12 @@ GROUP BY o.vstdate, ` + level
 // ---------- Collector ----------
 
 type waitingBuilder struct {
-	daily    map[string]map[string]*WaitingDaily // วันที่ -> OPD/ER
-	hours    map[string]map[string]*WaitingHour  // วันที่ -> ชั่วโมง|OPD/ER
-	erLevels map[string][]ErWaitingLevel         // วันที่ -> ระดับความรุนแรง
+	daily    map[string]map[string]*WaitingDaily   // วันที่ -> OPD/ER
+	hours    map[string]map[string]*WaitingHour    // วันที่ -> ชั่วโมง|OPD/ER
+	erLevels map[string][]ErWaitingLevel           // วันที่ -> ระดับความรุนแรง
+	deps     map[string]map[string]*WaitingDep     // วันที่ -> ห้องตรวจ (OPD)
+	depHours map[string]map[string]*WaitingDepHour // วันที่ -> ชั่วโมง|ห้องตรวจ (OPD)
+	depNames map[string]string                     // รหัสห้องตรวจ -> ชื่อ
 }
 
 func newWaitingBuilder() *waitingBuilder {
@@ -375,6 +432,9 @@ func newWaitingBuilder() *waitingBuilder {
 		daily:    map[string]map[string]*WaitingDaily{},
 		hours:    map[string]map[string]*WaitingHour{},
 		erLevels: map[string][]ErWaitingLevel{},
+		deps:     map[string]map[string]*WaitingDep{},
+		depHours: map[string]map[string]*WaitingDepHour{},
+		depNames: map[string]string{},
 	}
 }
 
@@ -426,6 +486,88 @@ func (b *waitingBuilder) hour(date string, hour int, dept string) *WaitingDaily 
 	return &b.hours[date][key].WaitingDaily
 }
 
+func (b *waitingBuilder) dep(date, depcode string) *WaitingDaily {
+	date = shortDate(date)
+	if b.deps[date] == nil {
+		b.deps[date] = map[string]*WaitingDep{}
+	}
+	if b.deps[date][depcode] == nil {
+		b.deps[date][depcode] = &WaitingDep{Depcode: depcode, WaitingDaily: WaitingDaily{DeptType: "OPD"}}
+	}
+	return &b.deps[date][depcode].WaitingDaily
+}
+
+func (b *waitingBuilder) depHour(date string, hour int, depcode string) *WaitingDaily {
+	date = shortDate(date)
+	if b.depHours[date] == nil {
+		b.depHours[date] = map[string]*WaitingDepHour{}
+	}
+	key := fmt.Sprintf("%02d|%s", hour, depcode)
+	if b.depHours[date][key] == nil {
+		b.depHours[date][key] = &WaitingDepHour{Depcode: depcode, VisitHour: hour, WaitingDaily: WaitingDaily{DeptType: "OPD"}}
+	}
+	return &b.depHours[date][key].WaitingDaily
+}
+
+func (b *waitingBuilder) depName(depcode string) string {
+	if depcode == noDepcode {
+		return "ไม่ระบุห้องตรวจ"
+	}
+	if name := b.depNames[depcode]; name != "" {
+		return name
+	}
+	return "ห้องตรวจ " + depcode
+}
+
+// loadDepNames อ่านชื่อห้องตรวจจาก kskdepartment
+func (b *waitingBuilder) loadDepNames(db *sql.DB) error {
+	rows, err := db.Query("SELECT depcode, department FROM kskdepartment")
+	if err != nil {
+		return fmt.Errorf("query kskdepartment: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var code, name sql.NullString
+		if err := rows.Scan(&code, &name); err != nil {
+			return fmt.Errorf("scan kskdepartment: %w", err)
+		}
+		b.depNames[strings.TrimSpace(code.String)] = strings.TrimSpace(name.String)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read kskdepartment: %w", err)
+	}
+	return nil
+}
+
+// add บวกเฉพาะคอลัมน์ของ source ลงในแถวสรุปปลายทาง (คัดกรองมาจากสอง query คนละแผนก)
+func (src waitingSource) add(target, v *WaitingDaily) {
+	from, to := src.dest(v), src.dest(target)
+	for i := range from {
+		switch p := from[i].(type) {
+		case *int:
+			*(to[i].(*int)) += *p
+		case *float64:
+			*(to[i].(*float64)) += *p
+		}
+	}
+}
+
+// merge รวมแถวของห้องตรวจหนึ่งห้องเข้ายอด OPD/ER และเก็บรายห้องไว้ด้วยถ้าเป็น OPD
+func (b *waitingBuilder) merge(src waitingSource, hourly bool, date string, hour int, depcode, dept string, v *WaitingDaily) {
+	if hourly {
+		src.add(b.hour(date, hour, dept), v)
+		if dept == "OPD" {
+			src.add(b.depHour(date, hour, depcode), v)
+		}
+		return
+	}
+	src.add(b.day(date, dept), v)
+	if dept == "OPD" {
+		src.add(b.dep(date, depcode), v)
+	}
+}
+
 func shortDate(d string) string {
 	if len(d) >= 10 {
 		return d[:10]
@@ -438,7 +580,24 @@ func (b *waitingBuilder) records(start, end time.Time) []WaitingRecord {
 	var out []WaitingRecord
 	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
 		date := d.Format("2006-01-02")
-		r := WaitingRecord{Vstdate: date, Daily: []WaitingDaily{}, Hours: []WaitingHour{}, ErLevels: []ErWaitingLevel{}}
+		r := WaitingRecord{Vstdate: date, Daily: []WaitingDaily{}, Hours: []WaitingHour{}, ErLevels: []ErWaitingLevel{},
+			Departments: []WaitingDep{}, DepartmentHours: []WaitingDepHour{}}
+		for _, d := range b.deps[date] {
+			row := *d
+			row.Depname = b.depName(row.Depcode)
+			r.Departments = append(r.Departments, row)
+		}
+		sort.Slice(r.Departments, func(i, j int) bool { return r.Departments[i].Depcode < r.Departments[j].Depcode })
+		for _, h := range b.depHours[date] {
+			r.DepartmentHours = append(r.DepartmentHours, *h)
+		}
+		sort.Slice(r.DepartmentHours, func(i, j int) bool {
+			x, y := r.DepartmentHours[i], r.DepartmentHours[j]
+			if x.VisitHour != y.VisitHour {
+				return x.VisitHour < y.VisitHour
+			}
+			return x.Depcode < y.Depcode
+		})
 		if levels := b.erLevels[date]; len(levels) > 0 {
 			r.ErLevels = append(r.ErLevels, levels...)
 			sort.Slice(r.ErLevels, func(i, j int) bool { return r.ErLevels[i].ErLevel < r.ErLevels[j].ErLevel })
@@ -462,7 +621,7 @@ func (b *waitingBuilder) records(start, end time.Time) []WaitingRecord {
 	return out
 }
 
-// waitingSource คือ query หนึ่งชุด และคอลัมน์ที่เติมลงในแถวสรุป (ต่อจาก วันที่, [ชั่วโมง], แผนก)
+// waitingSource คือ query หนึ่งชุด และคอลัมน์ที่เติมลงในแถวสรุป (ต่อจาก วันที่, [ชั่วโมง], ห้องตรวจ, แผนก)
 type waitingSource struct {
 	label string
 	query func(hourly bool) string
@@ -478,7 +637,7 @@ func waitingSources(version string) []waitingSource {
 			return []interface{}{&v.VisitTotal,
 				&v.RegisterSum, &v.RegisterCnt, &v.WaitScreenSum, &v.WaitScreenCnt,
 				&v.ScreenSum, &v.ScreenCnt, &v.WaitDoctorSum, &v.WaitDoctorCnt,
-				&v.DoctorSum, &v.DoctorCnt, &v.RxSum, &v.RxCnt, &v.TotalSum, &v.TotalCnt}
+				&v.DoctorSum, &v.DoctorCnt, &v.RxSum, &v.RxCnt, &v.TotalSum, &v.TotalCnt, &v.TotalOver2h}
 		}}}
 	} else {
 		sources = []waitingSource{
@@ -486,7 +645,7 @@ func waitingSources(version string) []waitingSource {
 				return []interface{}{&v.VisitTotal,
 					&v.WaitScreenSum, &v.WaitScreenCnt, &v.ScreenSum, &v.ScreenCnt,
 					&v.WaitDoctorSum, &v.WaitDoctorCnt,
-					&v.DoctorSum, &v.DoctorCnt, &v.RxSum, &v.RxCnt, &v.TotalSum, &v.TotalCnt}
+					&v.DoctorSum, &v.DoctorCnt, &v.RxSum, &v.RxCnt, &v.TotalSum, &v.TotalCnt, &v.TotalOver2h}
 			}},
 			{"ovst_service_time", xe4ServiceTimeQuery, func(v *WaitingDaily) []interface{} {
 				return []interface{}{&v.RegisterSum, &v.RegisterCnt, &v.ScreenSum, &v.ScreenCnt}
@@ -517,32 +676,18 @@ func (b *waitingBuilder) load(db *sql.DB, src waitingSource, hourly bool, startD
 	defer rows.Close()
 
 	for rows.Next() {
-		var date, dept string
+		var date, depcode, dept string
 		var hour int
 		var v WaitingDaily
 		dest := []interface{}{&date}
 		if hourly {
 			dest = append(dest, &hour)
 		}
-		dest = append(append(dest, &dept), src.dest(&v)...)
+		dest = append(append(dest, &depcode, &dept), src.dest(&v)...)
 		if err := rows.Scan(dest...); err != nil {
 			return fmt.Errorf("scan %s: %w", src.label, err)
 		}
-
-		target := b.day
-		if hourly {
-			target = func(date, dept string) *WaitingDaily { return b.hour(date, hour, dept) }
-		}
-		// บวกเฉพาะคอลัมน์ของ query นี้ลงในแถวสรุป (คัดกรองมาจากสอง query คนละแผนก)
-		from, to := src.dest(&v), src.dest(target(date, dept))
-		for i := range from {
-			switch p := from[i].(type) {
-			case *int:
-				*(to[i].(*int)) += *p
-			case *float64:
-				*(to[i].(*float64)) += *p
-			}
-		}
+		b.merge(src, hourly, date, hour, depcode, dept, &v)
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("read %s: %w", src.label, err)
@@ -575,6 +720,9 @@ func CollectWaitingTime(db *sql.DB, version, startDate, endDate string) ([]Waiti
 	}
 
 	if err := b.loadErLevels(db, startDate, endDate); err != nil {
+		return nil, err
+	}
+	if err := b.loadDepNames(db); err != nil {
 		return nil, err
 	}
 

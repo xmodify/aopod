@@ -17,6 +17,8 @@ class DashboardOpdWaitingController extends Controller
      * GET /web/opd/waiting-data?budget_year=2570&month=11
      * ส่งผลรวมนาทีและจำนวนราย ให้หน้าเว็บคำนวณค่าเฉลี่ยเอง (รวมหลาย รพ./หลายวันได้ถูกต้อง)
      * ไม่ระบุ month = รายเดือนทั้งปีงบ, ระบุ month = รายวันของเดือนนั้น
+     * เมื่อเปิดรายงานแยกคลินิก (by_clinic) แถว OPD มาจากตารางรายห้องตรวจ เฉพาะห้องที่จับคู่คลินิกแล้ว
+     * และมี clinic_code ให้หน้าเว็บกรอง ส่วนแถว ER มาจากตารางเดิม
      */
     public function data(Request $request)
     {
@@ -74,7 +76,20 @@ class DashboardOpdWaitingController extends Controller
             ? $this->erLevels($a, $b, $periodExpr, $type)
             : collect();
 
+        $byClinic = ClinicController::reportEnabled()
+            && Schema::hasTable('clinic_group') && Schema::hasTable('clinic_department')
+            && Schema::hasTable('opd_waiting_dep') && Schema::hasTable('opd_waiting_dep_hour');
+
         return response()->json([
+            'by_clinic' => $byClinic,
+            'clinics' => $byClinic
+                ? DB::table('clinic_group')->orderBy('sort_order')->orderBy('clinic_code')->get(['clinic_code', 'clinic_name'])
+                : [],
+            // คลินิกที่แต่ละ รพ. จับคู่ห้องไว้ ใช้บอกว่าว่างเพราะอะไร
+            'mapped' => $byClinic
+                ? DB::table('clinic_department')->whereNotNull('clinic_code')->distinct()->get(['hospcode', 'clinic_code'])
+                    ->groupBy('hospcode')->map(fn($rows) => $rows->pluck('clinic_code'))
+                : [],
             'hospitals' => $hospitals,
             // เวลาที่ รพ. แต่ละแห่งส่งข้อมูลล่าสุด
             'updated' => DB::table('opd_waiting_time')
@@ -85,31 +100,25 @@ class DashboardOpdWaitingController extends Controller
             'today' => [
                 'date' => $today,
                 'updated_at' => DB::table('opd_waiting_time')->whereDate('vstdate', $today)->max('updated_at'),
-                'rows' => $this->daily(DB::table('opd_waiting_time')->whereBetween('vstdate', [$today, $today]))
-                    ->groupBy('hospcode', 'dept_type')
-                    ->get(),
-                'hours' => $this->hourly($today, $today),
+                'rows' => $this->rows($byClinic, $today, $today),
+                'hours' => $this->hourly($byClinic, $today, $today),
+                'rooms' => $byClinic ? $this->rooms($today, $today) : [],
                 'er_levels' => $er($today, $today),
             ],
             'previous' => [
                 'start' => $previousStart,
                 'end' => $previousEnd,
-                'rows' => $this->daily($this->ofDayType(DB::table('opd_waiting_time')->whereBetween('vstdate', [$previousStart, $previousEnd]), $previousStart, $previousEnd, $dayType))
-                    ->groupBy('hospcode', 'dept_type')
-                    ->get(),
+                'rows' => $this->rows($byClinic, $previousStart, $previousEnd, null, $dayType),
                 'er_levels' => $er($previousStart, $previousEnd, null, $dayType),
             ],
             'history' => [
                 'start' => $start,
                 'end' => $end,
                 'unit' => $unit,
-                'rows' => $this->daily($this->ofDayType(DB::table('opd_waiting_time')->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType))
-                    ->selectRaw("$period AS period")
-                    ->groupBy('hospcode', 'dept_type', DB::raw($period))
-                    ->orderBy('period')
-                    ->get(),
+                'rows' => $this->rows($byClinic, $start, $end, $period, $dayType),
                 // แยกตามวัน/เดือนเดียวกับ rows เพื่อแสดงตารางรายชั่วโมง
-                'hours' => $this->hourly($start, $end, $period, $dayType),
+                'hours' => $this->hourly($byClinic, $start, $end, $period, $dayType),
+                'rooms' => $byClinic ? $this->rooms($start, $end, $dayType) : [],
                 'er_levels' => $er($start, $end, $period, $dayType),
                 'day_type' => $dayType,
                 // จำนวนวันหยุดราชการที่บันทึกไว้ในช่วง (0 = ยังไม่ได้กรอกปฏิทิน)
@@ -146,14 +155,65 @@ class DashboardOpdWaitingController extends Controller
         return $dayType === 'off' ? $query->whereIn('vstdate', $dates) : $query->whereNotIn('vstdate', $dates);
     }
 
-    private function hourly(string $start, string $end, ?string $period = null, string $dayType = 'all'): Collection
+    /** สรุปราย รพ. (และราย period ถ้าระบุ) */
+    private function rows(bool $byClinic, string $start, string $end, ?string $period = null, string $dayType = 'all'): Collection
     {
-        return $this->daily($this->ofDayType(DB::table('opd_waiting_hour')->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType))
-            ->addSelect('visit_hour')
-            ->groupBy('hospcode', 'dept_type', 'visit_hour')
-            ->when($period, fn(Builder $q) => $q->selectRaw("$period AS period")->groupBy(DB::raw($period)))
-            ->orderBy('visit_hour')
+        return $this->summarize('opd_waiting_time', 'opd_waiting_dep', $byClinic, $start, $end, $period, $dayType);
+    }
+
+    private function hourly(bool $byClinic, string $start, string $end, ?string $period = null, string $dayType = 'all'): Collection
+    {
+        return $this->summarize('opd_waiting_hour', 'opd_waiting_dep_hour', $byClinic, $start, $end, $period, $dayType, ['visit_hour']);
+    }
+
+    /** byClinic: ใช้ตารางเดิมเฉพาะแถว ER แล้วต่อด้วย OPD จากตารางรายห้อง */
+    private function summarize(string $table, string $roomTable, bool $byClinic, string $start, string $end, ?string $period, string $dayType, array $extra = []): Collection
+    {
+        $finish = fn(Builder $q) => $q
+            ->when($extra, fn(Builder $q) => $q->addSelect($extra)->groupBy($extra))
+            ->when($period, fn(Builder $q) => $q->selectRaw("$period AS period")->groupBy(DB::raw($period))->orderBy('period'))
+            ->when($extra, fn(Builder $q) => $q->orderBy('visit_hour'))
             ->get();
+
+        $rows = $finish(
+            $this->ofDayType(DB::table($table)->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType)
+                ->when($byClinic, fn(Builder $q) => $q->where('dept_type', 'ER'))
+                ->select('hospcode', 'dept_type')
+                ->selectRaw($this->sums($table))
+                ->groupBy('hospcode', 'dept_type')
+        );
+
+        if (!$byClinic) {
+            return $rows;
+        }
+
+        return $rows->concat($finish(
+            $this->mappedRooms($roomTable, $start, $end, $dayType)
+                ->select('w.hospcode', 'c.clinic_code')
+                ->selectRaw("'OPD' AS dept_type, " . $this->sums($roomTable))
+                ->groupBy('w.hospcode', 'c.clinic_code')
+        ))->values();
+    }
+
+    /** รายห้องตรวจที่จับคู่แล้ว รวมทั้งช่วง */
+    private function rooms(string $start, string $end, string $dayType = 'all'): Collection
+    {
+        return $this->mappedRooms('opd_waiting_dep', $start, $end, $dayType)
+            ->select('w.hospcode', 'w.depcode', 'c.depname', 'c.clinic_code')
+            ->selectRaw($this->sums('opd_waiting_dep'))
+            ->groupBy('w.hospcode', 'w.depcode', 'c.depname', 'c.clinic_code')
+            ->orderByDesc('visit_total')
+            ->get();
+    }
+
+    private function mappedRooms(string $table, string $start, string $end, string $dayType): Builder
+    {
+        $query = DB::table("$table as w")
+            ->join('clinic_department as c', fn($join) => $join->on('c.hospcode', '=', 'w.hospcode')->on('c.depcode', '=', 'w.depcode'))
+            ->whereNotNull('c.clinic_code')
+            ->whereBetween('vstdate', [$start, $end]);
+
+        return $this->ofDayType($query, $start, $end, $dayType);
     }
 
     /** ER แยกตามความรุนแรง รวมผลรวมนาทีและจำนวนราย (เฉลี่ยคำนวณที่หน้าเว็บ) ส่วน stay_max เป็นค่าสูงสุดของช่วง */
@@ -174,14 +234,20 @@ class DashboardOpdWaitingController extends Controller
             ->get();
     }
 
-    private function daily(Builder $query): Builder
+    /** ผลรวมนาทีและจำนวนราย (ค่าเฉลี่ยคำนวณที่หน้าเว็บ) */
+    private function sums(string $table): string
     {
         $sums = ['SUM(visit_total) AS visit_total'];
         foreach (self::STEPS as $step) {
             $sums[] = "SUM({$step}_sum) AS {$step}_sum";
             $sums[] = "SUM({$step}_cnt) AS {$step}_cnt";
         }
+        if (Schema::hasColumn($table, 'total_over2h')) {
+            // ฐานของ % นับเฉพาะวันที่ agent ส่งค่านี้มา
+            $sums[] = 'SUM(total_over2h) AS total_over2h';
+            $sums[] = 'SUM(CASE WHEN total_over2h IS NOT NULL THEN total_cnt ELSE 0 END) AS total_over2h_base';
+        }
 
-        return $query->select('hospcode', 'dept_type')->selectRaw(implode(', ', $sums));
+        return implode(', ', $sums);
     }
 }

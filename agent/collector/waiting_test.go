@@ -20,8 +20,12 @@ func TestWaitingQueriesUseOneDateRange(t *testing.T) {
 				if !strings.Contains(q, "er_regist") {
 					t.Errorf("%s: ER must come from er_regist", name)
 				}
-				if strings.Contains(q, "main_dep") || strings.Contains(q, "%!") {
+				if strings.Contains(q, "%!") {
 					t.Errorf("%s: unexpected content:\n%s", name, q)
+				}
+				// ทุก query ต้องแยกห้องตรวจ และใช้ main_dep เพื่อจัดกลุ่มเท่านั้น (ไม่ใช้แยก ER)
+				if !strings.Contains(q, "o.main_dep") || strings.Contains(q, "main_dep =") {
+					t.Errorf("%s: must group by ovst.main_dep:\n%s", name, q)
 				}
 				// ทุกชั่วโมงถูกเก็บ การเลือกช่วงทำตอนแสดงผล
 				if hourly != strings.Contains(q, "AS visit_hour") || strings.Contains(q, ") BETWEEN 5 AND") || strings.Contains(q, ") BETWEEN 6 AND") {
@@ -169,6 +173,76 @@ func TestWaitingRecordsKeepErLevelsSortedAndNeverNull(t *testing.T) {
 	for _, want := range []string{`"er_level":2`, `"stay_sum":270`, `"stay_max":120`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("missing %s in %s", want, raw)
+		}
+	}
+}
+
+func TestRoomRowsAddUpToTheOpdTotals(t *testing.T) {
+	b := newWaitingBuilder()
+	b.depNames["010"] = "ห้องตรวจโรคทั่วไป"
+	sources := waitingSources(HosxpXE4)
+	src := sources[len(sources)-2] // lab_head
+	for _, row := range []struct {
+		dep, dept string
+		cnt       int
+	}{{"010", "OPD", 3}, {"025", "OPD", 4}, {noDepcode, "OPD", 1}, {"010", "ER", 9}} {
+		v := WaitingDaily{LabCnt: row.cnt, LabSum: float64(row.cnt * 10)}
+		b.merge(src, false, "2026-12-01", 0, row.dep, row.dept, &v)
+		b.merge(src, true, "2026-12-01", 8, row.dep, row.dept, &v)
+	}
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	r := b.records(day, day)[0]
+
+	rooms, roomHours := 0, 0
+	for _, d := range r.Departments {
+		rooms += d.LabCnt
+	}
+	for _, h := range r.DepartmentHours {
+		roomHours += h.LabCnt
+	}
+	if r.Daily[0].DeptType != "OPD" || r.Daily[0].LabCnt != 8 || rooms != 8 || roomHours != 8 {
+		t.Errorf("rooms must add up to OPD only: daily=%+v rooms=%d hours=%d", r.Daily[0], rooms, roomHours)
+	}
+	if len(r.Departments) != 3 || r.Departments[0].Depcode != noDepcode || r.Departments[1].Depname != "ห้องตรวจโรคทั่วไป" || r.Departments[2].Depname != "ห้องตรวจ 025" {
+		t.Errorf("unexpected rooms: %+v", r.Departments)
+	}
+}
+
+func TestEmptyDaySendsEmptyRoomLists(t *testing.T) {
+	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	raw, err := json.Marshal(newWaitingBuilder().records(day, day)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"departments":[]`, `"department_hours":[]`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("missing %s in %s", want, raw)
+		}
+	}
+}
+
+// ซักประวัติ OPD ที่คร่อมเวลาผล Lab ออกไม่ถูกนำมาเฉลี่ย และรอแพทย์นับจากผล Lab ส่วน ER ไม่เปลี่ยน
+func TestScreeningThatSpansLabResultIsNotCounted(t *testing.T) {
+	for name, query := range map[string]string{"v3": v3StepsQuery(false), "xe4": xe4StepsQuery(false)} {
+		if strings.Count(query, "FROM lab_head lb") != 2 {
+			t.Errorf("%s: expected lab checks for the screening and doctor-wait steps", name)
+		}
+		if !strings.Contains(query, "SELECT MAX(lb.report_time)") || !strings.Contains(query, "x.wait_doctor_from") {
+			t.Errorf("%s: doctor wait must start at the lab result", name)
+		}
+		if !strings.Contains(query, "AS screen_from") {
+			t.Errorf("%s: missing screen_from", name)
+		}
+	}
+	if !strings.Contains(v3StepsQuery(false), "er.vn IS NULL AND EXISTS (SELECT 1 FROM lab_head lb") {
+		t.Error("v3: ER screening must not be filtered by lab results")
+	}
+}
+
+func TestTotalOverTwoHoursIsCountedInBothVersions(t *testing.T) {
+	for _, q := range []string{v3StepsQuery(false), xe4StepsQuery(false)} {
+		if !strings.Contains(q, "> 7200 THEN 1 END) AS total_over2h") {
+			t.Fatal("missing total_over2h")
 		}
 	}
 }

@@ -23,6 +23,7 @@ class OpdWaitingDashboardTest extends TestCase
             (require database_path("migrations/2026_12_01_{$name}.php"))->up();
         }
         (require database_path('migrations/2026_12_02_000001_create_er_waiting_time_table.php'))->up();
+        (require database_path('migrations/2026_12_09_000001_add_total_over2h_to_opd_waiting_tables.php'))->up();
         Schema::create('budget_year', function (Blueprint $table) {
             $table->integer('LEAVE_YEAR_ID');
             $table->date('DATE_BEGIN');

@@ -87,6 +87,14 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::delete('/manage/users/{user}', [AdminController::class, 'deleteUser'])->name('manage.users.delete');
     Route::post('/manage/users/{user}/reset-password', [AdminController::class, 'resetPassword'])->name('manage.users.reset-password');
 
+    // จับคู่ห้องตรวจกับคลินิก (ปุ่ม "ห้องตรวจ" ในหน้าจัดการ Agent)
+    Route::get('/manage/clinics/departments', [\App\Http\Controllers\Web\ClinicController::class, 'departments'])->name('manage.clinics.departments');
+    Route::put('/manage/clinics/departments', [\App\Http\Controllers\Web\ClinicController::class, 'saveDepartments'])->name('manage.clinics.departments.save');
+    Route::post('/manage/clinics/groups', [\App\Http\Controllers\Web\ClinicController::class, 'storeGroup'])->name('manage.clinics.groups.store');
+    Route::put('/manage/clinics/groups/{code}', [\App\Http\Controllers\Web\ClinicController::class, 'updateGroup'])->name('manage.clinics.groups.update');
+    Route::delete('/manage/clinics/groups/{code}', [\App\Http\Controllers\Web\ClinicController::class, 'destroyGroup'])->name('manage.clinics.groups.destroy');
+    Route::put('/manage/clinics/report', [\App\Http\Controllers\Web\ClinicController::class, 'setReport'])->name('manage.clinics.report');
+
     // Hospital Agent Management Routes
     Route::get('/manage/agents', [\App\Http\Controllers\Web\AgentWebController::class, 'index'])->name('manage.agents');
     Route::post('/manage/agents/remote-sync', [\App\Http\Controllers\Web\AgentWebController::class, 'dispatchRemoteSync'])->name('manage.agents.remote-sync');

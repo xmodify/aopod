@@ -58,9 +58,25 @@
   /* เลือก ER: การ์ดแถวล่างเปลี่ยนเป็นตามความรุนแรง */
   #waitingTime.wt-er-mode .wt-opd-only, #waitingTime:not(.wt-er-mode) .wt-er-only { display: none; }
   #wtErModal:not(.wt-all) .wt-er-extra { display: none; }
+  /* รายงานแยกคลินิก: การ์ดคลินิกแทนการ์ดภาพรวม และกราฟรายวันนี้กว้างเต็มแถว */
+  #waitingTime.wt-by-clinic .wt-plain-only { display: none; }
+  #waitingTime.wt-by-clinic:not(.wt-er-mode) .wt-today-chart { width: 100%; }
+  #waitingTime .wt-clinic-card { cursor: pointer; border-left: 5px solid var(--clinic); }
+  #waitingTime .wt-tabs { display: flex; gap: .35rem; overflow-x: auto; border-bottom: 2px solid #e2e8f0; }
+  #waitingTime .wt-tab { flex: 1 0 9.5rem; border: 1px solid #e2e8f0; border-bottom: 0; border-top: 4px solid var(--clinic); border-radius: .6rem .6rem 0 0; background: rgba(255, 255, 255, .45); padding: .4rem .5rem; line-height: 1.25; text-align: center; }
+  #waitingTime .wt-tab-name { display: block; font-weight: 700; color: var(--clinic); }
+  #waitingTime .wt-tab-time { display: block; font-size: 1.15rem; font-weight: 700; }
+  #waitingTime .wt-tab.active { background: #fff; box-shadow: inset 0 -4px 0 var(--clinic); }
+  #waitingTime .wt-tab:not(.active) { opacity: .75; }
+  #waitingTime .wt-clinic-card dl { display: grid; grid-template-columns: 1fr auto; row-gap: .15rem; margin: 0; font-size: .85rem; }
+  #waitingTime .wt-clinic-card dt { font-weight: 400; color: #64748b; }
+  #waitingTime .wt-clinic-card dd { margin: 0; text-align: right; font-weight: 600; }
   /* ตารางเทียบ: ชื่อ รพ. ติดซ้ายเวลาเลื่อนดูคอลัมน์บนจอเล็ก */
   #waitingTime .wt-compare tbody td:first-child, #waitingTime #wtErCompareTable tbody td:first-child,
   #wtErTable tbody td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+  /* แถวรวม: สีเดียวกันทั้งแถว รวมช่องชื่อที่ติดซ้าย */
+  #waitingTime .wt-compare tbody tr.table-light > td, #waitingTime #wtErCompareTable tbody tr.table-light > td,
+  #wtErTable tbody tr.table-light > td { background: #e3eefc; font-weight: 700; border-top: 2px solid #93b8ea; }
   @media (max-width: 575.98px) {
     #waitingTime .wt-big { font-size: 1.4rem; }
     #waitingTime .wt-unit { font-size: .75rem; margin: 0 .1rem; }
@@ -85,13 +101,16 @@
           <span class="badge bg-warning text-dark">เบื้องต้น</span> <span class="fw-semibold" id="wtUpdated"></span>
           <span class="text-danger ms-2" id="wtStatus" role="status"></span>
         </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
         <div class="btn-group btn-group-sm" role="group" aria-label="แผนก">
           <input type="radio" class="btn-check" name="wtDept" id="wtDeptOpd" value="OPD" checked>
           <label class="btn btn-outline-primary px-3" for="wtDeptOpd">OPD</label>
           <input type="radio" class="btn-check" name="wtDept" id="wtDeptEr" value="ER">
           <label class="btn btn-outline-primary px-3" for="wtDeptEr">ER</label>
         </div>
+        </div>
       </div>
+      <div class="small text-secondary mb-2 wt-opd-only wt-clinic-only d-none">ตัวเลข OPD คิดเฉพาะห้องตรวจที่จับคู่คลินิกแล้ว</div>
 
       <div class="row g-3">
         <div class="col-12 col-xl-4 wt-er-only">
@@ -115,7 +134,9 @@
             </div>
           </div>
         </div>
-        <div class="col-12 col-xl-4 wt-opd-only">
+        {{-- รายงานแยกคลินิก: คลินิกละการ์ด (สร้างด้วย JS) --}}
+        <div class="col-12 wt-opd-only wt-clinic-only d-none"><div class="row g-3" id="wtTodayCards"></div></div>
+        <div class="col-12 col-xl-4 wt-opd-only wt-plain-only">
           <div class="card card-theme-opd card-hover glass p-3 h-100" data-open="total" role="button" tabindex="0" aria-label="ดูระยะเวลารอคอยวันนี้ราย รพ.">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <h6 class="mb-0 text-primary fw-bold">ระยะเวลาเฉลี่ย <span class="wt-dept">OPD</span> วันนี้ · ทั้งจังหวัด</h6>
@@ -137,14 +158,14 @@
             </div>
           </div>
         </div>
-        <div class="col-12 col-xl-8">
+        <div class="col-12 col-xl-8 wt-today-chart">
           <div class="card card-theme-chart glass p-3 h-100">
             <div style="position: relative; height: 160px;"><canvas id="wtTodayChart" role="img" aria-label="เวลารวมเฉลี่ยวันนี้ราย รพ."></canvas></div>
           </div>
         </div>
 
         @foreach ($wtSteps as $key => [$label, $theme, $color, $icon])
-          <div class="col-6 col-lg-4 col-xl wt-opd-only">
+          <div class="col-6 col-lg-4 col-xl wt-opd-only wt-plain-only">
             <div class="card card-theme-{{ $theme }} card-hover glass p-3 h-100" data-open="{{ $key }}" role="button" tabindex="0" aria-label="ดู{{ $label }}วันนี้ราย รพ.">
               <div class="d-flex align-items-center justify-content-between mb-3">
                 <h6 class="mb-0 fw-bold" style="color: {{ $color }};">{{ $label }} (เฉลี่ย)</h6>
@@ -199,7 +220,14 @@
               <tbody></tbody>
             </table>
           </div>
-          <div class="small text-secondary mb-3">คลิกแถวเพื่อดูรายชั่วโมงของ รพ. นั้น ชี้ที่ตัวเลขเพื่อดูจำนวนราย ตัวแดงคือช่วงรอที่นานสุด</div>
+          <div class="small text-secondary mb-3">คลิกแถวเพื่อดูรายชั่วโมงของ รพ. นั้น ชี้ที่ตัวเลขเพื่อดูจำนวนราย ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray)<span class="wt-opd-only"> · "–" = ไม่มีข้อมูล หรือบันทึกเวลาไม่ถึง 30% ของผู้ป่วย</span></div>
+
+          <div class="d-none mb-3" id="wtTodayRooms">
+            <h6 class="fw-bold text-primary" id="wtTodayRoomsTitle"></h6>
+            <div class="table-responsive">
+              <table class="table table-sm align-middle shadow-sm bg-white mb-0 wt-compare" style="font-size: .85rem;" id="wtTodayRoomsTable"><thead style="background-color:#d9e8fb;"></thead><tbody></tbody></table>
+            </div>
+          </div>
 
           <h6 class="fw-bold text-primary" id="wtTodayHourTitle"></h6>
           @include('dashboard_opd_waiting_steps', ['name' => 'wtTodayStep'])
@@ -228,15 +256,15 @@
           <select class="form-select" id="wtMonth" aria-label="เดือน">
             <option value="">ทั้งปี (รายเดือน)</option>
             @foreach ([10 => 'ตุลาคม', 11 => 'พฤศจิกายน', 12 => 'ธันวาคม', 1 => 'มกราคม', 2 => 'กุมภาพันธ์', 3 => 'มีนาคม', 4 => 'เมษายน', 5 => 'พฤษภาคม', 6 => 'มิถุนายน', 7 => 'กรกฎาคม', 8 => 'สิงหาคม', 9 => 'กันยายน'] as $num => $name)
-              <option value="{{ $num }}">{{ $name }}</option>
+              <option value="{{ $num }}" @selected($num === now()->month)>{{ $name }}</option>
             @endforeach
           </select>
         </label>
         <label><i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
           <select class="form-select" id="wtDayType" aria-label="ประเภทวัน">
-            <option value="work" selected>วันทำการ</option>
+            <option value="work">วันทำการ</option>
             <option value="off">วันหยุด</option>
-            <option value="all">ทุกวัน</option>
+            <option value="all" selected>ทุกวัน</option>
           </select>
         </label>
         <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass me-1"></i>ค้นหา</button>
@@ -261,7 +289,7 @@
             <tbody></tbody>
           </table>
         </div>
-        <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด ชี้ที่ตัวเลขเพื่อดูจำนวนราย คลิกแถวเพื่อดูราย รพ.</div>
+        <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray) ชี้ที่ตัวเลขเพื่อดูจำนวนราย คลิกแถวเพื่อดูราย รพ.<br>เวลารวม = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย) · เกิน 2 ชม. = รายที่เวลารวมมากกว่า 120 นาที<br>"–" = ไม่มีข้อมูล หรือบันทึกเวลาไม่ถึง 30% ของผู้ป่วย · รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ: ไม่นับเวลาซักประวัติ และนับรอแพทย์ตรวจจากผล Lab ออก</div>
       </div>
     </div>
   </section>
@@ -343,7 +371,38 @@
       </ul>
 
       <div class="wt-panel mt-3" id="wtPanel">
-        <div class="glass p-3">
+        <div class="wt-tabs wt-opd-only wt-clinic-only d-none mb-3" id="wtClinicTabs" role="group" aria-label="เลือกคลินิก"></div>
+        <div class="glass p-3 mb-3 wt-opd-only wt-clinic-only d-none">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h6 class="fw-bold wt-heading mb-0"><i class="fa-solid fa-door-open me-2"></i><span id="wtRoomsTitle"></span></h6>
+            <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle bg-white mb-1 wt-compare" style="font-size: .85rem;" id="wtRoomsTable"><thead style="background-color:#d9e8fb;"></thead><tbody></tbody></table>
+          </div>
+          <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray) ชี้ที่ตัวเลขเพื่อดูจำนวนราย<br>เวลารวม = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย) · เกิน 2 ชม. = รายที่เวลารวมมากกว่า 120 นาที<br>"–" = ไม่มีข้อมูล หรือบันทึกเวลาไม่ถึง 30% ของผู้ป่วย · รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ: ไม่นับเวลาซักประวัติ และนับรอแพทย์ตรวจจากผล Lab ออก</div>
+        </div>
+        <div class="glass p-3 wt-opd-only">
+          <h6 class="fw-bold wt-heading"><i class="fa-solid fa-clock me-2"></i><span id="wtHourTitle"></span></h6>
+          @include('dashboard_opd_waiting_steps', ['name' => 'wtHistStep'])
+          <div class="card border-0 shadow-sm rounded-4 p-2 mt-2 wt-chart-card" style="border-top: 4px solid #2563eb !important;">
+            <div id="wtChartHour" style="min-height: 320px;"></div>
+          </div>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
+            <div class="small fw-bold text-secondary" id="wtHeatTitle"></div>
+            <div class="btn-group btn-group-sm" role="group" aria-label="ค่าที่แสดงในตารางรายชั่วโมง">
+              <input type="radio" class="btn-check" name="wtHeat" id="wtHeatMinutes" value="minutes" checked>
+              <label class="btn btn-outline-secondary" for="wtHeatMinutes">เวลาเฉลี่ย (นาที)</label>
+              <input type="radio" class="btn-check" name="wtHeat" id="wtHeatVisits" value="visits">
+              <label class="btn btn-outline-secondary" for="wtHeatVisits">จำนวนราย</label>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm bg-white mb-0 wt-heat" id="wtHeatTable"></table>
+          </div>
+          <div class="small text-secondary mt-1">สียิ่งเข้มยิ่งมาก ชั่วโมงนับตามเวลาที่ผู้ป่วยมารับบริการ OPD แสดง 05:00–20:00 ส่วน ER แสดงครบ 24 ชั่วโมง</div>
+        </div>
+        <div class="glass p-3 mt-3">
           <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
             <h6 class="fw-bold wt-heading"><i class="fa-solid fa-hospital-user me-2"></i><span id="wtTitle"></span></h6>
             <span class="text-secondary small" id="wtHospUpdate"></span>
@@ -380,10 +439,9 @@
             <div id="wtChartErTrend" style="min-height: 320px;"></div>
           </div>
           <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
-            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="wtTableToggle" aria-expanded="false" aria-controls="wtTableBox">ดูตาราง</button>
             <div id="wtExport"></div>
           </div>
-          <div class="table-responsive d-none" id="wtTableBox">
+          <div class="table-responsive" id="wtTableBox">
             <table id="wtTable" class="table custom-table my-3 wt-opd-only" width="100%">
               <thead>
                 <tr>
@@ -391,6 +449,7 @@
                   <th class="th-blue" colspan="2">ข้อมูลทั้งหมด</th>
                   <th class="th-green" colspan="{{ count($wtSteps) }}">เวลาเฉลี่ยรายขั้นตอน (นาที)</th>
                   <th class="th-orange" colspan="2">ชันสูตร (นาที)</th>
+                  <th class="th-blue" rowspan="2">เกิน 2 ชม. (%)</th>
                 </tr>
                 <tr>
                   <th class="th-blue">Visit</th>
@@ -418,27 +477,6 @@
               <tbody></tbody>
             </table>
           </div>
-        </div>
-        <br class="wt-opd-only">
-        <div class="glass p-3 wt-opd-only">
-          <h6 class="fw-bold wt-heading"><i class="fa-solid fa-clock me-2"></i><span id="wtHourTitle"></span></h6>
-          @include('dashboard_opd_waiting_steps', ['name' => 'wtHistStep'])
-          <div class="card border-0 shadow-sm rounded-4 p-2 mt-2 wt-chart-card" style="border-top: 4px solid #2563eb !important;">
-            <div id="wtChartHour" style="min-height: 320px;"></div>
-          </div>
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
-            <div class="small fw-bold text-secondary" id="wtHeatTitle"></div>
-            <div class="btn-group btn-group-sm" role="group" aria-label="ค่าที่แสดงในตารางรายชั่วโมง">
-              <input type="radio" class="btn-check" name="wtHeat" id="wtHeatMinutes" value="minutes" checked>
-              <label class="btn btn-outline-secondary" for="wtHeatMinutes">เวลาเฉลี่ย (นาที)</label>
-              <input type="radio" class="btn-check" name="wtHeat" id="wtHeatVisits" value="visits">
-              <label class="btn btn-outline-secondary" for="wtHeatVisits">จำนวนราย</label>
-            </div>
-          </div>
-          <div class="table-responsive">
-            <table class="table table-sm bg-white mb-0 wt-heat" id="wtHeatTable"></table>
-          </div>
-          <div class="small text-secondary mt-1">สียิ่งเข้มยิ่งมาก ชั่วโมงนับตามเวลาที่ผู้ป่วยมารับบริการ OPD แสดง 05:00–20:00 ส่วน ER แสดงครบ 24 ชั่วโมง</div>
         </div>
       </div>
 
@@ -469,13 +507,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const pills = [...root.querySelectorAll('.wt-pill')];
   const charts = {};
-  let data = null;
+  let data = null; // ข้อมูลที่กรองตามคลินิกแล้ว
+  let source = null; // ข้อมูลทั้งหมดจากเซิร์ฟเวอร์
+  let clinic = ''; // คลินิกของรายงานย้อนหลัง ว่าง = ทุกคลินิก
+  let todayClinic = ''; // คลินิกของ modal วันนี้ (ตั้งเมื่อคลิกการ์ด)
   let table = null;
   let todayChart = null;
   let requestNo = 0;
 
   const fmt = v => v === null ? '–' : v.toLocaleString('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const num = v => Number(v || 0).toLocaleString('th-TH');
+  // Lab / X-ray นับเป็นใบสั่ง (คนหนึ่งมีได้หลายใบ) ช่วงอื่นนับเป็นราย
+  const unitOf = k => k === 'lab' || k === 'xray' ? 'ใบสั่ง' : 'ราย';
   // ข้อความอ่านง่ายสำหรับการ์ด: ตั้งแต่ 60 นาทีแสดงเป็น ชม. และ นาที (ตารางและ Excel ยังเป็นนาที)
   const duration = v => {
     if (v === null) return '–';
@@ -487,7 +530,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const round = v => v === null ? null : Math.round(v * 10) / 10;
   const dept = () => root.querySelector('input[name="wtDept"]:checked').value;
   // OPD ดูวันทำการเป็นค่าตั้งต้น ส่วน ER ให้บริการทุกวัน
-  const defaultDayType = () => dept() === 'ER' ? 'all' : 'work';
   const dayLabel = () => ({ work: ' (วันทำการ)', off: ' (วันหยุด)', all: ' (ทุกวัน)' })[data.history.day_type];
   const selected = () => root.querySelector('.wt-pill.active');
 
@@ -495,10 +537,21 @@ document.addEventListener('DOMContentLoaded', () => {
   function total(rows) {
     const t = { visit_total: 0 };
     KEYS.forEach(k => { t[k + '_sum'] = 0; t[k + '_cnt'] = 0; });
+    t.total_over2h = 0;
+    t.total_over2h_base = 0;
     rows.forEach(r => Object.keys(t).forEach(k => { t[k] += Number(r[k] || 0); }));
+    t.opd = true; // ใช้เกณฑ์ข้อมูลน้อยเฉพาะยอด OPD (ER ใช้ erTotal)
     return t;
   }
-  const avg = (t, k) => t[k + '_cnt'] > 0 ? t[k + '_sum'] / t[k + '_cnt'] : null;
+  // ช่วงที่บันทึกเวลาไม่ถึง 30% ของ visit ไม่เป็นตัวแทนของผู้ป่วย จึงไม่แสดง (Lab / X-ray ยกเว้น เพราะไม่ได้สั่งทุกราย)
+  const tooFew = (t, k) => t.opd && k !== 'lab' && k !== 'xray' && t[k + '_cnt'] < t.visit_total * 0.3;
+  const avg = (t, k) => t[k + '_cnt'] > 0 && !tooFew(t, k) ? t[k + '_sum'] / t[k + '_cnt'] : null;
+
+  // % ของรายที่เวลารวมเกิน 2 ชม. จากรายที่คิดเวลารวมได้
+  const overCell = t => {
+    const pct = t.total_over2h_base > 0 && avg(t, 'total') !== null ? 100 * t.total_over2h / t.total_over2h_base : null;
+    return `<td class="text-end" title="${pct === null ? 'ยังไม่มีข้อมูล' : num(t.total_over2h) + ' จาก ' + num(t.total_over2h_base) + ' ราย'}">${pct === null ? '–' : fmt(pct) + '%'}</td>`;
+  };
 
   const dateTime = v => {
     if (!v) return 'ยังไม่มีข้อมูลส่ง';
@@ -518,10 +571,9 @@ document.addEventListener('DOMContentLoaded', () => {
       ctx.fillStyle = '#1e293b';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
-      chart.getDatasetMeta(0).data.forEach((bar, i) => {
-        const value = chart.data.datasets[0].data[i];
-        if (value !== null) ctx.fillText(fmt(value), bar.x, bar.y - 3);
-      });
+      chart.data.datasets.forEach((set, d) => chart.getDatasetMeta(d).data.forEach((bar, i) => {
+        if (set.data[i] !== null) ctx.fillText(fmt(set.data[i]), bar.x, bar.y - 3);
+      }));
       ctx.restore();
     },
   };
@@ -534,10 +586,123 @@ document.addEventListener('DOMContentLoaded', () => {
     return fmt(v) + ' นาที' + hours;
   };
 
+  // ---------- คลินิกและห้องตรวจ ----------
+  const escapeHtml = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clinicName = code => data.clinics.find(c => c.clinic_code === code)?.clinic_name || '';
+  const byClinic = () => data.by_clinic && dept() === 'OPD';
+  const deptLabel = (picked = clinic) => dept() + (byClinic() && picked ? ' · ' + clinicName(picked) : '');
+  const CLINIC_COLORS = ['#2563eb', '#ea580c', '#7c3aed', '#0891b2', '#be185d', '#65a30d'];
+  const clinicColor = i => CLINIC_COLORS[i % CLINIC_COLORS.length];
+
+  // กรองแถว OPD ตามคลินิก: โซนวันนี้ใช้ todayClinic ส่วนย้อนหลังใช้ clinic (แถว ER ไม่เกี่ยวกับคลินิก)
+  function clinicView(json) {
+    if (!json.by_clinic) return json;
+    const rows = (list, picked) => picked ? list.filter(r => r.dept_type !== 'OPD' || r.clinic_code === picked) : list;
+    const rooms = (list, picked) => picked ? list.filter(r => r.clinic_code === picked) : list;
+    return {
+      ...json,
+      today: { ...json.today, rows: rows(json.today.rows, todayClinic), hours: rows(json.today.hours, todayClinic), rooms: rooms(json.today.rooms, todayClinic) },
+      previous: { ...json.previous, rows: rows(json.previous.rows, clinic) },
+      history: { ...json.history, rows: rows(json.history.rows, clinic), hours: rows(json.history.hours, clinic), rooms: rooms(json.history.rooms, clinic) },
+    };
+  }
+
+  // เหตุที่ รพ. ไม่มีตัวเลขในรายงานแยกคลินิก (ว่าง = ปกติ)
+  function emptyReason(code, picked = clinic) {
+    if (!byClinic()) return '';
+    const mapped = data.mapped[code];
+    if (!mapped) return 'ยังไม่ได้จับคู่ห้องตรวจ';
+    return picked && !mapped.includes(picked) ? 'ไม่มีห้องในคลินิกนี้' : '';
+  }
+
+  const clinicRows = (rows, code) => rows.filter(r => r.dept_type === 'OPD' && r.clinic_code === code);
+
+  // การ์ดคลินิกของวันนี้: จำนวนราย เวลารวม และเวลาเฉลี่ยของแต่ละจุดบริการ
+  function clinicCards(targetId, rows) {
+    $id(targetId).innerHTML = data.clinics.map((c, i) => {
+      const t = total(clinicRows(rows, c.clinic_code));
+      const hospitals = pills.filter(p => data.mapped[p.dataset.code]?.includes(c.clinic_code)).length;
+      const steps = COLUMNS.filter(k => k !== 'total').map(k =>
+        `<dt>${LABELS[k]}</dt><dd title="${num(t[k + '_cnt'])} ${unitOf(k)}">${avg(t, k) === null ? '–' : fmt(avg(t, k)) + ' นาที'}</dd>`
+      ).join('');
+      return `<div class="col-12 col-md-6 ${data.clinics.length === 4 ? 'col-xl-3' : 'col-xl-4'}">
+          <div class="card card-hover glass p-3 h-100 wt-clinic-card" style="--clinic: ${clinicColor(i)};"
+               data-clinic="${escapeHtml(c.clinic_code)}" role="button" tabindex="0">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+              <h6 class="mb-0 fw-bold" style="color: var(--clinic);">${escapeHtml(c.clinic_name)}</h6>
+              <span class="small text-secondary">${num(t.visit_total)} ราย · จาก ${hospitals} รพ.</span>
+            </div>
+            <div class="text-center border-bottom pb-2 mb-2">
+              <div class="small text-secondary">เวลารวมเฉลี่ย</div>
+              <div class="fw-bold wt-big">${duration(avg(t, 'total'))}</div>
+            </div>
+            <dl>${steps}</dl>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function onCard(targetId, action) {
+    const run = e => {
+      const card = e.target.closest('[data-clinic]');
+      if (!card) return;
+      e.preventDefault();
+      action(card.dataset.clinic);
+    };
+    $id(targetId).addEventListener('click', run);
+    $id(targetId).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') run(e); });
+  }
+
+  // แท็บคลินิกของรายงานย้อนหลัง: แต่ละแท็บบอกจำนวนรายและเวลารวมเฉลี่ย จึงเทียบคลินิกได้โดยไม่ต้องกด
+  function clinicTabs(hospcode) {
+    const tabs = [{ clinic_code: '', clinic_name: 'ทุกคลินิก' }, ...data.clinics];
+    $id('wtClinicTabs').innerHTML = tabs.map((c, i) => {
+      const t = total(source.history.rows.filter(r => r.hospcode === hospcode && r.dept_type === 'OPD' && (!c.clinic_code || r.clinic_code === c.clinic_code)));
+      const active = clinic === c.clinic_code;
+      return `<button type="button" class="wt-tab ${active ? 'active' : ''}" style="--clinic: ${i ? clinicColor(i - 1) : '#475569'};"
+                data-clinic="${escapeHtml(c.clinic_code)}" aria-pressed="${active}">
+          <span class="wt-tab-name">${escapeHtml(c.clinic_name)}</span>
+          <span class="small text-secondary">${num(t.visit_total)} ราย</span>
+          <span class="wt-tab-time" title="เวลารวมเฉลี่ย">${duration(avg(t, 'total'))}</span>
+        </button>`;
+    }).join('');
+  }
+
+  function renderClinicControls() {
+    root.classList.toggle('wt-by-clinic', data.by_clinic);
+    root.querySelectorAll('.wt-clinic-only').forEach(el => el.classList.toggle('d-none', !data.by_clinic));
+    if (!data.by_clinic) return;
+    clinicCards('wtTodayCards', source.today.rows);
+  }
+
+  // ตารางรายห้องตรวจ ใช้หัวตารางเดียวกับตารางเทียบ รพ.
+  function renderRooms(tableId, rooms, picked, sum = '') {
+    const target = $id(tableId);
+    target.tHead.innerHTML = $id('wtCompareTable').tHead.innerHTML;
+    target.tHead.rows[0].cells[0].textContent = 'ห้องตรวจ';
+    target.tHead.querySelectorAll('th').forEach(th => th.classList.remove('bg-warning-subtle'));
+    target.tBodies[0].innerHTML = rooms.length
+      ? rooms.map(r => compareRow(false, escapeHtml(r.depname || r.depcode), picked ? '' : escapeHtml(clinicName(r.clinic_code)), total([r]))).join('')
+      : `<tr><td colspan="${target.tHead.rows[0].cells.length}" class="text-secondary">ไม่มีข้อมูล</td></tr>`;
+    if (rooms.length) target.tBodies[0].insertAdjacentHTML('beforeend', sum);
+  }
+
+  onCard('wtClinicTabs', code => {
+    clinic = code;
+    render();
+    $id('wtClinicTabs').querySelector(`[data-clinic="${CSS.escape(code)}"]`)?.focus();
+  });
+  // การ์ดวันนี้: เปิด modal ของคลินิกนั้น โดยไม่เปลี่ยนตัวกรองย้อนหลัง
+  onCard('wtTodayCards', code => {
+    todayClinic = code;
+    data = clinicView(source);
+    openToday('total');
+  });
+
   function renderToday() {
     const rows = data.today.rows.filter(r => r.dept_type === dept());
     const province = total(rows);
-    root.querySelectorAll('.wt-dept').forEach(el => { el.textContent = dept(); });
+    root.querySelectorAll('.wt-dept').forEach(el => { el.textContent = deptLabel(todayClinic); });
     root.querySelectorAll('[data-today]').forEach(el => {
       const value = avg(province, el.dataset.today);
       el.innerHTML = duration(value);
@@ -545,7 +710,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     root.querySelectorAll('[data-today-count]').forEach(el => {
       const count = province[el.dataset.todayCount + '_cnt'];
-      el.textContent = count ? `เฉลี่ยจาก ${num(count)} ราย` : 'ยังไม่มีข้อมูล';
+      el.textContent = !count ? 'ยังไม่มีข้อมูล'
+        : tooFew(province, el.dataset.todayCount) ? `บันทึกเวลาน้อย (${num(count)} ราย)` : `เฉลี่ยจาก ${num(count)} ${unitOf(el.dataset.todayCount)}`;
     });
     $id('wtUpdated').textContent = data.today.updated_at
       ? `ค่าเฉลี่ยสะสมของผู้รับบริการวันนี้ ณ เวลา ${data.today.updated_at.substring(11, 16)} น. (เวลาที่ข้อมูลเข้าล่าสุด)`
@@ -555,19 +721,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const values = pills.map(p => isEr
       ? round(avg(erTotal((data.today.er_levels || []).filter(r => r.hospcode === p.dataset.code)), 'stay'))
       : round(avg(total(rows.filter(r => r.hospcode === p.dataset.code)), 'total')));
+    // แยกคลินิก: แท่งละคลินิกในแต่ละ รพ.
+    const datasets = byClinic()
+      ? data.clinics.map((c, i) => ({
+        label: c.clinic_name,
+        data: pills.map(p => round(avg(total(clinicRows(source.today.rows, c.clinic_code).filter(r => r.hospcode === p.dataset.code)), 'total'))),
+        backgroundColor: clinicColor(i), borderRadius: 4, maxBarThickness: 28,
+      }))
+      : [{ data: values, backgroundColor: pills.map(p => p.dataset.color), borderRadius: 4, maxBarThickness: 40 }];
     todayChart?.destroy();
     todayChart = new Chart($id('wtTodayChart'), {
       type: 'bar',
       plugins: [barValues],
-      data: { labels: pills.map(p => 'รพ.' + p.dataset.name), datasets: [{ data: values, backgroundColor: pills.map(p => p.dataset.color), borderRadius: 4, maxBarThickness: 40 }] },
+      data: { labels: pills.map(p => 'รพ.' + p.dataset.name), datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { display: false },
+          legend: { display: byClinic(), position: 'bottom' },
           datalabels: { display: false },
           title: { display: true, text: isEr ? 'เวลาอยู่ ER เฉลี่ยวันนี้ ราย รพ. (นาที)' : `เวลารวมเฉลี่ย ${dept()} วันนี้ ราย รพ. (นาที)` },
-          tooltip: { callbacks: { label: c => minutesTip(c.raw) } },
+          tooltip: { callbacks: { label: c => (c.dataset.label ? c.dataset.label + ': ' : '') + minutesTip(c.raw) } },
         },
         scales: { y: { beginAtZero: true, grace: '18%' } },
       },
@@ -585,16 +759,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const longestWait = t => MAIN_WAITS.filter(k => avg(t, k) !== null && !isLow(t, k))
     .sort((a, b) => avg(t, b) - avg(t, a))[0];
 
-  function compareRow(code, name, note, t, focus = '') {
+  // code: null = แถวรวม, false = แถวห้องตรวจ (คลิกไม่ได้)
+  function compareRow(code, name, note, t, focus = '', blank = false) {
     const longest = longestWait(t);
     const cell = k => {
       const css = ['text-end', EXTRA.includes(k) ? 'wt-extra' : '', k === longest ? 'fw-bold text-danger' : '',
         k === 'total' ? 'fw-bold' : '', k === focus ? 'bg-warning-subtle' : ''].filter(Boolean).join(' ');
-      return `<td class="${css}" title="${minutesTip(avg(t, k))} · ${num(t[k + '_cnt'])} ราย">${fmt(avg(t, k))}</td>`;
+      return `<td class="${css}" title="${minutesTip(avg(t, k))} · ${num(t[k + '_cnt'])} ${unitOf(k)}">${fmt(avg(t, k))}</td>`;
     };
-    return `<tr${code === null ? ' class="table-light"' : ` data-code="${code}" tabindex="0"`}>
+    const attributes = code === null ? ' class="table-light"' : code === false ? '' : ` data-code="${code}" tabindex="0"`;
+    return `<tr${attributes}>
         <td><span class="fw-semibold text-dark">${name}</span>${note ? `<br><small class="text-muted">${note}</small>` : ''}</td>
-        <td class="text-end">${num(t.visit_total)}</td>${COLUMNS.map(cell).join('')}
+        <td class="text-end">${blank ? '–' : num(t.visit_total)}</td>${COLUMNS.map(cell).join('')}${overCell(t)}
       </tr>`;
   }
 
@@ -604,34 +780,38 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   function renderCompare() {
-    const rows = data.history.rows.filter(r => r.dept_type === dept());
+    const rows = source.history.rows.filter(r => r.dept_type === dept());
     const all = total(rows);
     const yearName = $id('wtYear').selectedOptions[0].textContent.trim();
     const monthName = $id('wtMonth').value ? ' เดือน' + $id('wtMonth').selectedOptions[0].textContent.trim() : '';
-    $id('wtCompareTitle').textContent = `เทียบระยะเวลารอคอย ${dept()} ราย รพ. ${yearName}${monthName}${dayLabel()}`;
+    $id('wtCompareTitle').textContent = `เทียบระยะเวลารอคอย ${dept()}${byClinic() ? ' (รวมทุกคลินิก)' : ''} ราย รพ. ${yearName}${monthName}${dayLabel()}`;
     $id('wtDayNote').textContent = data.history.day_type === 'all' ? ''
       : data.history.holidays ? `วันหยุด = เสาร์ อาทิตย์ และวันหยุดในปฏิทิน ${num(data.history.holidays)} วัน`
         : 'ช่วงนี้ยังไม่มีวันหยุดราชการในปฏิทิน จึงแยกได้เฉพาะเสาร์ อาทิตย์';
 
-    $id('wtCompareTable').querySelector('tbody').innerHTML = pills.map(p =>
-      compareRow(p.dataset.code, hospitalName(p), '', total(rows.filter(r => r.hospcode === p.dataset.code)))
-    ).join('') + compareRow(null, 'ทั้งจังหวัด', '', all);
+    $id('wtCompareTable').querySelector('tbody').innerHTML = pills.map(p => {
+      const reason = emptyReason(p.dataset.code, '');
+      return compareRow(p.dataset.code, hospitalName(p), reason, total(rows.filter(r => r.hospcode === p.dataset.code)), '', !!reason);
+    }).join('') + compareRow(null, 'ทั้งจังหวัด', '', all);
+    const counted = pills.filter(p => !emptyReason(p.dataset.code, '')).length;
+    const coverage = byClinic() && counted < pills.length ? `รวม ${counted} จาก ${pills.length} รพ.` : '';
 
     // สรุป: เวลารวมเทียบช่วงก่อน และช่วงรอที่นานสุด
     const now = avg(all, 'total');
     if (now === null) {
-      $id('wtSummary').textContent = 'ยังไม่มีข้อมูลในช่วงที่เลือก';
+      $id('wtSummary').textContent = ['ยังไม่มีข้อมูลในช่วงที่เลือก', coverage].filter(Boolean).join(' · ');
       return;
     }
-    const before = avg(total(data.previous.rows.filter(r => r.dept_type === dept())), 'total');
+    const before = avg(total(source.previous.rows.filter(r => r.dept_type === dept())), 'total');
     const diff = before === null ? null : now - before;
     const compare = diff === null ? 'ไม่มีข้อมูลช่วงก่อนให้เทียบ'
       : `${Math.abs(diff) < 0.05 ? 'เท่ากับ' : (diff > 0 ? 'เพิ่มขึ้น ' : 'ลดลง ') + fmt(Math.abs(diff)) + ' นาที จาก'}${data.history.unit === 'month' ? 'ปีงบก่อน' : 'เดือนก่อน'}`;
     const longest = longestWait(all);
     $id('wtSummary').textContent = [
       `ทั้งจังหวัด: เวลารวมเฉลี่ย ${fmt(now)} นาที`,
+      coverage,
       compare + (data.history.end >= data.today.date ? ' (ช่วงนี้ยังไม่จบ)' : ''),
-      longest ? `ช่วงรอนานสุด: ${LABELS[longest]} ${fmt(avg(all, longest))} นาที` : '',
+      longest ? `ช่วงรอนานสุด (ไม่รวม Lab / X-ray): ${LABELS[longest]} ${fmt(avg(all, longest))} นาที` : '',
     ].filter(Boolean).join(' · ');
   }
 
@@ -703,7 +883,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     const max = Math.max(0, ...body.flatMap(r => r.cells.map(t => value(t) ?? 0)));
     // ข้อความเมื่อชี้ที่ช่อง เหมือนกันทั้งสองมุมมอง: เวลาเฉลี่ย และจำนวนราย
-    const tip = t => `${step.label}เฉลี่ย: ${minutesTip(avg(t, step.key))}&#10;ผู้รับบริการ: ${num(t.visit_total)} ราย&#10;คิดเวลาเฉลี่ยจาก: ${num(t[step.key + '_cnt'])} ราย`;
+    const tip = t => `${step.label}เฉลี่ย: ${minutesTip(avg(t, step.key))}&#10;ผู้รับบริการ: ${num(t.visit_total)} ราย&#10;คิดเวลาเฉลี่ยจาก: ${num(t[step.key + '_cnt'])} ${unitOf(step.key)}`;
     const sumCell = (t, css = '') => `<td${css} title="${tip(t)}">${show(value(t))}</td>`;
     const cell = t => {
       const v = value(t);
@@ -733,7 +913,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $id('wtPeriodHead').textContent = data.history.unit === 'month' ? 'เดือน' : 'วันที่';
 
     const cells = t => `<td class="text-end">${num(t.visit_total)}</td>`
-      + COLUMNS.map(k => `<td class="text-end" title="${num(t[k + '_cnt'])} ราย">${fmt(avg(t, k))}</td>`).join('');
+      + COLUMNS.map(k => `<td class="text-end" title="${num(t[k + '_cnt'])} ${unitOf(k)}">${fmt(avg(t, k))}</td>`).join('') + overCell(t);
     // แถวรวมอยู่ใน tbody เช่นเดียวกับตารางของแท็บข้อมูลบริการ เพื่อให้ติดไปใน Excel
     $id('wtTable').querySelector('tbody').innerHTML = periods.length
       ? periods.map((p, i) => `<tr><td class="text-center">${periodLabel(p)}</td>${cells(byPeriod[i])}</tr>`).join('')
@@ -767,11 +947,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const version = data.hospitals.find(h => h.hospcode === code)?.version;
     const yearName = $id('wtYear').selectedOptions[0].textContent.trim();
     const monthName = $id('wtMonth').value ? ' เดือน' + $id('wtMonth').selectedOptions[0].textContent.trim() : '';
-    const title = `[${code}] ข้อมูลระยะเวลารอคอย ${dept()} โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
+    const title = `[${code}] ข้อมูลระยะเวลารอคอย ${deptLabel()} โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
 
     $id('wtPanel').style.setProperty('--hosp', pill.dataset.color);
     $id('wtTitle').textContent = title + (version ? ` [${version.toUpperCase()}]` : '');
-    $id('wtHourTitle').textContent = `[${code}] ระยะเวลารอคอย ${dept()} รายชั่วโมง โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
+    $id('wtHourTitle').textContent = `[${code}] ระยะเวลารอคอย ${deptLabel()} รายชั่วโมง โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
     $id('wtHospUpdate').textContent = 'Update ' + dateTime(data.updated[code]);
 
     const match = r => r.hospcode === code && r.dept_type === dept();
@@ -784,6 +964,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const hourRows = data.history.hours.filter(match);
     hourChart('wtChartHour', hourTotals(hourRows), 320, stepOf('wtHistStep'));
     renderHeat(hourRows);
+
+    if (!byClinic()) return;
+    clinicTabs(code);
+    const reason = emptyReason(code);
+    $id('wtRoomsTitle').textContent = `เวลาเฉลี่ยรายจุดบริการ แยกห้องตรวจ ${clinic ? clinicName(clinic) + ' ' : ''}รพ.${pill.dataset.name}${reason ? ` (${reason})` : ''}`;
+    renderRooms('wtRoomsTable', data.history.rooms.filter(r => r.hospcode === code), clinic,
+      compareRow(null, clinic ? 'รวม ' + escapeHtml(clinicName(clinic)) : 'รวมทุกคลินิก', '', total(rows)));
   }
 
   // ---------- Modal ของวันนี้ ----------
@@ -794,12 +981,20 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderTodayTable() {
     const rows = data.today.rows.filter(r => r.dept_type === dept());
 
-    $id('wtTodayTable').querySelector('tbody').innerHTML = pills.map(p =>
-      compareRow(p.dataset.code, hospitalName(p), 'อัปเดต: ' + dateTime(data.updated[p.dataset.code]), total(rows.filter(r => r.hospcode === p.dataset.code)), focusStep)
-    ).join('') + compareRow('', 'ทั้งจังหวัด', '', total(rows), focusStep);
+    $id('wtTodayTable').querySelector('tbody').innerHTML = pills.map(p => {
+      const reason = emptyReason(p.dataset.code, todayClinic);
+      return compareRow(p.dataset.code, hospitalName(p), reason || 'อัปเดต: ' + dateTime(data.updated[p.dataset.code]), total(rows.filter(r => r.hospcode === p.dataset.code)), focusStep, !!reason);
+    }).join('') + compareRow('', 'ทั้งจังหวัด', '', total(rows), focusStep);
 
     $id('wtTodayTable').querySelector(`tr[data-code="${focusCode}"]`)?.classList.add('table-primary');
     $id('wtTodayTable').querySelectorAll('th[data-col]').forEach(th => th.classList.toggle('bg-warning-subtle', th.dataset.col === focusStep));
+
+    const picked = pills.find(p => p.dataset.code === focusCode);
+    $id('wtTodayRooms').classList.toggle('d-none', !byClinic() || !picked);
+    if (byClinic() && picked) {
+      $id('wtTodayRoomsTitle').textContent = `รายห้องตรวจวันนี้: รพ.${picked.dataset.name}`;
+      renderRooms('wtTodayRoomsTable', data.today.rooms.filter(r => r.hospcode === focusCode), todayClinic);
+    }
   }
 
   function renderTodayHours() {
@@ -818,12 +1013,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (EXTRA.includes(step)) showAll(true);
     // การ์ดที่คลิกกำหนดจุดบริการของกราฟรายชั่วโมงด้วย
     root.querySelector(`input[name="wtTodayStep"][value="${step}"]`).checked = true;
+    modalEl.querySelector('.wt-dept').textContent = deptLabel(todayClinic);
     renderTodayTable();
     bootstrap.Modal.getOrCreateInstance(modalEl).show();
   }
 
   // วาดกราฟหลัง modal แสดงแล้ว เพื่อให้ได้ความกว้างที่ถูกต้อง
   modalEl.addEventListener('shown.bs.modal', renderTodayHours);
+  modalEl.addEventListener('hidden.bs.modal', () => {
+    if (!todayClinic) return;
+    todayClinic = '';
+    data = clinicView(source);
+  });
 
   root.querySelectorAll('[data-open]').forEach(card => {
     card.addEventListener('click', () => openToday(card.dataset.open));
@@ -858,7 +1059,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!row) return;
     e.preventDefault();
     pills.find(p => p.dataset.code === row.dataset.code)?.click();
-    $id('wtPanel').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    $id('wtPanel').previousElementSibling.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $id('wtCompareTable').addEventListener('click', pickHospital);
   $id('wtCompareTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pickHospital(e); });
@@ -1030,7 +1231,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const renderHospitalPanel = () => dept() === 'ER' ? renderErHospital() : renderHospital();
 
   function render() {
-    if (!data) return;
+    if (!source) return;
+    if (clinic && !source.clinics.some(c => c.clinic_code === clinic)) clinic = '';
+    data = clinicView(source);
+    renderClinicControls();
     renderToday();
     root.classList.toggle('wt-er-mode', dept() === 'ER');
     if (dept() === 'ER') {
@@ -1059,7 +1263,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || 'HTTP ' + res.status);
       if (mine !== requestNo) return; // มีคำขอใหม่กว่าแล้ว
-      data = json;
+      source = json;
       render();
     } catch (e) {
       if (mine === requestNo) $id('wtStatus').textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + e.message;
@@ -1070,25 +1274,12 @@ document.addEventListener('DOMContentLoaded', () => {
     pills.forEach(p => p.classList.toggle('active', p === pill));
     if (data) renderHospitalPanel();
   }));
-  root.querySelectorAll('input[name="wtDept"]').forEach(el => el.addEventListener('change', () => {
-    // เปลี่ยนแผนกแล้วกลับไปใช้ประเภทวันตั้งต้นของแผนกนั้น
-    if ($id('wtDayType').value !== defaultDayType()) {
-      $id('wtDayType').value = defaultDayType();
-      load();
-      return;
-    }
-    render();
-  }));
+  root.querySelectorAll('input[name="wtDept"]').forEach(el => el.addEventListener('change', render));
   $id('wtDayType').addEventListener('change', () => load());
   root.querySelectorAll('input[name="wtHeat"]').forEach(el => el.addEventListener('change', () => {
     if (!data) return;
     renderHeat(data.history.hours.filter(r => r.hospcode === selected().dataset.code && r.dept_type === dept()));
   }));
-  $id('wtTableToggle').addEventListener('click', () => {
-    const hidden = $id('wtTableBox').classList.toggle('d-none');
-    $id('wtTableToggle').textContent = hidden ? 'ดูตาราง' : 'ซ่อนตาราง';
-    $id('wtTableToggle').setAttribute('aria-expanded', !hidden);
-  });
   root.querySelectorAll('input[name="wtTrend"]').forEach(el => el.addEventListener('change', () => data && renderHospital()));
   root.querySelectorAll('input[name="wtErTrend"]').forEach(el => el.addEventListener('change', () => data && renderErHospital()));
   root.querySelectorAll('input[name="wtHistStep"]').forEach(el => el.addEventListener('change', () => data && renderHospital()));

@@ -3,6 +3,8 @@
 -- ชั่วโมงนับตามเวลาขึ้นบัตร (vsttime) ครบ 24 ชั่วโมง นิยามช่วงเวลาเหมือนไฟล์ 1.Process Service (ใหม่)
 -- OPD ไม่ตัดที่ 08:00 และนับทุก visit, ER คงนิยามเดิม
 -- OPD ตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
+-- OPD: ช่วงที่บันทึกเวลาไม่ถึง 30% ของผู้ป่วยในชั่วโมงนั้น แสดงเป็นค่าว่าง เหมือนหน้ารายงาน (Lab / X-ray ยกเว้น)
+-- รอแพทย์ตรวจ OPD: รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ นับจากเวลาที่ผล Lab ออก
 -- รอผล Lab / รอ X-ray (เฉพาะ OPD) นับตามชั่วโมงขึ้นบัตรของ visit ที่สั่งตรวจ เหมือน agent
 
 SET @start_date = '2026-11-25';
@@ -31,14 +33,18 @@ LEFT JOIN (
   SELECT
     HOUR(x.vt) AS hr,
     SUM(x.hosp_type = 'OPD') AS opd_visits,
-    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s4 >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) <= 36000,
-                 TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) / 60.0, NULL)), 1) AS opd_wait_screen,
-    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s5 >= x.s11 AND TIME_TO_SEC(TIMEDIFF(x.s5, x.s11)) <= 36000,
-                 TIME_TO_SEC(TIMEDIFF(x.s5, x.s11)) / 60.0, NULL)), 1) AS opd_wait_doctor,
-    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000,
-                 TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) / 60.0, NULL)), 1) AS opd_rx,
-    ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
-                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS opd_total,
+    IF(COUNT(IF(x.hosp_type = 'OPD' AND x.s4 >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) <= 36000, 1, NULL)) >= 0.3 * SUM(x.hosp_type = 'OPD'),
+       ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s4 >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) / 60.0, NULL)), 1), NULL) AS opd_wait_screen,
+    IF(COUNT(IF(x.hosp_type = 'OPD' AND x.s5 >= x.wd_from AND TIME_TO_SEC(TIMEDIFF(x.s5, x.wd_from)) <= 36000, 1, NULL)) >= 0.3 * SUM(x.hosp_type = 'OPD'),
+       ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s5 >= x.wd_from AND TIME_TO_SEC(TIMEDIFF(x.s5, x.wd_from)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.s5, x.wd_from)) / 60.0, NULL)), 1), NULL) AS opd_wait_doctor,
+    IF(COUNT(IF(x.hosp_type = 'OPD' AND x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000, 1, NULL)) >= 0.3 * SUM(x.hosp_type = 'OPD'),
+       ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) / 60.0, NULL)), 1), NULL) AS opd_rx,
+    IF(COUNT(IF(x.hosp_type = 'OPD' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000, 1, NULL)) >= 0.3 * SUM(x.hosp_type = 'OPD'),
+       ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
+                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1), NULL) AS opd_total,
     SUM(x.hosp_type = 'ER') AS er_visits,
     ROUND(AVG(IF(x.hosp_type = 'ER' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
                  TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS er_total
@@ -48,6 +54,9 @@ LEFT JOIN (
       IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
       NULLIF(st.service4 , '00:00:00') AS s4,
       NULLIF(st.service11, '00:00:00') AS s11,
+      COALESCE((SELECT MAX(lb.report_time) FROM lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate
+                    AND lb.report_time > NULLIF(st.service4, '00:00:00')
+                    AND lb.report_time <= NULLIF(st.service11, '00:00:00')), NULLIF(st.service11, '00:00:00')) AS wd_from,
       NULLIF(st.service5 , '00:00:00') AS s5,
       NULLIF(st.service12, '00:00:00') AS s12,
       NULLIF(st.service19,'00:00:00') AS s19,

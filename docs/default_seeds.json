@@ -255,12 +255,33 @@
     ],
     "main_setting": [
         {
+            "name": "opd_waiting_by_clinic",
+            "value": "N"
+        },
+        {
             "name": "opoh_hub_hospcode",
             "value": "10703"
         },
         {
             "name": "opoh_exclude_hospcodes",
             "value": "00025"
+        }
+    ],
+    "clinic_group": [
+        {
+            "clinic_code": "GOPD",
+            "clinic_name": "General OPD",
+            "sort_order": 1
+        },
+        {
+            "clinic_code": "NCD",
+            "clinic_name": "NCDs",
+            "sort_order": 2
+        },
+        {
+            "clinic_code": "SPEC",
+            "clinic_name": "Specialty Clinic",
+            "sort_order": 3
         }
     ]
 }

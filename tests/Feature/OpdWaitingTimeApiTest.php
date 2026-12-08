@@ -22,6 +22,7 @@ class OpdWaitingTimeApiTest extends TestCase
 
         (require database_path('migrations/2026_12_01_000002_create_opd_waiting_time_tables.php'))->up();
         (require database_path('migrations/2026_12_02_000001_create_er_waiting_time_table.php'))->up();
+        (require database_path('migrations/2026_12_09_000001_add_total_over2h_to_opd_waiting_tables.php'))->up();
     }
 
     private function actingAsHospital(string $hospcode): void

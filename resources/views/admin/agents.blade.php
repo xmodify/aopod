@@ -125,6 +125,9 @@
                     <button type="button" class="btn btn-outline-primary fw-bold px-3 py-2 text-nowrap" data-bs-toggle="modal" data-bs-target="#remoteSyncModal" data-target-hcode="all" data-target-name="ทุกโรงพยาบาลในจังหวัด" style="border-radius: 10px;">
                         <i class="fa-solid fa-paper-plane me-1"></i> สั่ง Sync ทุก รพ.
                     </button>
+                    <button type="button" class="btn btn-outline-info fw-bold px-3 py-2 text-nowrap btn-clinic-setting" style="border-radius: 10px;">
+                        <i class="fa-solid fa-door-open me-1"></i> ตั้งค่าคลินิก
+                    </button>
                     <button type="button" class="btn btn-light border fw-bold px-3 py-2 text-nowrap" onclick="location.reload();" style="border-radius: 10px;">
                         <i class="fa-solid fa-rotate-right me-1"></i> รีเฟรช
                     </button>
@@ -292,6 +295,9 @@
                                             </button>
                                             <button type="button" class="btn btn-sm btn-light border text-success fw-semibold btn-view-token" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" data-token="{{ $item['token_api'] }}" title="ดูและคัดลอก Token">
                                                 <i class="fa-solid fa-key text-success"></i> ดู Token
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-light border text-info fw-semibold btn-clinic-rooms" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" title="จับคู่ห้องตรวจกับคลินิก">
+                                                <i class="fa-solid fa-door-open text-info"></i> ห้องตรวจ
                                             </button>
                                         </div>
                                     </td>
@@ -1114,6 +1120,7 @@
         </div>
     </div>
 </div>
+@include('admin.agents_clinic')
 @endsection
 
 @push('scripts')

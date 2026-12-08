@@ -375,6 +375,14 @@ class SchemaUpgradeService
             $seedsSummary[] = "opoh_doctors ({$totalDocs} ท่าน" . ($insertedDocs > 0 ? ", เพิ่มใหม่ {$insertedDocs}" : "") . ")";
         }
 
+        // Import clinic_group (เฉพาะตอนตารางยังว่าง เพื่อไม่เพิ่มคลินิกที่ผู้ดูแลลบไปแล้วกลับมา)
+        if (!empty($seeds['clinic_group']) && Schema::hasTable('clinic_group') && !DB::table('clinic_group')->exists()) {
+            foreach ($seeds['clinic_group'] as $row) {
+                DB::table('clinic_group')->insert($row + ['created_at' => now(), 'updated_at' => now()]);
+            }
+            $seedsSummary[] = 'clinic_group (' . count($seeds['clinic_group']) . ' รายการ)';
+        }
+
         // Complete Step 2 & Finish
         $onProgress(100, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐานสำเร็จ', 'นำเข้าข้อมูลพื้นฐานสำเร็จ', $changes, $seedsSummary);
     }

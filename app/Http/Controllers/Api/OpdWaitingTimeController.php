@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class OpdWaitingTimeController extends Controller
 {
@@ -24,8 +25,19 @@ class OpdWaitingTimeController extends Controller
             $values["{$step}_sum"] = $row["{$step}_sum"] ?? 0;
             $values["{$step}_cnt"] = $row["{$step}_cnt"] ?? 0;
         }
+        $values['total_over2h'] = $row['total_over2h'] ?? null; // agent รุ่นเก่าไม่ส่ง
 
         return $values;
+    }
+
+    /** ยังไม่ได้ Upgrade Structure: ตัดคอลัมน์ที่ตารางยังไม่มี เพื่อให้รับข้อมูลส่วนอื่นได้ตามเดิม */
+    private function fit(string $table, array $rows): array
+    {
+        if (Schema::hasColumn($table, 'total_over2h')) {
+            return $rows;
+        }
+
+        return array_map(fn(array $row) => array_diff_key($row, ['total_over2h' => true]), $rows);
     }
 
     private function erSummary(array $row): array
@@ -72,6 +84,55 @@ class OpdWaitingTimeController extends Controller
     }
 
     /**
+     * ตรวจแถวรายห้องตรวจเอง ไม่ใช้กฎแบบ .* ของ Validator เพราะมีได้หลายร้อยแถวต่อวันจน agent หมดเวลารอ
+     */
+    private function departmentRows(mixed $rows, string $field, bool $hourly): array
+    {
+        $fail = fn(string $message) => throw ValidationException::withMessages([$field => $message]);
+        if (!is_array($rows)) {
+            $fail('ต้องเป็นรายการ');
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $depcode = is_array($row) ? ($row['depcode'] ?? null) : null;
+            if (!is_scalar($depcode) || (string) $depcode === '' || mb_strlen((string) $depcode) > 20) {
+                $fail('รหัสห้องตรวจไม่ถูกต้อง');
+            }
+            $values = ['depcode' => (string) $depcode, 'visit_total' => $row['visit_total'] ?? null];
+            foreach (self::STEPS as $step) {
+                $values["{$step}_sum"] = $row["{$step}_sum"] ?? 0;
+                $values["{$step}_cnt"] = $row["{$step}_cnt"] ?? 0;
+            }
+            foreach (array_slice($values, 1) as $value) {
+                if (!is_numeric($value) || $value < 0) {
+                    $fail('ค่าตัวเลขไม่ถูกต้อง');
+                }
+            }
+            $over = $row['total_over2h'] ?? null;
+            if ($over !== null && (!is_numeric($over) || $over < 0)) {
+                $fail('ค่าตัวเลขไม่ถูกต้อง');
+            }
+            $values['total_over2h'] = $over;
+            $key = $values['depcode'];
+            if ($hourly) {
+                $hour = $row['visit_hour'] ?? null;
+                if (!is_numeric($hour) || $hour < 0) {
+                    $fail('ชั่วโมงไม่ถูกต้อง');
+                }
+                if ($hour > 23) {
+                    continue; // เหมือน hours: ตัดเฉพาะแถวรายชั่วโมง ยอดรายวันยังนับอยู่
+                }
+                $values = ['visit_hour' => (int) $hour] + $values;
+                $key = (int) $hour . '|' . $key;
+            }
+            $out[$key] = $values + ['depname' => mb_substr((string) ($row['depname'] ?? ''), 0, 255)];
+        }
+
+        return array_values($out);
+    }
+
+    /**
      * POST /api/opd_waiting_time
      * 1 record = 1 วัน ({vstdate, daily: [...], hours: [...]})
      * ข้อมูลของ รพ. ในวันที่ส่งมาจะถูกแทนที่ทั้งชุด รายการว่างหมายถึงวันนั้นไม่มีข้อมูล
@@ -102,6 +163,7 @@ class OpdWaitingTimeController extends Controller
                 $rules["{$set}.*.{$step}_cnt"] = ['nullable', 'integer', 'min:0'];
             }
         }
+        $rules['daily.*.total_over2h'] = $rules['hours.*.total_over2h'] = ['nullable', 'integer', 'min:0'];
         // agent รุ่นเก่าไม่ส่ง er_levels จึงไม่บังคับ และจะไม่ล้างข้อมูลระดับความรุนแรงเดิม
         $rules['er_levels'] = ['nullable', 'array'];
         $rules['er_levels.*.er_level'] = ['required', 'integer', 'between:0,5'];
@@ -140,6 +202,11 @@ class OpdWaitingTimeController extends Controller
         $hours = [];
         $erDates = [];
         $erLevels = [];
+        // รายห้องตรวจ: agent รุ่นเก่าไม่ส่ง จึงแทนที่เฉพาะวันที่มี field นี้
+        $roomTables = ['departments' => 'opd_waiting_dep', 'department_hours' => 'opd_waiting_dep_hour'];
+        $roomDates = [];
+        $roomRows = [];
+        $rooms = [];
 
         // วันที่ซ้ำใน payload: รายการหลังทับรายการแรก
         $records = collect($input)->keyBy('vstdate');
@@ -147,6 +214,23 @@ class OpdWaitingTimeController extends Controller
         foreach ($records as $vstdate => $record) {
             $dates[] = $vstdate;
             $base = ['hospcode' => $hospcode, 'vstdate' => $vstdate, 'created_at' => $now, 'updated_at' => $now];
+
+            foreach ($roomTables as $field => $table) {
+                if (!isset($record[$field])) {
+                    continue;
+                }
+                $roomDates[$table][] = $vstdate;
+                foreach ($this->departmentRows($record[$field], $field, $field === 'department_hours') as $row) {
+                    if ($row['depname'] !== '') {
+                        $rooms[$row['depcode']] = [
+                            'hospcode' => $hospcode, 'depcode' => $row['depcode'], 'depname' => $row['depname'],
+                            'created_at' => $now, 'updated_at' => $now,
+                        ];
+                    }
+                    unset($row['depname']);
+                    $roomRows[$table][] = $base + $row;
+                }
+            }
 
             if (is_array($record['er_levels'] ?? null)) {
                 $erDates[] = $vstdate;
@@ -166,11 +250,11 @@ class OpdWaitingTimeController extends Controller
             }
         }
 
-        DB::transaction(function () use ($hospcode, $dates, $daily, $hours, $erDates, $erLevels) {
+        DB::transaction(function () use ($hospcode, $dates, $daily, $hours, $erDates, $erLevels, $roomDates, $roomRows, $rooms) {
             foreach (['opd_waiting_time' => $daily, 'opd_waiting_hour' => $hours] as $table => $rows) {
                 DB::table($table)->where('hospcode', $hospcode)->whereIn('vstdate', $dates)->delete();
 
-                foreach (array_chunk(array_values($rows), 500) as $chunk) {
+                foreach (array_chunk($this->fit($table, array_values($rows)), 500) as $chunk) {
                     DB::table($table)->insert($chunk);
                 }
             }
@@ -182,6 +266,23 @@ class OpdWaitingTimeController extends Controller
                 foreach (array_chunk(array_values($erLevels), 500) as $chunk) {
                     DB::table('er_waiting_time')->insert($chunk);
                 }
+            }
+
+            // ยังไม่ได้ Upgrade Structure: ข้ามข้อมูลรายห้องตรวจเช่นเดียวกับ ER
+            foreach ($roomDates as $table => $days) {
+                if (!Schema::hasTable($table)) {
+                    continue;
+                }
+                DB::table($table)->where('hospcode', $hospcode)->whereIn('vstdate', $days)->delete();
+
+                foreach (array_chunk($this->fit($table, $roomRows[$table] ?? []), 500) as $chunk) {
+                    DB::table($table)->insert($chunk);
+                }
+            }
+
+            // เพิ่มห้องใหม่ / อัปเดตชื่อ โดยไม่แตะการจับคู่คลินิก (clinic_code)
+            if ($rooms && Schema::hasTable('clinic_department')) {
+                DB::table('clinic_department')->upsert(array_values($rooms), ['hospcode', 'depcode'], ['depname', 'updated_at']);
             }
         });
 

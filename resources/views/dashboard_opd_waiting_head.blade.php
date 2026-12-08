@@ -6,5 +6,6 @@
     @foreach ($wtColumns as $key => $label)
       <th data-col="{{ $key }}" @class(['wt-extra' => in_array($key, $wtExtra)]) title="{{ $wtTips[$key] ?? '' }}">{{ $label }}<div class="small fw-normal text-secondary">เฉลี่ย (นาที)</div></th>
     @endforeach
+    <th>เกิน 2 ชม.<div class="small fw-normal text-secondary">% ของรายที่มีเวลารวม</div></th>
   </tr>
 </thead>
