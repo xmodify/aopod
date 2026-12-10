@@ -53,6 +53,14 @@
   #waitingTime .wt-unit { font-size: .95rem; font-weight: 600; margin: 0 .15rem; }
   #waitingTime .wt-heat { font-size: .8rem; text-align: center; white-space: nowrap; }
   #waitingTime .wt-heat thead tr:first-child th:first-child, #waitingTime .wt-heat tbody td:first-child { position: sticky; left: 0; background: #fff; text-align: left; }
+  #waitingTime .wt-heat tbody td[data-hi] { cursor: default; line-height: 1.15; padding: .28rem .35rem; vertical-align: middle; }
+  #waitingTime .wt-heat tbody td[data-hi]:hover { outline: 2px solid #2563eb; outline-offset: -2px; position: relative; z-index: 2; }
+  #waitingTime .wt-heat-sub { display: block; font-size: .66rem; color: #64748b; font-weight: 400; margin-top: 1px; }
+  #wtHeatTip { position: fixed; z-index: 1090; pointer-events: none; display: none; min-width: 220px; max-width: 280px; background: #0f172a; color: #f8fafc; border-radius: .6rem; padding: .55rem .75rem; font-size: .78rem; line-height: 1.45; box-shadow: 0 10px 25px rgba(15,23,42,.28); }
+  #wtHeatTip .ht-head { font-weight: 700; color: #93c5fd; margin-bottom: .25rem; }
+  #wtHeatTip .ht-row { display: flex; justify-content: space-between; gap: .75rem; }
+  #wtHeatTip .ht-sep { border-top: 1px solid rgba(148,163,184,.25); margin: .3rem 0; }
+  #wtHeatTip .ht-muted { color: #94a3b8; font-size: .72rem; }
   #waitingTime [data-open], #waitingTime [data-open-er], #waitingTime .wt-compare tbody tr[data-code], #waitingTime #wtErCompareTable tbody tr[data-code] { cursor: pointer; }
   #waitingTime:not(.wt-all) .wt-extra { display: none; }
   /* เลือก ER: การ์ดแถวล่างเปลี่ยนเป็นตามความรุนแรง */
@@ -220,7 +228,7 @@
               <tbody></tbody>
             </table>
           </div>
-          <div class="small text-secondary mb-3">คลิกแถวเพื่อดูรายชั่วโมงของ รพ. นั้น ชี้ที่ตัวเลขเพื่อดูจำนวนราย ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray)<span class="wt-opd-only"> · "–" = ไม่มีข้อมูล หรือบันทึกเวลาไม่ถึง 30% ของผู้ป่วย</span></div>
+          <div class="small text-secondary mb-3">คลิกแถวเพื่อดูรายชั่วโมงของ รพ. นั้น ชี้ที่ตัวเลขเพื่อดูจำนวนราย ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray)<span class="wt-opd-only"> · "–" = ไม่มีข้อมูลบันทึกเวลาช่วงนั้น (ค่าเฉลี่ยคิดจากทุกรายที่มีเวลา ชี้ที่ตัวเลขเพื่อดูจำนวนราย)</span></div>
 
           <div class="d-none mb-3" id="wtTodayRooms">
             <h6 class="fw-bold text-primary" id="wtTodayRoomsTitle"></h6>
@@ -289,7 +297,7 @@
             <tbody></tbody>
           </table>
         </div>
-        <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray) ชี้ที่ตัวเลขเพื่อดูจำนวนราย คลิกแถวเพื่อดูราย รพ.<br>เวลารวม = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย) · เกิน 2 ชม. = รายที่เวลารวมมากกว่า 120 นาที<br>"–" = ไม่มีข้อมูล หรือบันทึกเวลาไม่ถึง 30% ของผู้ป่วย · รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ: ไม่นับเวลาซักประวัติ และนับรอแพทย์ตรวจจากผล Lab ออก</div>
+        <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray) ชี้ที่ตัวเลขเพื่อดูจำนวนราย คลิกแถวเพื่อดูราย รพ.<br>เวลารวม = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย) · เกิน 2 ชม. = รายที่เวลารวมมากกว่า 120 นาที<br>"–" = ไม่มีข้อมูลบันทึกเวลาช่วงนั้น (ค่าเฉลี่ยคิดจากทุกรายที่มีเวลา ชี้ที่ตัวเลขเพื่อดูจำนวนราย) · รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ: ไม่นับเวลาซักประวัติ และนับรอแพทย์ตรวจจากผล Lab ออก</div>
       </div>
     </div>
   </section>
@@ -380,27 +388,29 @@
           <div class="table-responsive">
             <table class="table table-sm align-middle bg-white mb-1 wt-compare" style="font-size: .85rem;" id="wtRoomsTable"><thead style="background-color:#d9e8fb;"></thead><tbody></tbody></table>
           </div>
-          <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray) ชี้ที่ตัวเลขเพื่อดูจำนวนราย<br>เวลารวม = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย) · เกิน 2 ชม. = รายที่เวลารวมมากกว่า 120 นาที<br>"–" = ไม่มีข้อมูล หรือบันทึกเวลาไม่ถึง 30% ของผู้ป่วย · รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ: ไม่นับเวลาซักประวัติ และนับรอแพทย์ตรวจจากผล Lab ออก</div>
+          <div class="small text-secondary">หน่วยเป็นนาที ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray) ชี้ที่ตัวเลขเพื่อดูจำนวนราย<br>เวลารวม = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย) · เกิน 2 ชม. = รายที่เวลารวมมากกว่า 120 นาที<br>"–" = ไม่มีข้อมูลบันทึกเวลาช่วงนั้น (ค่าเฉลี่ยคิดจากทุกรายที่มีเวลา ชี้ที่ตัวเลขเพื่อดูจำนวนราย) · รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ: ไม่นับเวลาซักประวัติ และนับรอแพทย์ตรวจจากผล Lab ออก</div>
         </div>
         <div class="glass p-3 wt-opd-only">
           <h6 class="fw-bold wt-heading"><i class="fa-solid fa-clock me-2"></i><span id="wtHourTitle"></span></h6>
+          <div class="small text-secondary mb-2" id="wtHourSummary"></div>
           @include('dashboard_opd_waiting_steps', ['name' => 'wtHistStep'])
+          <div class="small text-secondary mt-1" id="wtHourFormula"></div>
           <div class="card border-0 shadow-sm rounded-4 p-2 mt-2 wt-chart-card" style="border-top: 4px solid #2563eb !important;">
             <div id="wtChartHour" style="min-height: 320px;"></div>
           </div>
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
             <div class="small fw-bold text-secondary" id="wtHeatTitle"></div>
-            <div class="btn-group btn-group-sm" role="group" aria-label="ค่าที่แสดงในตารางรายชั่วโมง">
-              <input type="radio" class="btn-check" name="wtHeat" id="wtHeatMinutes" value="minutes" checked>
-              <label class="btn btn-outline-secondary" for="wtHeatMinutes">เวลาเฉลี่ย (นาที)</label>
-              <input type="radio" class="btn-check" name="wtHeat" id="wtHeatVisits" value="visits">
-              <label class="btn btn-outline-secondary" for="wtHeatVisits">จำนวนราย</label>
+            <div class="small text-secondary d-flex align-items-center gap-1">
+              <span>เร็ว</span>
+              <span style="display:inline-block;width:54px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(234,88,12,.06),rgba(234,88,12,.56));border:1px solid rgba(234,88,12,.25);"></span>
+              <span>นาน</span>
             </div>
           </div>
           <div class="table-responsive">
             <table class="table table-sm bg-white mb-0 wt-heat" id="wtHeatTable"></table>
           </div>
-          <div class="small text-secondary mt-1">สียิ่งเข้มยิ่งมาก ชั่วโมงนับตามเวลาที่ผู้ป่วยมารับบริการ OPD แสดง 05:00–20:00 ส่วน ER แสดงครบ 24 ชั่วโมง</div>
+          <div id="wtHeatTip" role="tooltip"></div>
+          <div class="small text-secondary mt-1">ชั่วโมงนับตามเวลาขึ้นบัตร (เช่น 07:00 = 07:00–07:59 น.) · ตัวเลขบน = เวลาเฉลี่ย (นาที), ตัวเลขล่าง = จำนวนราย · แถวล่างสุดตรงกับกราฟด้านบน · ชี้ที่ช่องเพื่อดูรายละเอียดจุดรอทั้งหมด</div>
         </div>
         <div class="glass p-3 mt-3">
           <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
@@ -543,9 +553,7 @@ document.addEventListener('DOMContentLoaded', () => {
     t.opd = true; // ใช้เกณฑ์ข้อมูลน้อยเฉพาะยอด OPD (ER ใช้ erTotal)
     return t;
   }
-  // ช่วงที่บันทึกเวลาไม่ถึง 30% ของ visit ไม่เป็นตัวแทนของผู้ป่วย จึงไม่แสดง (Lab / X-ray ยกเว้น เพราะไม่ได้สั่งทุกราย)
-  const tooFew = (t, k) => t.opd && k !== 'lab' && k !== 'xray' && t[k + '_cnt'] < t.visit_total * 0.3;
-  const avg = (t, k) => t[k + '_cnt'] > 0 && !tooFew(t, k) ? t[k + '_sum'] / t[k + '_cnt'] : null;
+  const avg = (t, k) => t[k + '_cnt'] > 0 ? t[k + '_sum'] / t[k + '_cnt'] : null;
 
   // % ของรายที่เวลารวมเกิน 2 ชม. จากรายที่คิดเวลารวมได้
   const overCell = t => {
@@ -711,7 +719,7 @@ document.addEventListener('DOMContentLoaded', () => {
     root.querySelectorAll('[data-today-count]').forEach(el => {
       const count = province[el.dataset.todayCount + '_cnt'];
       el.textContent = !count ? 'ยังไม่มีข้อมูล'
-        : tooFew(province, el.dataset.todayCount) ? `บันทึกเวลาน้อย (${num(count)} ราย)` : `เฉลี่ยจาก ${num(count)} ${unitOf(el.dataset.todayCount)}`;
+        : `เฉลี่ยจาก ${num(count)} ${unitOf(el.dataset.todayCount)}`;
     });
     $id('wtUpdated').textContent = data.today.updated_at
       ? `ค่าเฉลี่ยสะสมของผู้รับบริการวันนี้ ณ เวลา ${data.today.updated_at.substring(11, 16)} น. (เวลาที่ข้อมูลเข้าล่าสุด)`
@@ -754,8 +762,8 @@ document.addEventListener('DOMContentLoaded', () => {
     charts[id].render();
   }
 
-  // ช่วงที่บันทึกเวลาน้อย (ไม่ถึง 30% ของ visit, Lab / X-ray ไม่ถึง 30 ราย) ไม่นำมาตัดสินว่ารอนานสุด
-  const isLow = (t, k) => t[k + '_cnt'] > 0 && (k === 'lab' || k === 'xray' ? t[k + '_cnt'] < 30 : t[k + '_cnt'] < t.visit_total * 0.3);
+  // Lab / X-ray ที่มีไม่ถึง 30 ราย ไม่นำมาตัดสินว่ารอนานสุด (ช่วงอื่นนับทุกราย)
+  const isLow = (t, k) => t[k + '_cnt'] > 0 && (k === 'lab' || k === 'xray') && t[k + '_cnt'] < 30;
   const longestWait = t => MAIN_WAITS.filter(k => avg(t, k) !== null && !isLow(t, k))
     .sort((a, b) => avg(t, b) - avg(t, a))[0];
 
@@ -842,14 +850,15 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // แท่ง = จำนวนคนที่มา (แกนซ้าย), เส้น = เวลาเฉลี่ยของจุดบริการที่เลือก (แกนขวา)
-  function hourChart(id, byHour, height, step) {
+  function hourChart(id, byHour, height, step, visitLabel = 'จำนวนคนที่มา') {
     const visits = byHour.map(t => t.visit_total);
     const minutes = byHour.map(t => round(avg(t, step.key)));
     const whole = v => v === null || v === undefined ? '' : Math.round(v).toLocaleString('th-TH');
+    const labels = hourLabels();
     apex(id, {
       series: visits.some(v => v) ? [
-        { name: 'จำนวนคนที่มา', type: 'column', data: visits },
-        { name: step.label + 'เฉลี่ย', type: 'line', data: minutes },
+        { name: visitLabel, type: 'column', data: visits },
+        { name: step.label + 'เฉลี่ย (นาที)', type: 'line', data: minutes },
       ] : [],
       colors: ['#7dcfc4', '#ea580c'],
       chart: { height, type: 'line', toolbar: { show: false }, animations: { enabled: false } },
@@ -857,52 +866,169 @@ document.addEventListener('DOMContentLoaded', () => {
       markers: { size: [0, 4] },
       plotOptions: { bar: { borderRadius: 4, columnWidth: '70%' } },
       dataLabels: { enabled: true, enabledOnSeries: [1], formatter: whole, offsetY: -6 },
-      xaxis: { categories: hourLabels() },
+      xaxis: {
+        categories: labels,
+        title: { text: 'ชั่วโมงที่ขึ้นบัตร (เช่น 07:00 = 07:00–07:59 น.)', style: { fontSize: '11px', fontWeight: 400, color: '#64748b' } },
+      },
       yaxis: [
-        { min: 0, title: { text: 'จำนวนคน' }, labels: { formatter: whole } },
-        { min: 0, opposite: true, title: { text: 'นาที' }, labels: { formatter: whole } },
+        { min: 0, forceNiceScale: true, title: { text: 'จำนวนคน (ราย)' }, labels: { formatter: whole } },
+        { min: 0, forceNiceScale: true, opposite: true, title: { text: 'เวลาเฉลี่ย (นาที)' }, labels: { formatter: whole } },
       ],
       // แยกตามชุดข้อมูล: จำนวนคน และเวลาเฉลี่ย
-      tooltip: { shared: true, intersect: false, y: [{ formatter: v => v === null || v === undefined ? 'ไม่มีข้อมูล' : num(v) + ' ราย' }, { formatter: minutesTip }] },
+      tooltip: {
+        shared: true,
+        intersect: false,
+        x: { formatter: (_, { dataPointIndex }) => labels[dataPointIndex] ? `ขึ้นบัตรช่วง ${labels[dataPointIndex]}–${labels[dataPointIndex].slice(0, 2)}:59 น.` : '' },
+        y: [{ formatter: v => v === null || v === undefined ? 'ไม่มีข้อมูล' : num(v) + ' ราย' }, { formatter: minutesTip }],
+      },
       legend: { position: 'top' },
       noData: { text: 'ไม่มีข้อมูล' },
     });
   }
 
+  // คำอธิบายสูตรของแต่ละจุดบริการ (จัดกลุ่มตามชั่วโมงที่ขึ้นบัตรเหมือนกันทุกจุด)
+  const STEP_DESC = {
+    total: 'เวลารวม = ขึ้นบัตร → รับยา (ถ้าไม่มียานับถึงแพทย์ตรวจ)',
+    wait_screen: 'รอซักประวัติ = ขึ้นบัตร → เริ่มซักประวัติ',
+    screen: 'ซักประวัติ = เริ่มซักประวัติ → ซักประวัติเสร็จ',
+    wait_doctor: 'รอแพทย์ตรวจ = ซักประวัติเสร็จ → แพทย์เริ่มตรวจ (หากผล Lab ออกระหว่างซักประวัติ นับจากผล Lab ออก)',
+    doctor: 'ตรวจรักษา = แพทย์เริ่มตรวจ → ตรวจเสร็จ',
+    rx: 'รอรับยา = แพทย์ตรวจเสร็จ → รับยา',
+    lab: 'รอผล Lab = สั่งตรวจ → รายงานผล (เฉพาะรายที่สั่ง Lab)',
+    xray: 'รอ X-ray = สั่งตรวจ → ถ่าย/รายงานผล (เฉพาะรายที่สั่ง X-ray)',
+  };
+
+  // สรุปสั้น 1 บรรทัดเหนือกราฟรายชั่วโมง ให้ผู้บริหารอ่านเข้าใจทันที
+  function renderHourSummary(byHour, periodCount, step) {
+    const formulaEl = $id('wtHourFormula');
+    if (formulaEl) {
+      formulaEl.textContent = (STEP_DESC[step.key] || step.label) + ' · จัดกลุ่มตามชั่วโมงที่คนไข้ขึ้นบัตร เพื่อดูว่ามาช่วงเวลาไหนรอนานแค่ไหน';
+    }
+    const el = $id('wtHourSummary');
+    if (!el) return;
+    const hours = hoursShown();
+    const parts = [];
+    let peakV = -1, peakVIdx = -1, peakM = -1, peakMIdx = -1;
+    byHour.forEach((t, i) => {
+      if (t.visit_total > peakV) { peakV = t.visit_total; peakVIdx = i; }
+      const m = avg(t, step.key);
+      if (m !== null && m > peakM) { peakM = m; peakMIdx = i; }
+    });
+    const range = h => `${String(h).padStart(2, '0')}:00–${String(h).padStart(2, '0')}:59 น.`;
+    if (peakV > 0) {
+      const perUnit = periodCount > 1 ? ` · เฉลี่ย ~${num(Math.round(peakV / periodCount))} ราย/${data.history.unit === 'month' ? 'เดือน' : 'วัน'}` : '';
+      parts.push(`คนมาขึ้นบัตรเยอะสุด <b>${range(hours[peakVIdx])}</b> (${num(peakV)} ราย${perUnit})`);
+    }
+    if (peakMIdx >= 0) {
+      const earlyNote = hours[peakMIdx] < 8 && (step.key === 'total' || step.key === 'wait_screen') ? ' — รวมเวลารอก่อนเปิดตรวจ' : '';
+      parts.push(`${step.label}นานสุด <b>${range(hours[peakMIdx])}</b> (${fmt(peakM)} นาที${earlyNote})`);
+    }
+    el.innerHTML = parts.join(' &nbsp;·&nbsp; ');
+  }
+
   // ตารางไล่สี: แถว = วัน (เลือกเดือน) หรือเดือน (เลือกปีงบ), คอลัมน์ = ชั่วโมง
+  let heatMeta = [];
   function renderHeat(rows) {
-    const mode = root.querySelector('input[name="wtHeat"]:checked').value;
     const unit = data.history.unit === 'month' ? 'เดือน' : 'วันที่';
     const periods = [...new Set(rows.map(r => r.period))].sort();
     const step = stepOf('wtHistStep');
-    const value = t => mode === 'visits' ? (t.visit_total || null) : avg(t, step.key);
-    const show = v => v === null ? '·' : Math.round(v).toLocaleString('th-TH');
+    const hours = hoursShown();
+    const hourRange = h => `${String(h).padStart(2, '0')}:00–${String(h).padStart(2, '0')}:59 น.`;
+    const value = t => avg(t, step.key);
+    const show = v => v === null ? '–' : `${fmt(v)} น.`;
     const body = periods.map(p => {
       const own = rows.filter(r => r.period === p);
       return { label: periodLabel(p), cells: hourTotals(own), sum: total(own) };
     });
     const max = Math.max(0, ...body.flatMap(r => r.cells.map(t => value(t) ?? 0)));
-    // ข้อความเมื่อชี้ที่ช่อง เหมือนกันทั้งสองมุมมอง: เวลาเฉลี่ย และจำนวนราย
-    const tip = t => `${step.label}เฉลี่ย: ${minutesTip(avg(t, step.key))}&#10;ผู้รับบริการ: ${num(t.visit_total)} ราย&#10;คิดเวลาเฉลี่ยจาก: ${num(t[step.key + '_cnt'])} ${unitOf(step.key)}`;
-    const sumCell = (t, css = '') => `<td${css} title="${tip(t)}">${show(value(t))}</td>`;
-    const cell = t => {
+
+    heatMeta = [];
+    const register = (label, t) => {
+      const idx = heatMeta.length;
+      heatMeta.push({ label, t, step });
+      return idx;
+    };
+    const inner = t => {
+      const v = value(t);
+      if (v === null && !t.visit_total) return '·';
+      return `${show(v)}${t.visit_total ? `<span class="wt-heat-sub">${num(t.visit_total)} ราย</span>` : ''}`;
+    };
+    const sumCell = (label, t, css = '') => {
+      const hi = t.visit_total ? ` data-hi="${register(label, t)}"` : '';
+      return `<td${css}${hi}>${inner(t)}</td>`;
+    };
+    const cell = (rowLabel, h, t) => {
       const v = value(t);
       const shade = v === null || !max ? '' : ` style="background: rgba(234, 88, 12, ${(0.06 + 0.5 * v / max).toFixed(2)})"`;
-      return `<td${shade} title="${tip(t)}">${show(v)}</td>`;
+      const hi = t.visit_total ? ` data-hi="${register(`${rowLabel} · ขึ้นบัตร ${hourRange(h)}`, t)}"` : '';
+      return `<td${shade}${hi}>${inner(t)}</td>`;
     };
 
-    const heading = mode === 'visits' ? 'จำนวนผู้รับบริการ (ราย)' : step.label + 'เฉลี่ย (นาที)';
+    const heading = step.label + 'เฉลี่ย (นาที) และจำนวนราย';
+    const colSumLabel = data.history.unit === 'month' ? 'เฉลี่ยทั้งเดือน' : 'เฉลี่ยทั้งวัน';
+    const wholePeriod = data.history.unit === 'month' ? 'ทั้งเดือน' : 'ทั้งวัน';
     $id('wtHeatTitle').textContent = `${heading} ราย${data.history.unit === 'month' ? 'เดือน' : 'วัน'} แยกตามชั่วโมง`;
     $id('wtHeatTable').innerHTML = `<thead>
-        <tr><th class="th-grey align-middle" rowspan="2">${unit}</th><th class="th-grey" colspan="${hoursShown().length}">${heading} ตามชั่วโมงที่มารับบริการ</th><th class="th-blue align-middle" rowspan="2">รวม</th></tr>
+        <tr><th class="th-grey align-middle" rowspan="2">${unit}</th><th class="th-grey" colspan="${hours.length}">${heading} ตามชั่วโมงที่ขึ้นบัตร</th><th class="th-blue align-middle" rowspan="2">${colSumLabel}</th></tr>
         <tr>${hourLabels().map(h => `<th class="th-grey">${h}</th>`).join('')}</tr>
       </thead><tbody>`
       + (periods.length
-        ? body.map(r => `<tr><td>${r.label}</td>${r.cells.map(cell).join('')}${sumCell(r.sum, ' class="fw-bold"')}</tr>`).join('')
-          + `<tr class="tr-total"><td>รวม</td>${hourTotals(rows).map(t => sumCell(t)).join('')}${sumCell(total(rows))}</tr>`
-        : `<tr><td colspan="${hoursShown().length + 2}" class="text-secondary">ไม่มีข้อมูล</td></tr>`)
+        ? body.map(r => `<tr><td>${r.label}</td>${r.cells.map((t, i) => cell(r.label, hours[i], t)).join('')}${sumCell(`${r.label} · ${wholePeriod}`, r.sum, ' class="fw-bold"')}</tr>`).join('')
+          + `<tr class="tr-total"><td>เฉลี่ยทั้งช่วง</td>${hourTotals(rows).map((t, i) => sumCell(`ทั้งช่วง · ขึ้นบัตร ${hourRange(hours[i])}`, t)).join('')}${sumCell('รวมทั้งช่วงที่เลือก', total(rows))}</tr>`
+        : `<tr><td colspan="${hours.length + 2}" class="text-secondary">ไม่มีข้อมูล</td></tr>`)
       + '</tbody>';
   }
+
+  // Tooltip เด้งทันทีเมื่อชี้ช่องในตารางรายชั่วโมง แสดงวัน/ชั่วโมง จำนวนราย และเวลาทุกจุดรอ
+  (function bindHeatTip() {
+    const tbl = $id('wtHeatTable');
+    const tipEl = $id('wtHeatTip');
+    if (!tbl || !tipEl) return;
+    document.body.appendChild(tipEl); // ย้ายออกนอก .glass ไม่ให้ถูก backdrop-filter/overflow ตัดขอบ
+    const breakdown = [
+      ['wait_screen', 'รอซักประวัติ'],
+      ['wait_doctor', 'รอแพทย์ตรวจ'],
+      ['rx', 'รอรับยา'],
+      ['lab', 'รอผล Lab'],
+      ['xray', 'รอ X-ray'],
+    ];
+    let activeIdx = null;
+    const position = e => {
+      const pad = 14;
+      const w = tipEl.offsetWidth || 240;
+      const h = tipEl.offsetHeight || 140;
+      let x = e.clientX + pad;
+      let y = e.clientY + pad;
+      if (x + w > window.innerWidth - 8) x = e.clientX - w - pad;
+      if (y + h > window.innerHeight - 8) y = e.clientY - h - pad;
+      tipEl.style.left = Math.max(8, x) + 'px';
+      tipEl.style.top = Math.max(8, y) + 'px';
+    };
+    tbl.addEventListener('mousemove', e => {
+      const td = e.target.closest('td[data-hi]');
+      if (!td) { tipEl.style.display = 'none'; activeIdx = null; return; }
+      const idx = Number(td.dataset.hi);
+      if (idx !== activeIdx) {
+        activeIdx = idx;
+        const m = heatMeta[idx];
+        if (!m) { tipEl.style.display = 'none'; return; }
+        const { label, t, step } = m;
+        const mainAvg = avg(t, step.key);
+        const subRows = breakdown
+          .filter(([k]) => k !== step.key && avg(t, k) !== null)
+          .map(([k, name]) => `<div class="ht-row"><span class="ht-muted">${name}</span><span>${fmt(avg(t, k))} น. <span class="ht-muted">(${num(t[k + '_cnt'])})</span></span></div>`)
+          .join('');
+        tipEl.innerHTML = `<div class="ht-head">${escapeHtml(label)}</div>`
+          + `<div class="ht-row"><span>ผู้รับบริการ</span><b>${num(t.visit_total)} ราย</b></div>`
+          + `<div class="ht-row"><span>${escapeHtml(step.label)}เฉลี่ย</span><b>${minutesTip(mainAvg)}</b></div>`
+          + `<div class="ht-muted">คิดเวลาเฉลี่ยจาก ${num(t[step.key + '_cnt'])} ${unitOf(step.key)}</div>`
+          + (subRows ? `<div class="ht-sep"></div>${subRows}` : '');
+        tipEl.style.display = 'block';
+      }
+      position(e);
+    });
+    tbl.addEventListener('mouseleave', () => { tipEl.style.display = 'none'; activeIdx = null; });
+  })();
 
   function renderTable(periods, byPeriod, all, title) {
     if (table) {
@@ -962,7 +1088,11 @@ document.addEventListener('DOMContentLoaded', () => {
     renderTable(periods, byPeriod, total(rows), title);
 
     const hourRows = data.history.hours.filter(match);
-    hourChart('wtChartHour', hourTotals(hourRows), 320, stepOf('wtHistStep'));
+    const byHour = hourTotals(hourRows);
+    const histStep = stepOf('wtHistStep');
+    const visitLabel = $id('wtMonth').value ? 'จำนวนคนที่มา (รวมทั้งเดือน)' : 'จำนวนคนที่มา (รวมทั้งปีงบ)';
+    renderHourSummary(byHour, periods.length, histStep);
+    hourChart('wtChartHour', byHour, 320, histStep, visitLabel);
     renderHeat(hourRows);
 
     if (!byClinic()) return;
@@ -1276,10 +1406,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }));
   root.querySelectorAll('input[name="wtDept"]').forEach(el => el.addEventListener('change', render));
   $id('wtDayType').addEventListener('change', () => load());
-  root.querySelectorAll('input[name="wtHeat"]').forEach(el => el.addEventListener('change', () => {
-    if (!data) return;
-    renderHeat(data.history.hours.filter(r => r.hospcode === selected().dataset.code && r.dept_type === dept()));
-  }));
   root.querySelectorAll('input[name="wtTrend"]').forEach(el => el.addEventListener('change', () => data && renderHospital()));
   root.querySelectorAll('input[name="wtErTrend"]').forEach(el => el.addEventListener('change', () => data && renderErHospital()));
   root.querySelectorAll('input[name="wtHistStep"]').forEach(el => el.addEventListener('change', () => data && renderHospital()));

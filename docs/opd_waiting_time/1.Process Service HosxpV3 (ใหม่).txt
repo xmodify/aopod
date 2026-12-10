@@ -4,7 +4,7 @@
 -- ER  : คงนิยามเดิม (นับเฉพาะรายที่มีเวลาแพทย์ตรวจ) แยก ER จาก er_regist
 -- ซักประวัติ OPD: ไม่นับรายที่ผล Lab ออกระหว่างที่ยังไม่ปิดซักประวัติ (เวลานั้นคือการรอผล Lab ซึ่งมีคอลัมน์แยกแล้ว)
 --       และ "รอแพทย์ตรวจ" ของรายนั้นนับจากเวลาที่ผล Lab ใบสุดท้ายในช่วงนั้นออก
--- OPD: ช่วงที่บันทึกเวลาไม่ถึง 30% ของผู้ป่วย แสดงเป็นค่าว่าง เหมือนหน้ารายงาน (Lab / X-ray ยกเว้น)
+-- OPD: แสดงค่าเฉลี่ยจากทุกรายที่คิดเวลาช่วงนั้นได้ ไม่มีเกณฑ์ขั้นต่ำ เหมือนหน้ารายงาน (ดูจำนวนรายที่คอลัมน์ ราย: ...)
 -- คอลัมน์ "ราย: ..." = จำนวนรายที่คิดเวลาช่วงนั้นได้
 -- เวลารวม OPD = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย)
 -- เวลารวมเกิน 2 ชม. (%) = รายที่เวลารวมมากกว่า 120 นาที จากรายที่คิดเวลารวมได้
@@ -15,7 +15,7 @@
 --
 -- vsttime = ขึ้นบัตร, service4 = เริ่มคัดกรอง, service11 = คัดกรองเสร็จ, service5 = แพทย์เริ่มตรวจ,
 -- service12 = ตรวจเสร็จ, service19 = ห้องยาคีย์รายการยาเสร็จ
--- รอรับยาและจุดสิ้นสุดเวลารวมใช้ service19 ตาม query เขต (ยังไม่รวมช่วงรอจ่ายยา)
+-- รอรับยาและจุดสิ้นสุดเวลารวมใช้ service19 (ห้องยาคีย์รายการเสร็จ) ถ้าไม่มีใช้ service7 (จ่ายยาเสร็จ) แทน เพราะหลาย รพ. V3 ไม่บันทึก service19 (ตรงกับ agent/collector/waiting.go)
 
 SET @start_date = '2025-10-01';
 SET @end_date   = '2026-09-30';
@@ -25,15 +25,15 @@ SELECT
   st_agg.hosp_type         AS 'ประเภท',
   @year_th                 AS 'ปี พ.ศ.',
   st_agg.total_visits      AS 'ผู้ป่วย',
-  IF(st_agg.hosp_type = 'ER' OR st_agg.n_wait_screen >= 0.3 * st_agg.total_visits, st_agg.avg_wait_screen, NULL) AS 'รอซักประวัติ (นาที)',
-  IF(st_agg.hosp_type = 'ER' OR st_agg.n_screen >= 0.3 * st_agg.total_visits, st_agg.avg_screen, NULL) AS 'ซักประวัติ (นาที)',
-  IF(st_agg.hosp_type = 'ER' OR st_agg.n_wait_doctor >= 0.3 * st_agg.total_visits, st_agg.avg_wait_doctor, NULL) AS 'รอแพทย์ตรวจ (นาที)',
-  IF(st_agg.hosp_type = 'ER' OR st_agg.n_doctor >= 0.3 * st_agg.total_visits, st_agg.avg_doctor, NULL) AS 'ตรวจรักษา (นาที)',
-  IF(st_agg.hosp_type = 'ER' OR st_agg.n_rx >= 0.3 * st_agg.total_visits, st_agg.avg_rx, NULL) AS 'รอรับยา (นาที)',
+  st_agg.avg_wait_screen AS 'รอซักประวัติ (นาที)',
+  st_agg.avg_screen AS 'ซักประวัติ (นาที)',
+  st_agg.avg_wait_doctor AS 'รอแพทย์ตรวจ (นาที)',
+  st_agg.avg_doctor AS 'ตรวจรักษา (นาที)',
+  st_agg.avg_rx AS 'รอรับยา (นาที)',
   lab_agg.avg_lab          AS 'รอผล Lab (นาที)',
   xray_agg.avg_xray        AS 'รอ X-ray (นาที)',
-  IF(st_agg.hosp_type = 'ER' OR st_agg.n_total >= 0.3 * st_agg.total_visits, st_agg.avg_total, NULL) AS 'เวลารวม (นาที)',
-  IF(st_agg.hosp_type = 'ER' OR st_agg.n_total >= 0.3 * st_agg.total_visits, st_agg.pct_over2h, NULL) AS 'เวลารวมเกิน 2 ชม. (%)',
+  st_agg.avg_total AS 'เวลารวม (นาที)',
+  st_agg.pct_over2h AS 'เวลารวมเกิน 2 ชม. (%)',
   st_agg.pct_rx            AS 'มีเวลารอรับยา (%)',
   st_agg.n_wait_screen        AS 'ราย: รอซักประวัติ',
   st_agg.n_screen             AS 'ราย: ซักประวัติ',
@@ -92,8 +92,8 @@ FROM (
                   AND lb.report_time <= NULLIF(st.service11, '00:00:00'))) AS spans_lab,
         NULLIF(st.service5 , '00:00:00') AS s5,
         NULLIF(st.service12, '00:00:00') AS s12,
-        NULLIF(st.service19,'00:00:00') AS s19,
-        COALESCE(NULLIF(st.service19,'00:00:00'),
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00')) AS s19,
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00'),
                  NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00')) AS et
       FROM ovst o
       LEFT JOIN service_time st ON st.vn = o.vn
@@ -161,15 +161,15 @@ SELECT
   st_agg.depcode           AS 'รหัสแผนก',
   COALESCE(k.department, CONCAT('แผนก ', st_agg.depcode)) AS 'แผนก',
   st_agg.total_visits      AS 'ผู้ป่วย',
-  IF(st_agg.n_wait_screen >= 0.3 * st_agg.total_visits, st_agg.avg_wait_screen, NULL) AS 'รอซักประวัติ (นาที)',
-  IF(st_agg.n_screen >= 0.3 * st_agg.total_visits, st_agg.avg_screen, NULL) AS 'ซักประวัติ (นาที)',
-  IF(st_agg.n_wait_doctor >= 0.3 * st_agg.total_visits, st_agg.avg_wait_doctor, NULL) AS 'รอแพทย์ตรวจ (นาที)',
-  IF(st_agg.n_doctor >= 0.3 * st_agg.total_visits, st_agg.avg_doctor, NULL) AS 'ตรวจรักษา (นาที)',
-  IF(st_agg.n_rx >= 0.3 * st_agg.total_visits, st_agg.avg_rx, NULL) AS 'รอรับยา (นาที)',
+  st_agg.avg_wait_screen AS 'รอซักประวัติ (นาที)',
+  st_agg.avg_screen AS 'ซักประวัติ (นาที)',
+  st_agg.avg_wait_doctor AS 'รอแพทย์ตรวจ (นาที)',
+  st_agg.avg_doctor AS 'ตรวจรักษา (นาที)',
+  st_agg.avg_rx AS 'รอรับยา (นาที)',
   lab_agg.avg_lab          AS 'รอผล Lab (นาที)',
   xray_agg.avg_xray        AS 'รอ X-ray (นาที)',
-  IF(st_agg.n_total >= 0.3 * st_agg.total_visits, st_agg.avg_total, NULL) AS 'เวลารวม (นาที)',
-  IF(st_agg.n_total >= 0.3 * st_agg.total_visits, st_agg.pct_over2h, NULL) AS 'เวลารวมเกิน 2 ชม. (%)',
+  st_agg.avg_total AS 'เวลารวม (นาที)',
+  st_agg.pct_over2h AS 'เวลารวมเกิน 2 ชม. (%)',
   st_agg.pct_rx            AS 'มีเวลารอรับยา (%)',
   st_agg.n_wait_screen        AS 'ราย: รอซักประวัติ',
   st_agg.n_screen             AS 'ราย: ซักประวัติ',
@@ -224,11 +224,11 @@ FROM (
                     AND lb.report_time <= NULLIF(st.service11, '00:00:00')), NULLIF(st.service11, '00:00:00')) AS wd_from,
         NULLIF(st.service5 , '00:00:00') AS s5,
         NULLIF(st.service12, '00:00:00') AS s12,
-        NULLIF(st.service19, '00:00:00') AS s19,
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00')) AS s19,
         EXISTS (SELECT 1 FROM lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate
                   AND lb.report_time > NULLIF(st.service4, '00:00:00')
                   AND lb.report_time <= NULLIF(st.service11, '00:00:00')) AS spans_lab,
-        COALESCE(NULLIF(st.service19,'00:00:00'),
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00'),
                  NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00')) AS et
       FROM ovst o
       LEFT JOIN service_time st ON st.vn = o.vn

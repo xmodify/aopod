@@ -47,3 +47,6 @@ Stack trace:
 Stack trace:
 #0 {main}
   thrown in Command line code on line 1
+[10-Dec-2026 10:29:04 UTC] PHP Parse error:  syntax error, unexpected token "/" in Command line code on line 2
+[10-Dec-2026 10:29:19 UTC] PHP Parse error:  syntax error, unexpected token "/" in Command line code on line 1
+[10-Dec-2026 10:30:36 UTC] PHP Parse error:  syntax error, unexpected token "/" in Command line code on line 1

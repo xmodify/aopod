@@ -208,7 +208,7 @@ func v3Source() string {
 		NULLIF(st.service5 , '00:00:00') AS s5,
 		NULLIF(st.service11, '00:00:00') AS s11,
 		NULLIF(st.service12, '00:00:00') AS s12,
-		NULLIF(st.service19, '00:00:00') AS s19
+		COALESCE(NULLIF(st.service19, '00:00:00'), NULLIF(st.service7, '00:00:00')) AS s19
 	FROM ovst o
 	LEFT JOIN service_time st ON st.vn = o.vn
 	LEFT JOIN er_regist er ON er.vn = o.vn
@@ -223,7 +223,7 @@ func v3StepsQuery(hourly bool) string {
 	step := func(name, from, to string) string {
 		return minuteAgg(name, from, to, within(from, to, ">=")+" AND (x.dept_type = 'OPD' OR "+to+" > "+from+")")
 	}
-	// รอรับยาและจุดสิ้นสุดของเวลารวมใช้ตาม query เขต: service19 (ห้องยาคีย์รายการเสร็จ)
+	// รอรับยาและจุดสิ้นสุดของเวลารวมใช้ตาม query เขต: service19 (ห้องยาคีย์รายการเสร็จ) ถ้าไม่มีใช้ service7 (จ่ายยาเสร็จ) แทน เพราะหลาย รพ. V3 ไม่บันทึก service19
 	end := "COALESCE(x.s19, x.s12, x.s5)"
 
 	return stepsQuery(hourly, v3Source(), []string{

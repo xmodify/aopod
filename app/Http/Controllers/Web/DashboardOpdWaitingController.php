@@ -187,12 +187,26 @@ class DashboardOpdWaitingController extends Controller
             return $rows;
         }
 
-        return $rows->concat($finish(
+        $mapped = $finish(
             $this->mappedRooms($roomTable, $start, $end, $dayType)
                 ->select('w.hospcode', 'c.clinic_code')
                 ->selectRaw("'OPD' AS dept_type, " . $this->sums($roomTable))
                 ->groupBy('w.hospcode', 'c.clinic_code')
-        ))->values();
+        );
+
+        // รพ. ที่ agent ยังไม่ส่งข้อมูลรายห้อง (หรือยังไม่จับคู่คลินิก) ใช้ OPD รวมจากตารางเดิมแทน
+        // ให้ยังเห็นข้อมูลในมุมมอง "รวมทุกคลินิก" (clinic_code = null จึงไม่ถูกนับในคลินิกที่เลือก)
+        $withRooms = $mapped->pluck('hospcode')->unique()->all();
+        $fallback = $finish(
+            $this->ofDayType(DB::table($table)->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType)
+                ->where('dept_type', 'OPD')
+                ->when($withRooms, fn(Builder $q) => $q->whereNotIn('hospcode', $withRooms))
+                ->select('hospcode', 'dept_type')
+                ->selectRaw('NULL AS clinic_code, ' . $this->sums($table))
+                ->groupBy('hospcode', 'dept_type')
+        );
+
+        return $rows->concat($mapped)->concat($fallback)->values();
     }
 
     /** รายห้องตรวจที่จับคู่แล้ว รวมทั้งช่วง */
