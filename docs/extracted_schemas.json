@@ -904,6 +904,97 @@
                 "default": "0.00",
                 "extra": ""
             },
+            "triage_ok_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "doctor_ok_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "stay_ok_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p203_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p20_ok_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p70_ok_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p30_ok_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p120_ok_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p20_sum": {
+                "type": "decimal(14,2)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p70_sum": {
+                "type": "decimal(14,2)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p30_sum": {
+                "type": "decimal(14,2)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p70_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "p30_cnt": {
+                "type": "int(10) unsigned",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
             "created_at": {
                 "type": "timestamp",
                 "null": "YES",

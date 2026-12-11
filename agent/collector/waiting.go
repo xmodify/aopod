@@ -88,6 +88,23 @@ type ErWaitingLevel struct {
 	StaySum       float64 `json:"stay_sum"`
 	StayCnt       int     `json:"stay_cnt"`
 	StayMax       float64 `json:"stay_max"`
+
+	// เกณฑ์เวลา ER (ฐานคือ *_cnt ของช่วงเดียวกัน)
+	TriageOkCnt int `json:"triage_ok_cnt"`
+	DoctorOkCnt int `json:"doctor_ok_cnt"`
+	StayOkCnt   int `json:"stay_ok_cnt"`
+
+	// ช่วง 20-70-30-120 คิดแยกทีละช่วงตามข้อมูลที่มีจริง (20 ใช้ฐาน wait_doctor_cnt, 120 ใช้ฐาน stay_cnt)
+	P203Cnt   int     `json:"p203_cnt"`
+	P70Cnt    int     `json:"p70_cnt"`
+	P30Cnt    int     `json:"p30_cnt"`
+	P20Sum    float64 `json:"p20_sum"`
+	P70Sum    float64 `json:"p70_sum"`
+	P30Sum    float64 `json:"p30_sum"`
+	P20OkCnt  int     `json:"p20_ok_cnt"`
+	P70OkCnt  int     `json:"p70_ok_cnt"`
+	P30OkCnt  int     `json:"p30_ok_cnt"`
+	P120OkCnt int     `json:"p120_ok_cnt"`
 }
 
 // WaitingRecord คือข้อมูลหนึ่งวัน เซิร์ฟเวอร์จะแทนที่ข้อมูลของวันนั้นทั้งชุด
@@ -385,7 +402,11 @@ func v3XrayQuery(hourly bool) string {
 
 // erLevelQuery ใช้เวลาจาก er_regist เพราะครบกว่า service_time มาก (เข้า ER ครบทุกราย)
 // ช่วงรอแพทย์/ตรวจรักษาหลายรายคีย์ย้อนหลังเป็นชุด จึงน่าเชื่อถือน้อยกว่าช่วงเข้า-ออก ER
-func erLevelQuery() string {
+func erLevelQuery() string { return erLevelQueryFor(true) }
+
+// erLevelQueryFor สร้าง query ER รายวัน hasDispo = er_regist มีคอลัมน์ disposition_decision_datetime (HOSxP รุ่นใหม่)
+// ถ้าไม่มี ช่วง 70 ใช้เวลาแพทย์ตรวจเสร็จ (finish_time) แทน
+func erLevelQueryFor(hasDispo bool) string {
 	enter := "er.enter_er_time"
 	// เวลาออก ER: รุ่นที่ไม่บันทึก leave_datetime (เช่น V3) ใช้เวลาแพทย์ตรวจเสร็จ (finish_time) แทน เพื่อให้คำนวณระยะเวลาอยู่ ER ได้
 	leave := "COALESCE(er.leave_datetime, er.finish_time)"
@@ -395,7 +416,13 @@ func erLevelQuery() string {
 	}
 	stayCond := fmt.Sprintf("%[2]s IS NOT NULL AND %[1]s IS NOT NULL AND %[2]s >= %[1]s AND TIME_TO_SEC(TIMEDIFF(%[2]s, %[1]s)) <= 86400", enter, leave)
 
-	// ระดับความรุนแรง: ใช้ export_code (มาตรฐาน) ถ้าใช้ไม่ได้ถอยไปรหัสภายใน ค่านอก 1-5 หรือไม่มีในตารางอ้างอิง = 0 (ไม่ระบุ)
+	// เวลาตัดสินใจ Admit/Refer/จำหน่าย (ใช้คำนวณช่วง 70 และ 30 นาที)
+	dispo := "er.finish_time"
+	if hasDispo {
+		dispo = "COALESCE(er.disposition_decision_datetime, er.finish_time)"
+	}
+	waitDocCond := fmt.Sprintf("%[2]s IS NOT NULL AND %[1]s IS NOT NULL AND %[2]s >= %[1]s AND %[3]s <= 36000", enter, "er.doctor_tx_time", secs(enter, "er.doctor_tx_time"))
+
 	level := `CASE WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
 	WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
 	ELSE 0 END`
@@ -408,12 +435,56 @@ func erLevelQuery() string {
 		step("doctor", "er.doctor_tx_time", "er.finish_time", 86400),
 		step("stay", enter, leave, 86400),
 		"COALESCE(MAX(CASE WHEN " + stayCond + " THEN TIME_TO_SEC(TIMEDIFF(" + leave + ", " + enter + ")) END), 0) / 60.0 AS stay_max",
+		// ทันเกณฑ์: คัดแยก ≤ 4 นาที, พบแพทย์ตามระดับ (1 = ทันที ≤ 1 นาที, 2 ≤ 10, 3 ≤ 30, 4 ≤ 60, 5/ไม่ระบุ ≤ 120), อยู่ ER ≤ 120 นาที
+		okCount("triage_ok_cnt", erWithin(enter, "er.triage_datetime", 36000, "240")),
+		okCount("doctor_ok_cnt", erWithin(enter, "er.doctor_tx_time", 36000,
+			"CASE ("+level+") WHEN 1 THEN 60 WHEN 2 THEN 600 WHEN 3 THEN 1800 WHEN 4 THEN 3600 ELSE 7200 END")),
+		okCount("stay_ok_cnt", erWithin(enter, leave, 86400, "7200")),
+		// ช่วง 20-70-30-120 คิดแยกทีละช่วงตามเวลาที่บันทึกจริง (20 ใช้ฐาน wait_doctor_cnt, 120 ใช้ฐาน stay_cnt)
+		okCount("p203_cnt", stayCond),
+		p203Sum("p20_sum", enter, "er.doctor_tx_time", waitDocCond),
+		step("p70", "er.doctor_tx_time", dispo, 86400),
+		step("p30", dispo, "er.leave_datetime", 86400),
+		okCount("p20_ok_cnt", erWithin(enter, "er.doctor_tx_time", 36000, "1200")),
+		okCount("p70_ok_cnt", erWithin("er.doctor_tx_time", dispo, 86400, "4200")),
+		okCount("p30_ok_cnt", erWithin(dispo, "er.leave_datetime", 86400, "1800")),
+		okCount("p120_ok_cnt", erWithin(enter, leave, 86400, "7200")),
 	}, ",\n") + `
-FROM er_regist er
-JOIN ovst o ON o.vn = er.vn
+FROM ovst o
+LEFT JOIN er_regist er ON er.vn = o.vn
 LEFT JOIN er_emergency_type et ON et.er_emergency_type = er.er_emergency_type
 WHERE o.vstdate BETWEEN ? AND ?
+  AND er.vn IS NOT NULL
 GROUP BY o.vstdate, ` + level
+}
+
+// secs คือจำนวนวินาทีจาก from ถึง to
+func secs(from, to string) string {
+	return fmt.Sprintf("TIME_TO_SEC(TIMEDIFF(%s, %s))", to, from)
+}
+
+// erWithin คือ visit ที่มีเวลาครบ เรียงลำดับถูกต้อง ไม่เกิน maxSeconds และใช้เวลาไม่เกิน limit วินาที (limit เป็นนิพจน์ SQL)
+func erWithin(from, to string, maxSeconds int, limit string) string {
+	return fmt.Sprintf("%[2]s IS NOT NULL AND %[1]s IS NOT NULL AND %[2]s >= %[1]s AND %[3]s <= %[4]d AND %[3]s <= %[5]s",
+		from, to, secs(from, to), maxSeconds, limit)
+}
+
+func okCount(name, cond string) string {
+	return fmt.Sprintf("COUNT(CASE WHEN %s THEN 1 END) AS %s", cond, name)
+}
+
+func p203Sum(name, from, to, cond string) string {
+	return fmt.Sprintf("COALESCE(SUM(CASE WHEN %s THEN %s END), 0) / 60.0 AS %s", cond, secs(from, to), name)
+}
+
+// erHasDispo ตรวจว่า er_regist มีคอลัมน์ disposition_decision_datetime หรือไม่
+func erHasDispo(db *sql.DB) bool {
+	rows, err := db.Query("SHOW COLUMNS FROM er_regist LIKE 'disposition_decision_datetime'")
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	return rows.Next()
 }
 
 // ---------- Collector ----------
@@ -439,7 +510,7 @@ func newWaitingBuilder() *waitingBuilder {
 }
 
 func (b *waitingBuilder) loadErLevels(db *sql.DB, startDate, endDate string) error {
-	rows, err := db.Query(erLevelQuery(), startDate, endDate)
+	rows, err := db.Query(erLevelQueryFor(erHasDispo(db)), startDate, endDate)
 	if err != nil {
 		return fmt.Errorf("query er_regist: %w", err)
 	}
@@ -451,7 +522,10 @@ func (b *waitingBuilder) loadErLevels(db *sql.DB, startDate, endDate string) err
 		if err := rows.Scan(&date, &v.ErLevel, &v.VisitTotal,
 			&v.RegisterSum, &v.RegisterCnt, &v.TriageSum, &v.TriageCnt,
 			&v.WaitDoctorSum, &v.WaitDoctorCnt, &v.DoctorSum, &v.DoctorCnt,
-			&v.StaySum, &v.StayCnt, &v.StayMax); err != nil {
+			&v.StaySum, &v.StayCnt, &v.StayMax,
+			&v.TriageOkCnt, &v.DoctorOkCnt, &v.StayOkCnt,
+			&v.P203Cnt, &v.P20Sum, &v.P70Sum, &v.P70Cnt, &v.P30Sum, &v.P30Cnt,
+			&v.P20OkCnt, &v.P70OkCnt, &v.P30OkCnt, &v.P120OkCnt); err != nil {
 			return fmt.Errorf("scan er_regist: %w", err)
 		}
 		date = shortDate(date)

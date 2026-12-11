@@ -134,16 +134,27 @@ func TestErLevelQueryUsesErRegistAndOneDateRange(t *testing.T) {
 		t.Errorf("want one BETWEEN ? AND ? range, got %d placeholders", got)
 	}
 	// เวลาต้องมาจาก er_regist ไม่ใช่ service_time (ER ในนั้นมี service5 เพียง ~40%)
-	for _, want := range []string{"FROM er_regist er", "er.enter_er_time", "er.triage_datetime", "er.doctor_tx_time", "er.finish_time", "er.leave_datetime", "er_emergency_type", "AS stay_max"} {
+	for _, want := range []string{
+		"FROM ovst o\nLEFT JOIN er_regist er ON er.vn = o.vn", "AND er.vn IS NOT NULL",
+		"er.enter_er_time", "er.triage_datetime", "er.doctor_tx_time", "er.finish_time", "er.leave_datetime",
+		"er_emergency_type", "AS stay_max",
+		"AS triage_ok_cnt", "AS doctor_ok_cnt", "AS stay_ok_cnt",
+		"AS p203_cnt", "AS p20_sum", "AS p70_sum", "AS p70_cnt", "AS p30_sum", "AS p30_cnt",
+		"AS p20_ok_cnt", "AS p70_ok_cnt", "AS p30_ok_cnt", "AS p120_ok_cnt",
+		"disposition_decision_datetime",
+	} {
 		if !strings.Contains(q, want) {
 			t.Errorf("missing %q", want)
 		}
+	}
+	if strings.Contains(erLevelQueryFor(false), "disposition_decision_datetime") {
+		t.Error("fallback query must not reference disposition_decision_datetime")
 	}
 	if strings.Contains(q, "service_time") {
 		t.Error("ER levels must not depend on service_time")
 	}
 	// ทุกวัน/ทุกระดับต้องนับ visit แม้ไม่มีเวลาบันทึก
-	if strings.Contains(q, "WHERE o.vstdate BETWEEN ? AND ?\n  AND") {
+	if strings.Contains(q, "IS NOT NULL\nGROUP") && !strings.Contains(q, "AND er.vn IS NOT NULL\nGROUP") {
 		t.Error("ER visits must not be filtered by recorded times")
 	}
 }

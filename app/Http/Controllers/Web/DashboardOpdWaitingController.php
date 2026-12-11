@@ -238,6 +238,22 @@ class DashboardOpdWaitingController extends Controller
             $sums[] = "SUM({$step}_sum) AS {$step}_sum";
             $sums[] = "SUM({$step}_cnt) AS {$step}_cnt";
         }
+        // เกณฑ์เวลา ER และ 20-70-30: ฐานของ % นับเฉพาะวันที่ agent ส่งค่านี้มา (ค่า null = agent รุ่นเก่า)
+        if (Schema::hasColumn('er_waiting_time', 'p203_cnt')) {
+            foreach (['triage' => 'triage', 'doctor' => 'wait_doctor', 'stay' => 'stay'] as $kpi => $step) {
+                $sums[] = "SUM({$kpi}_ok_cnt) AS {$kpi}_ok_cnt";
+                $sums[] = "SUM(CASE WHEN {$kpi}_ok_cnt IS NOT NULL THEN {$step}_cnt ELSE 0 END) AS {$kpi}_ok_base";
+            }
+            $sums[] = 'SUM(CASE WHEN p20_ok_cnt IS NOT NULL THEN wait_doctor_cnt ELSE 0 END) AS p20_cnt';
+            $sums[] = 'SUM(CASE WHEN stay_ok_cnt IS NOT NULL THEN stay_sum ELSE 0 END) AS p120_sum';
+            foreach (['p203_cnt', 'p20_sum', 'p70_sum', 'p30_sum', 'p20_ok_cnt', 'p70_ok_cnt', 'p30_ok_cnt', 'p120_ok_cnt'] as $col) {
+                $sums[] = "SUM({$col}) AS {$col}";
+            }
+            if (Schema::hasColumn('er_waiting_time', 'p70_cnt')) {
+                $sums[] = 'SUM(p70_cnt) AS p70_cnt';
+                $sums[] = 'SUM(p30_cnt) AS p30_cnt';
+            }
+        }
 
         return $this->ofDayType(DB::table('er_waiting_time')->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType)
             ->select('hospcode', 'er_level')

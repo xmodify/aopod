@@ -17,6 +17,14 @@ class OpdWaitingTimeController extends Controller
     /** ช่วงเวลาของ ER แยกตามความรุนแรง (er_regist) */
     private const ER_STEPS = ['register', 'triage', 'wait_doctor', 'doctor', 'stay'];
 
+    /** ตัวชี้วัด ER (จำนวนรายที่ทันเกณฑ์ และ 20-70-30 แยกช่วง) agent รุ่นเก่าไม่ส่ง จึงเก็บเป็น null */
+    private const ER_KPI = [
+        'triage_ok_cnt', 'doctor_ok_cnt', 'stay_ok_cnt',
+        'p203_cnt', 'p70_cnt', 'p30_cnt',
+        'p20_sum', 'p70_sum', 'p30_sum',
+        'p20_ok_cnt', 'p70_ok_cnt', 'p30_ok_cnt', 'p120_ok_cnt',
+    ];
+
     /** คอลัมน์สรุปที่ตารางรายวันและรายชั่วโมงมีเหมือนกัน */
     private function summary(array $row): array
     {
@@ -47,8 +55,22 @@ class OpdWaitingTimeController extends Controller
             $values["{$step}_sum"] = $row["{$step}_sum"] ?? 0;
             $values["{$step}_cnt"] = $row["{$step}_cnt"] ?? 0;
         }
+        foreach (self::ER_KPI as $kpi) {
+            $values[$kpi] = $row[$kpi] ?? null;
+        }
 
         return $values;
+    }
+
+    /** ยังไม่ได้ Upgrade Structure: ตัดคอลัมน์ KPI ที่ตาราง ER ยังไม่มี */
+    private function fitEr(array $rows): array
+    {
+        $missing = array_filter(self::ER_KPI, fn($c) => !Schema::hasColumn('er_waiting_time', $c));
+        if (!$missing) {
+            return $rows;
+        }
+
+        return array_map(fn(array $row) => array_diff_key($row, array_flip($missing)), $rows);
     }
 
     /**
@@ -173,6 +195,9 @@ class OpdWaitingTimeController extends Controller
             $rules["er_levels.*.{$step}_sum"] = ['nullable', 'numeric', 'min:0'];
             $rules["er_levels.*.{$step}_cnt"] = ['nullable', 'integer', 'min:0'];
         }
+        foreach (self::ER_KPI as $kpi) {
+            $rules["er_levels.*.{$kpi}"] = ['nullable', 'numeric', 'min:0'];
+        }
         // HOSxP บางรายมีเวลามารับบริการเกิน 23:59 (คอลัมน์ TIME เก็บได้) ตัดเฉพาะแถวรายชั่วโมงนั้น
         // ไม่ปฏิเสธข้อมูลทั้งช่วง ยอดรายวันยังนับรายเหล่านี้อยู่
         $input = array_map(function ($record) {
@@ -263,7 +288,7 @@ class OpdWaitingTimeController extends Controller
             if ($erDates && Schema::hasTable('er_waiting_time')) {
                 DB::table('er_waiting_time')->where('hospcode', $hospcode)->whereIn('vstdate', $erDates)->delete();
 
-                foreach (array_chunk(array_values($erLevels), 500) as $chunk) {
+                foreach (array_chunk($this->fitEr(array_values($erLevels)), 500) as $chunk) {
                     DB::table('er_waiting_time')->insert($chunk);
                 }
             }
