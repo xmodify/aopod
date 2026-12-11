@@ -221,7 +221,10 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body py-3">
-          <div class="d-flex justify-content-end mb-2"><button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button></div>
+          <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtTodayTable" data-excel-title="wtTodayModalLabel"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+          </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-1 bg-white wt-compare" style="font-size: .85rem;" id="wtTodayTable">
               @include('dashboard_opd_waiting_head')
@@ -231,7 +234,10 @@
           <div class="small text-secondary mb-3">คลิกแถวเพื่อดูรายชั่วโมงของ รพ. นั้น ชี้ที่ตัวเลขเพื่อดูจำนวนราย ตัวแดงคือช่วงรอที่นานสุด (ไม่รวม Lab / X-ray)<span class="wt-opd-only"> · "–" = ไม่มีข้อมูลบันทึกเวลาช่วงนั้น (ค่าเฉลี่ยคิดจากทุกรายที่มีเวลา ชี้ที่ตัวเลขเพื่อดูจำนวนราย)</span></div>
 
           <div class="d-none mb-3" id="wtTodayRooms">
-            <h6 class="fw-bold text-primary" id="wtTodayRoomsTitle"></h6>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <h6 class="fw-bold text-primary mb-0" id="wtTodayRoomsTitle"></h6>
+              <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtTodayRoomsTable" data-excel-title="wtTodayRoomsTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+            </div>
             <div class="table-responsive">
               <table class="table table-sm align-middle shadow-sm bg-white mb-0 wt-compare" style="font-size: .85rem;" id="wtTodayRoomsTable"><thead style="background-color:#d9e8fb;"></thead><tbody></tbody></table>
             </div>
@@ -289,7 +295,10 @@
             <h6 class="fw-bold text-primary mb-1"><i class="fa-solid fa-table me-2"></i><span id="wtCompareTitle"></span></h6>
             <div class="small fw-semibold" id="wtSummary"></div>
           </div>
-          <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtCompareTable" data-excel-title="wtCompareTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+          </div>
         </div>
         <div class="table-responsive">
           <table class="table table-hover align-middle bg-white mb-1 wt-compare" style="font-size: .85rem;" id="wtCompareTable">
@@ -306,9 +315,12 @@
   <section class="pb-3 wt-er-only">
     <div class="container-fluid">
       <div class="glass p-3">
-        <div class="mb-2">
-          <h6 class="fw-bold text-primary mb-1"><i class="fa-solid fa-table me-2"></i><span id="wtErCompareTitle"></span></h6>
-          <div class="small fw-semibold" id="wtErSummary"></div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <div>
+            <h6 class="fw-bold text-primary mb-1"><i class="fa-solid fa-table me-2"></i><span id="wtErCompareTitle"></span></h6>
+            <div class="small fw-semibold" id="wtErSummary"></div>
+          </div>
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtErCompareTable" data-excel-title="wtErCompareTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
         </div>
         <div class="table-responsive">
           <table class="table table-hover align-middle bg-white mb-1" style="font-size: .85rem;" id="wtErCompareTable">
@@ -339,7 +351,10 @@
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body py-3">
-          <div class="d-flex justify-content-end mb-2"><button type="button" class="btn btn-sm btn-outline-secondary" id="wtErToggle" aria-pressed="false">ดูทุกคอลัมน์</button></div>
+          <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="wtErToggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtErTable" data-excel-title="wtErModalTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+          </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-1 bg-white" style="font-size: .85rem;" id="wtErTable">
               <thead>
@@ -383,7 +398,10 @@
         <div class="glass p-3 mb-3 wt-opd-only wt-clinic-only d-none">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <h6 class="fw-bold wt-heading mb-0"><i class="fa-solid fa-door-open me-2"></i><span id="wtRoomsTitle"></span></h6>
-            <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+            <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
+              <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtRoomsTable" data-excel-title="wtRoomsTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+            </div>
           </div>
           <div class="table-responsive">
             <table class="table table-sm align-middle bg-white mb-1 wt-compare" style="font-size: .85rem;" id="wtRoomsTable"><thead style="background-color:#d9e8fb;"></thead><tbody></tbody></table>
@@ -400,10 +418,13 @@
           </div>
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
             <div class="small fw-bold text-secondary" id="wtHeatTitle"></div>
-            <div class="small text-secondary d-flex align-items-center gap-1">
-              <span>เร็ว</span>
-              <span style="display:inline-block;width:54px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(234,88,12,.06),rgba(234,88,12,.56));border:1px solid rgba(234,88,12,.25);"></span>
-              <span>นาน</span>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+              <div class="small text-secondary d-flex align-items-center gap-1">
+                <span>เร็ว</span>
+                <span style="display:inline-block;width:54px;height:10px;border-radius:3px;background:linear-gradient(90deg,rgba(234,88,12,.06),rgba(234,88,12,.56));border:1px solid rgba(234,88,12,.25);"></span>
+                <span>นาน</span>
+              </div>
+              <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtHeatTable" data-excel-title="wtHeatTitle" data-excel-prefix="wtHourTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
             </div>
           </div>
           <div class="table-responsive">
@@ -1182,6 +1203,200 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
   root.querySelectorAll('.wt-toggle').forEach(b => b.addEventListener('click', () => showAll(!root.classList.contains('wt-all'))));
+
+  // ---------- ส่งออกตารางเป็นไฟล์ Excel (.xlsx) ด้วย JSZip ----------
+  async function exportTableToExcel(tableEl, title) {
+    if (!tableEl || typeof JSZip === 'undefined') return;
+    const trList = [...tableEl.querySelectorAll('thead tr, tbody tr, tfoot tr')];
+    if (!trList.length) return;
+
+    const xmlEsc = s => String(s ?? '')
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+    const colName = n => {
+      let s = '';
+      for (let x = n + 1; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
+      return s;
+    };
+
+    // ดึงข้อความในช่องโดยเว้นวรรคระหว่างบรรทัด/บล็อก และวงเล็บจำนวนรายในตาราง Heatmap
+    const cellText = td => {
+      const parts = [];
+      const walk = node => {
+        if (node.nodeType === 3) {
+          parts.push(node.nodeValue);
+        } else if (node.nodeType === 1) {
+          const tag = node.tagName;
+          if (tag === 'BR') { parts.push(' '); return; }
+          if (node.classList.contains('wt-heat-sub')) {
+            const sub = node.textContent.trim();
+            if (sub) parts.push(` (${sub})`);
+            return;
+          }
+          if (tag === 'DIV' || tag === 'P' || tag === 'SMALL') parts.push(' ');
+          node.childNodes.forEach(walk);
+        }
+      };
+      td.childNodes.forEach(walk);
+      return parts.join('').replace(/\s+/g, ' ').trim();
+    };
+
+    const grid = [];
+    const rowTypes = [];
+    const occupied = new Set();
+    const merges = [];
+    let maxCols = 0;
+
+    trList.forEach((tr, r) => {
+      const inHead = Boolean(tr.closest('thead'));
+      const isTotal = tr.classList.contains('table-light') || tr.classList.contains('tr-total');
+      rowTypes.push(inHead ? 'head' : isTotal ? 'total' : 'body');
+      grid[r] = grid[r] || [];
+      let c = 0;
+      [...tr.children].forEach(cell => {
+        while (occupied.has(`${r},${c}`)) c++;
+        const rs = Math.max(1, parseInt(cell.getAttribute('rowspan') || '1', 10));
+        const cs = Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10));
+        grid[r][c] = cellText(cell);
+        for (let dr = 0; dr < rs; dr++) {
+          for (let dc = 0; dc < cs; dc++) {
+            occupied.add(`${r + dr},${c + dc}`);
+            if (dr || dc) {
+              grid[r + dr] = grid[r + dr] || [];
+              grid[r + dr][c + dc] = '';
+            }
+          }
+        }
+        if (rs > 1 || cs > 1) merges.push({ r1: r + 1, c1: c, r2: r + rs, c2: c + cs - 1 });
+        c += cs;
+        if (c > maxCols) maxCols = c;
+      });
+    });
+
+    if (!maxCols) return;
+    const cleanTitle = (title || 'export').replace(/\s+/g, ' ').trim();
+    const colWidths = Array(maxCols).fill(12);
+    grid.forEach((row, r) => {
+      for (let c = 0; c < maxCols; c++) {
+        const len = (row?.[c] || '').length;
+        if (len + 3 > colWidths[c]) colWidths[c] = Math.min(42, len + 3);
+      }
+    });
+
+    const rowsXml = [];
+    // แถวที่ 1: ชื่อรายงาน
+    rowsXml.push(`<row r="1"><c r="A1" t="inlineStr" s="1"><is><t>${xmlEsc(cleanTitle)}</t></is></c></row>`);
+    if (maxCols > 1) merges.unshift({ r1: 0, c1: 0, r2: 0, c2: maxCols - 1 });
+
+    grid.forEach((row, r) => {
+      const excelRow = r + 2;
+      const type = rowTypes[r];
+      const styleId = type === 'head' ? 2 : type === 'total' ? 3 : 4;
+      const cellsXml = [];
+      for (let c = 0; c < maxCols; c++) {
+        const ref = colName(c) + excelRow;
+        const val = row?.[c] ?? '';
+        if (type !== 'head' && c > 0 && /^-?\d{1,3}(,\d{3})*(\.\d+)?$/.test(val)) {
+          cellsXml.push(`<c r="${ref}" s="${styleId}"><v>${val.replace(/,/g, '')}</v></c>`);
+        } else {
+          cellsXml.push(`<c r="${ref}" t="inlineStr" s="${styleId}"><is><t>${xmlEsc(val)}</t></is></c>`);
+        }
+      }
+      rowsXml.push(`<row r="${excelRow}">${cellsXml.join('')}</row>`);
+    });
+
+    const colsXml = `<cols>${colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
+    const mergeXml = merges.length
+      ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${colName(m.c1)}${m.r1 + 1}:${colName(m.c2)}${m.r2 + 1}"/>`).join('')}</mergeCells>`
+      : '';
+
+    const xmlDecl = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>';
+    const sheetXml = `${xmlDecl}
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  ${colsXml}
+  <sheetData>${rowsXml.join('')}</sheetData>
+  ${mergeXml}
+</worksheet>`;
+
+    const stylesXml = `${xmlDecl}
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="3">
+    <font><sz val="11"/><name val="TH Sarabun New"/></font>
+    <font><b/><sz val="11"/><name val="TH Sarabun New"/></font>
+    <font><b/><sz val="13"/><name val="TH Sarabun New"/></font>
+  </fonts>
+  <fills count="4">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFD9E8FB"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE3EEFC"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="5">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
+  </cellXfs>
+</styleSheet>`;
+
+    const zip = new JSZip();
+    zip.file('[Content_Types].xml', `${xmlDecl}
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`);
+    zip.file('_rels/.rels', `${xmlDecl}
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`);
+    zip.file('xl/_rels/workbook.xml.rels', `${xmlDecl}
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`);
+    zip.file('xl/workbook.xml', `${xmlDecl}
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`);
+    zip.file('xl/styles.xml', stylesXml);
+    zip.file('xl/worksheets/sheet1.xml', sheetXml);
+
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const fileName = (cleanTitle.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'export') + '.xlsx';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  root.querySelectorAll('.wt-excel').forEach(btn => btn.addEventListener('click', () => {
+    const tbl = $id(btn.dataset.excelTable);
+    const titleText = $id(btn.dataset.excelTitle)?.textContent?.trim() || 'รายงาน';
+    const prefixText = btn.dataset.excelPrefix ? ($id(btn.dataset.excelPrefix)?.textContent?.trim() || '') : '';
+    const fullTitle = prefixText ? `${prefixText} - ${titleText}` : titleText;
+    exportTableToExcel(tbl, fullTitle);
+  }));
 
   // คลิกแถวในตารางเทียบ รพ. เพื่อเลือก รพ. ด้านล่าง
   const pickHospital = e => {
