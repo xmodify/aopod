@@ -131,7 +131,7 @@
       </div>
       <div class="small text-secondary mb-2 wt-opd-only wt-clinic-only d-none">ตัวเลข OPD คิดเฉพาะห้องตรวจที่จับคู่คลินิกแล้ว</div>
 
-      <div class="row g-3">
+      <div class="row g-3 wt-today-er-overview">
         <div class="col-12 col-xl-4 wt-er-only wt-today-er-overview">
           <div class="card card-theme-opd glass p-3 h-100">
             <div class="d-flex align-items-center justify-content-between mb-3">
@@ -224,7 +224,7 @@
       </div>
 
       {{-- ER วันนี้: เกณฑ์เวลาและช่วง 20-70-30 --}}
-      <div class="glass p-3 mt-1" id="wtTodayErKpiBox">
+      <div class="glass p-3 mt-3" id="wtTodayErKpiBox">
         <div class="mb-2">
           <h6 class="fw-bold text-primary mb-0"><i class="fa-solid fa-gauge-high me-2"></i><span id="wtTodayErKpiTitle">เกณฑ์เวลา ER และช่วง 20-70-30 วันนี้</span></h6>
         </div>
@@ -555,14 +555,14 @@
             </div>
           </div>
           {{-- ER ราย รพ.: ปุ่มกรองความรุนแรงสำหรับโหมดเกณฑ์เวลา & 20-70-30 --}}
-          <div class="d-flex flex-wrap align-items-center gap-1 mb-2 wt-er-only d-none" id="wtErHospFilter" role="group" aria-label="กรองความรุนแรงราย รพ.">
+          <div class="d-flex flex-wrap align-items-center gap-1 mb-3 wt-er-only d-none" id="wtErHospFilter" role="group" aria-label="กรองความรุนแรงราย รพ.">
             <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-er-hosp-filter="all">ทุกระดับ</button>
             <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-er-hosp-filter="critical">วิกฤต (1–2)</button>
             @foreach ($wtErOrder as $lv)
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-er-hosp-filter="{{ $lv }}" data-color="{{ $wtErCards[$lv][0] }}">{{ $wtErLevels[$lv] }}</button>
             @endforeach
           </div>
-          <div class="row g-3 my-2 wt-er-only" id="wtErHospCards"></div>
+          <div class="row g-3 mb-3 wt-er-only" id="wtErHospCards"></div>
           {{-- กราฟแนวโน้มกราฟเดียว ติ๊กเลือกรายการที่จะแสดง --}}
           <div class="card border-0 shadow-sm rounded-4 p-2 mb-4 mt-2 wt-chart-card wt-opd-only" style="border-top: 4px solid #2563eb !important;">
             <div class="d-flex flex-wrap justify-content-center align-items-center small pt-1" style="gap: .4rem 1.25rem;">
