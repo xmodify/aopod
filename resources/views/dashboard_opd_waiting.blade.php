@@ -65,6 +65,11 @@
   #waitingTime:not(.wt-all) .wt-extra { display: none; }
   /* เลือก ER: การ์ดแถวล่างเปลี่ยนเป็นตามความรุนแรง */
   #waitingTime.wt-er-mode .wt-opd-only, #waitingTime:not(.wt-er-mode) .wt-er-only { display: none; }
+  #waitingTime.wt-er-mode.wt-today-er-kpi .wt-today-er-overview { display: none; }
+  #waitingTime:not(.wt-er-mode) #wtTodayErKpiBox, #waitingTime:not(.wt-today-er-kpi) #wtTodayErKpiBox { display: none; }
+  #waitingTime #wtTodayErKpiTable tbody tr[data-code] { cursor: pointer; }
+  #waitingTime #wtTodayErKpiTable tbody td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
+  #waitingTime #wtTodayErKpiTable tbody tr.table-light > td { background: #e3eefc; font-weight: 700; border-top: 2px solid #93b8ea; }
   #wtErModal:not(.wt-all) .wt-er-extra { display: none; }
   /* รายงานแยกคลินิก: การ์ดคลินิกแทนการ์ดภาพรวม และกราฟรายวันนี้กว้างเต็มแถว */
   #waitingTime.wt-by-clinic .wt-plain-only { display: none; }
@@ -93,6 +98,7 @@
     #waitingTime #wtErCompareTable th:first-child, #waitingTime #wtErCompareTable td:first-child,
     #waitingTime #wtErKpiTable th:first-child, #waitingTime #wtErKpiTable td:first-child { min-width: 7.5rem; }
     #waitingTime .nav-link.wt-pill { padding: .4rem .75rem; font-size: .85rem; }
+    #waitingTime #wtTodayErKpiTable th:first-child, #waitingTime #wtTodayErKpiTable td:first-child { min-width: 7.5rem; }
   }
 </style>
 
@@ -111,6 +117,10 @@
           <span class="text-danger ms-2" id="wtStatus" role="status"></span>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="btn-group btn-group-sm wt-er-only" role="group" aria-label="มุมมอง ER วันนี้" id="wtTodayErModeSwitch">
+          <button type="button" class="btn btn-primary" data-today-er-mode="overview">แยกความรุนแรง</button>
+          <button type="button" class="btn btn-outline-primary" data-today-er-mode="kpi">เกณฑ์เวลา &amp; 20-70-30</button>
+        </div>
         <div class="btn-group btn-group-sm" role="group" aria-label="แผนก">
           <input type="radio" class="btn-check" name="wtDept" id="wtDeptOpd" value="OPD" checked>
           <label class="btn btn-outline-primary px-3" for="wtDeptOpd">OPD</label>
@@ -122,7 +132,7 @@
       <div class="small text-secondary mb-2 wt-opd-only wt-clinic-only d-none">ตัวเลข OPD คิดเฉพาะห้องตรวจที่จับคู่คลินิกแล้ว</div>
 
       <div class="row g-3">
-        <div class="col-12 col-xl-4 wt-er-only">
+        <div class="col-12 col-xl-4 wt-er-only wt-today-er-overview">
           <div class="card card-theme-opd glass p-3 h-100">
             <div class="d-flex align-items-center justify-content-between mb-3">
               <h6 class="mb-0 text-danger fw-bold">ER วันนี้ · ทั้งจังหวัด</h6>
@@ -170,7 +180,7 @@
             </div>
           </div>
         </div>
-        <div class="col-12 col-xl-8 wt-today-chart">
+        <div class="col-12 col-xl-8 wt-today-chart wt-today-er-overview">
           <div class="card card-theme-chart glass p-3 h-100">
             <div style="position: relative; height: 160px;"><canvas id="wtTodayChart" role="img" aria-label="เวลารวมเฉลี่ยวันนี้ราย รพ."></canvas></div>
           </div>
@@ -195,7 +205,7 @@
 
         {{-- ER: แยกตามความรุนแรง (เติมตัวเลขด้วย JS) --}}
         @foreach ($wtErCards as $level => [$color, $icon])
-          <div class="col-6 col-lg-4 col-xl-2 wt-er-only">
+          <div class="col-6 col-lg-4 col-xl-2 wt-er-only wt-today-er-overview">
             <div class="card card-hover glass p-3 h-100" style="border-left: 5px solid {{ $color }};" data-open-er="{{ $level }}" role="button" tabindex="0" aria-label="ดู {{ $wtErLevels[$level] }} วันนี้ราย รพ.">
               <div class="d-flex align-items-center justify-content-between mb-2">
                 <h6 class="mb-0 fw-bold" style="color: {{ $color }};">{{ $wtErLevels[$level] }}</h6>
@@ -211,6 +221,49 @@
             </div>
           </div>
         @endforeach
+      </div>
+
+      {{-- ER วันนี้: เกณฑ์เวลาและช่วง 20-70-30 --}}
+      <div class="glass p-3 mt-1" id="wtTodayErKpiBox">
+        <div class="mb-2">
+          <h6 class="fw-bold text-primary mb-0"><i class="fa-solid fa-gauge-high me-2"></i><span id="wtTodayErKpiTitle">เกณฑ์เวลา ER และช่วง 20-70-30 วันนี้</span></h6>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-1 mb-3" id="wtTodayErKpiFilter" role="group" aria-label="กรองความรุนแรง ER วันนี้">
+          <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-today-er-filter="all">ทุกระดับ</button>
+          <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-today-er-filter="critical">วิกฤต (1–2)</button>
+          @foreach ($wtErOrder as $lv)
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-today-er-filter="{{ $lv }}" data-color="{{ $wtErCards[$lv][0] }}">{{ $wtErLevels[$lv] }}</button>
+          @endforeach
+        </div>
+
+        <div class="row g-3 mb-3" id="wtTodayErKpiCards"></div>
+
+        <div class="d-flex justify-content-end align-items-center mb-2">
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtTodayErKpiTable" data-excel-title="wtTodayErKpiTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle bg-white mb-1" style="font-size: .85rem;" id="wtTodayErKpiTable">
+            <thead>
+              <tr>
+                <th class="align-bottom">โรงพยาบาล</th>
+                <th class="text-end align-bottom">Visit</th>
+                <th class="text-end border-start">คัดแยก<div class="small fw-normal text-secondary">≤ 4 น.</div></th>
+                <th class="text-end">พบแพทย์<div class="small fw-normal text-secondary">ตามระดับ</div></th>
+                <th class="text-end border-start">รอแพทย์<div class="small fw-normal text-secondary">≤ 20 น.</div></th>
+                <th class="text-end">วินิจฉัย<div class="small fw-normal text-secondary">≤ 70 น.</div></th>
+                <th class="text-end">ย้าย/กลับ<div class="small fw-normal text-secondary">≤ 30 น.</div></th>
+                <th class="text-end border-start">อยู่ ER<div class="small fw-normal text-secondary">≤ 120 น.</div></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="small text-secondary">
+          แต่ละช่องแสดง <b>% ทันเกณฑ์ · เวลาเฉลี่ย (นาที)</b> และบรรทัดล่างคือจำนวนราย <b>ตามเกณฑ์ · เกินเกณฑ์</b> (เป้าหมาย ≥ <span id="wtTodayErTargetText">80</span>% · เขียว = ถึงเป้า · แดง = ต่ำกว่าเป้า/เกินเกณฑ์) ·
+          เกณฑ์พบแพทย์ตามระดับ: 1 ทันที (≤ 1 น.) · 2 ≤ 10 น. · 3 ≤ 30 น. · 4 ≤ 60 น. · 5 ≤ 120 น. · คลิกแถวเพื่อดูราย รพ.
+        </div>
       </div>
     </div>
   </section>
@@ -326,14 +379,13 @@
           </div>
           <div class="d-flex flex-wrap align-items-center gap-2">
             <div class="btn-group btn-group-sm" role="group" aria-label="มุมมองตาราง ER" id="wtErModeSwitch">
-              <button type="button" class="btn btn-primary" data-er-mode="kpi">เกณฑ์เวลา &amp; 20-70-30</button>
-              <button type="button" class="btn btn-outline-primary" data-er-mode="severity">แยกความรุนแรง (นาที)</button>
+              <button type="button" class="btn btn-primary" data-er-mode="severity">แยกความรุนแรง (นาที)</button>
+              <button type="button" class="btn btn-outline-primary" data-er-mode="kpi">เกณฑ์เวลา &amp; 20-70-30</button>
             </div>
-            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" id="wtErExcelBtn" data-excel-table="wtErKpiTable" data-excel-title="wtErBoxTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
           </div>
         </div>
 
-        <div id="wtErViewKpi">
+        <div id="wtErViewKpi" class="d-none">
           <div class="d-flex flex-wrap align-items-center gap-1 mb-3" id="wtErKpiFilter" role="group" aria-label="กรองความรุนแรง ER">
             <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-er-filter="all">ทุกระดับ</button>
             <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-er-filter="critical">วิกฤต (1–2)</button>
@@ -343,6 +395,10 @@
           </div>
 
           <div class="row g-3 mb-3" id="wtErKpiCards"></div>
+
+          <div class="d-flex justify-content-end align-items-center mb-2">
+            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtErKpiTable" data-excel-title="wtErBoxTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+          </div>
 
           <div class="table-responsive">
             <table class="table table-hover align-middle bg-white mb-1" style="font-size: .85rem;" id="wtErKpiTable">
@@ -367,7 +423,12 @@
           </div>
         </div>
 
-        <div id="wtErViewSeverity" class="d-none">
+        <div id="wtErViewSeverity">
+          <div class="row g-3 mb-3" id="wtErSevCards"></div>
+
+          <div class="d-flex justify-content-end align-items-center mb-2">
+            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtErCompareTable" data-excel-title="wtErBoxTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+          </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle bg-white mb-1" style="font-size: .85rem;" id="wtErCompareTable">
               <thead>
@@ -488,20 +549,20 @@
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2 wt-er-only">
               <div class="btn-group btn-group-sm" role="group" aria-label="มุมมองราย รพ. ER" id="wtErHospModeSwitch">
-                <button type="button" class="btn btn-primary" data-er-hosp-mode="kpi">เกณฑ์เวลา &amp; 20-70-30</button>
-                <button type="button" class="btn btn-outline-primary" data-er-hosp-mode="severity">แยกความรุนแรง (นาที)</button>
+                <button type="button" class="btn btn-primary" data-er-hosp-mode="severity">แยกความรุนแรง (นาที)</button>
+                <button type="button" class="btn btn-outline-primary" data-er-hosp-mode="kpi">เกณฑ์เวลา &amp; 20-70-30</button>
               </div>
-              <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" id="wtErHospExcelBtn" data-excel-table="wtErKpiPeriodTable" data-excel-title="wtTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
             </div>
           </div>
           {{-- ER ราย รพ.: ปุ่มกรองความรุนแรงสำหรับโหมดเกณฑ์เวลา & 20-70-30 --}}
-          <div class="d-flex flex-wrap align-items-center gap-1 mb-2 wt-er-only" id="wtErHospFilter" role="group" aria-label="กรองความรุนแรงราย รพ.">
+          <div class="d-flex flex-wrap align-items-center gap-1 mb-2 wt-er-only d-none" id="wtErHospFilter" role="group" aria-label="กรองความรุนแรงราย รพ.">
             <button type="button" class="btn btn-sm btn-primary rounded-pill px-3" data-er-hosp-filter="all">ทุกระดับ</button>
             <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-er-hosp-filter="critical">วิกฤต (1–2)</button>
             @foreach ($wtErOrder as $lv)
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-er-hosp-filter="{{ $lv }}" data-color="{{ $wtErCards[$lv][0] }}">{{ $wtErLevels[$lv] }}</button>
             @endforeach
           </div>
+          <div class="row g-3 my-2 wt-er-only" id="wtErHospCards"></div>
           {{-- กราฟแนวโน้มกราฟเดียว ติ๊กเลือกรายการที่จะแสดง --}}
           <div class="card border-0 shadow-sm rounded-4 p-2 mb-4 mt-2 wt-chart-card wt-opd-only" style="border-top: 4px solid #2563eb !important;">
             <div class="d-flex flex-wrap justify-content-center align-items-center small pt-1" style="gap: .4rem 1.25rem;">
@@ -517,7 +578,7 @@
             <div id="wtChartTrend" style="min-height: 320px;"></div>
           </div>
           {{-- ER ราย รพ.: กราฟแนวโน้ม % ทันเกณฑ์ (โหมดเกณฑ์เวลา & 20-70-30) --}}
-          <div class="card border-0 shadow-sm rounded-4 p-2 mb-3 mt-2 wt-chart-card wt-er-only" id="wtErHospKpiChartBox" style="border-top: 4px solid #0ea5e9 !important;">
+          <div class="card border-0 shadow-sm rounded-4 p-2 mb-3 mt-2 wt-chart-card wt-er-only d-none" id="wtErHospKpiChartBox" style="border-top: 4px solid #0ea5e9 !important;">
             <div class="d-flex flex-wrap justify-content-center align-items-center small pt-1" style="gap: .4rem 1.25rem;">
               <span class="fw-bold text-secondary">แนวโน้ม % ทันเกณฑ์ (เป้า ≥ 80%):</span>
               @foreach ([['triage','คัดแยก ≤ 4 น.',true], ['doctor','พบแพทย์ตามระดับ',true], ['p20','รอแพทย์ ≤ 20 น.',false], ['p70','วินิจฉัย ≤ 70 น.',true], ['p30','ย้าย/กลับ ≤ 30 น.',false], ['p120','อยู่ ER ≤ 120 น.',true]] as [$k,$lbl,$chk])
@@ -530,7 +591,7 @@
             <div id="wtChartErKpiTrend" style="min-height: 320px;"></div>
           </div>
           {{-- ER ราย รพ.: เส้นเวลาอยู่ ER เฉลี่ยแยกตามความรุนแรง (โหมดแยกความรุนแรง) --}}
-          <div class="card border-0 shadow-sm rounded-4 p-2 mb-4 mt-2 wt-chart-card wt-er-only d-none" id="wtErHospSevChartBox" style="border-top: 4px solid #2563eb !important;">
+          <div class="card border-0 shadow-sm rounded-4 p-2 mb-4 mt-2 wt-chart-card wt-er-only" id="wtErHospSevChartBox" style="border-top: 4px solid #2563eb !important;">
             <div class="d-flex flex-wrap justify-content-center align-items-center small pt-1" style="gap: .4rem 1.25rem;">
               <span class="fw-bold text-secondary">แนวโน้มเวลาอยู่ ER เฉลี่ย (นาที):</span>
               @foreach ($wtErOrder as $lv)
@@ -547,6 +608,7 @@
             <div id="wtChartErTrend" style="min-height: 320px;"></div>
           </div>
           <div class="d-flex justify-content-end align-items-center gap-2 mb-2" id="wtExportWrap">
+            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel wt-er-only d-none" id="wtErHospExcelBtn" data-excel-table="wtErKpiPeriodTable" data-excel-title="wtTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
             <div id="wtExport"></div>
           </div>
           <div class="table-responsive" id="wtTableBox">
@@ -571,7 +633,7 @@
               </thead>
               <tbody></tbody>
             </table>
-            <table id="wtErKpiPeriodTable" class="table table-hover align-middle bg-white my-2 wt-er-only" style="font-size: .85rem;" width="100%">
+            <table id="wtErKpiPeriodTable" class="table table-hover align-middle bg-white my-2 wt-er-only d-none" style="font-size: .85rem;" width="100%">
               <thead>
                 <tr>
                   <th class="align-bottom" id="wtErKpiPeriodHead">เดือน</th>
@@ -586,7 +648,7 @@
               </thead>
               <tbody></tbody>
             </table>
-            <table id="wtErPeriodTable" class="table custom-table my-3 wt-er-only d-none" width="100%">
+            <table id="wtErPeriodTable" class="table custom-table my-3 wt-er-only" width="100%">
               <thead>
                 <tr>
                   <th class="th-grey" id="wtErPeriodHead">เดือน</th>
@@ -678,6 +740,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!v) return 'ยังไม่มีข้อมูลส่ง';
     return `${Number(v.substring(8, 10))} ${MONTHS[Number(v.substring(5, 7)) - 1]} ${Number(v.substring(0, 4)) + 543} ${v.substring(11, 16)} น.`;
   };
+  const thaiDate = d => d ? `${Number(d.substring(8, 10))} ${MONTHS[Number(d.substring(5, 7)) - 1]} ${Number(d.substring(0, 4)) + 543}` : '';
   const periodLabel = p => p.length === 7
     ? MONTHS[Number(p.substring(5, 7)) - 1] + ' ' + String(Number(p.substring(0, 4)) + 543).slice(-2)
     : Number(p.substring(8, 10)) + ' ' + MONTHS[Number(p.substring(5, 7)) - 1];
@@ -952,14 +1015,23 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function pctLineChart(id, categories, series, colors) {
+    const vals = series.flatMap(s => s.data).filter(v => v !== null && v !== undefined);
+    const lowest = vals.length ? Math.min(...vals, ER_TARGET) : 0;
+    // ปรับจุดเริ่มแกน Y ตามค่าต่ำสุด เพื่อไม่ให้เส้นไปกระจุกติดเพดานด้านบน
+    const yMin = !vals.length || lowest < 30 ? 0
+      : lowest < 50 ? 20
+      : Math.floor((lowest - 10) / 10) * 10;
+    const span = 100 - yMin;
+    const tickAmount = span <= 30 ? Math.round(span / 5) : span <= 60 ? Math.round(span / 10) : Math.round(span / 20);
     apex(id, {
       series,
       colors,
       chart: { height: 320, type: 'line', toolbar: { show: false }, animations: { enabled: false } },
+      grid: { padding: { top: 14, right: 14 } },
       stroke: { curve: 'smooth', width: 2.5 },
       markers: { size: 4 },
       xaxis: { categories },
-      yaxis: { min: 0, max: 100, labels: { formatter: v => v === null ? '' : Math.round(v) + '%' } },
+      yaxis: { min: yMin, max: 100, tickAmount, labels: { formatter: v => v === null ? '' : Math.round(v) + '%' } },
       annotations: {
         yaxis: [{
           y: ER_TARGET,
@@ -1519,8 +1591,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!row) return;
     e.preventDefault();
     if (dept() === 'ER') {
-      erHospMode = erBoxMode;
-      erHospFilter = erKpiFilter;
+      const fromTodayKpi = row.closest('#wtTodayErKpiTable') !== null;
+      erHospMode = fromTodayKpi ? 'kpi' : erBoxMode;
+      erHospFilter = fromTodayKpi ? todayErKpiFilter : erKpiFilter;
       syncErFilterButtons('wtErHospFilter', erHospFilter);
     }
     pills.find(p => p.dataset.code === row.dataset.code)?.click();
@@ -1532,6 +1605,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $id('wtErCompareTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pickHospital(e); });
   $id('wtErKpiTable').addEventListener('click', pickHospital);
   $id('wtErKpiTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pickHospital(e); });
+  $id('wtTodayErKpiTable').addEventListener('click', pickHospital);
+  $id('wtTodayErKpiTable').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pickHospital(e); });
 
   // ---------- ER แยกตามความรุนแรง ----------
   const ER_ORDER = [1, 2, 3, 4, 5, 0];
@@ -1636,8 +1711,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // ---------- เกณฑ์เวลา ER และช่วง 20-70-30 + สลับมุมมองตาราง (จังหวัดและราย รพ.) ----------
-  let erBoxMode = 'kpi'; // 'kpi' | 'severity'
-  let erHospMode = 'kpi'; // 'kpi' | 'severity'
+  let erBoxMode = 'severity'; // 'severity' | 'kpi'
+  let erHospMode = 'severity'; // 'severity' | 'kpi'
   let erHospFilter = 'all';
   const pctOf = (ok, base) => base > 0 ? 100 * ok / base : null;
   const pctClass = p => p === null ? 'text-muted' : (p >= ER_TARGET ? 'text-success' : 'text-danger');
@@ -1696,7 +1771,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const isKpi = erBoxMode === 'kpi';
     $id('wtErViewKpi').classList.toggle('d-none', !isKpi);
     $id('wtErViewSeverity').classList.toggle('d-none', isKpi);
-    $id('wtErExcelBtn').dataset.excelTable = isKpi ? 'wtErKpiTable' : 'wtErCompareTable';
     $id('wtErBoxTitle').textContent = isKpi
       ? `เกณฑ์เวลา ER และช่วง 20-70-30 ${yearName}${monthName}${dayLabel()}${erFilterLabel()}`
       : `เทียบเวลาอยู่ ER ราย รพ. ${yearName}${monthName}${dayLabel()}`;
@@ -1713,9 +1787,36 @@ document.addEventListener('DOMContentLoaded', () => {
     if (data) updateErBoxHeader();
   });
 
+  let todayErMode = 'overview'; // 'overview' | 'kpi'
+  let todayErKpiFilter = 'all';
+
+  function updateTodayErMode() {
+    const isKpi = dept() === 'ER' && todayErMode === 'kpi';
+    root.classList.toggle('wt-today-er-kpi', isKpi);
+    $id('wtTodayErModeSwitch').querySelectorAll('[data-today-er-mode]').forEach(btn => {
+      const active = btn.dataset.todayErMode === todayErMode;
+      btn.className = `btn ${active ? 'btn-primary' : 'btn-outline-primary'}`;
+    });
+  }
+
+  $id('wtTodayErModeSwitch').addEventListener('click', e => {
+    const btn = e.target.closest('[data-today-er-mode]');
+    if (!btn) return;
+    todayErMode = btn.dataset.todayErMode;
+    updateTodayErMode();
+    if (!data) return;
+    if (todayErMode === 'overview') renderToday();
+    else renderTodayErKpi();
+  });
+
   function syncErFilterButtons(containerId = 'wtErKpiFilter', current = erKpiFilter) {
-    const attr = containerId === 'wtErHospFilter' ? 'erHospFilter' : 'erFilter';
-    $id(containerId).querySelectorAll(`[data-${attr === 'erHospFilter' ? 'er-hosp-filter' : 'er-filter'}]`).forEach(btn => {
+    const meta = containerId === 'wtErHospFilter'
+      ? ['erHospFilter', 'er-hosp-filter']
+      : containerId === 'wtTodayErKpiFilter'
+        ? ['todayErFilter', 'today-er-filter']
+        : ['erFilter', 'er-filter'];
+    const [attr, dataName] = meta;
+    $id(containerId).querySelectorAll(`[data-${dataName}]`).forEach(btn => {
       const val = btn.dataset[attr];
       const active = val === current;
       btn.style.backgroundColor = '';
@@ -1734,6 +1835,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  $id('wtTodayErKpiFilter').addEventListener('click', e => {
+    const btn = e.target.closest('[data-today-er-filter]');
+    if (!btn) return;
+    todayErKpiFilter = btn.dataset.todayErFilter;
+    syncErFilterButtons('wtTodayErKpiFilter', todayErKpiFilter);
+    if (data) renderTodayErKpi();
+  });
   $id('wtErKpiFilter').addEventListener('click', e => {
     const btn = e.target.closest('[data-er-filter]');
     if (!btn) return;
@@ -1755,15 +1863,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (data && dept() === 'ER') renderErHospital();
   });
   root.querySelectorAll('input[name="wtErKpiTrend"]').forEach(el => el.addEventListener('change', () => data && dept() === 'ER' && renderErHospital()));
+  syncErFilterButtons('wtTodayErKpiFilter', todayErKpiFilter);
   syncErFilterButtons('wtErKpiFilter', erKpiFilter);
   syncErFilterButtons('wtErHospFilter', erHospFilter);
 
-  function renderErKpi() {
-    const rows = erFilterRows(data.history.er_levels || []);
-    const t = erTotal(rows);
-    $id('wtErTargetText').textContent = ER_TARGET;
-    updateErBoxHeader();
-
+  function renderErKpiCardsHtml(t, filterLabel, suffix = '', scope = 'ทั้งจังหวัด') {
     const cardItem = (label, mean, ok, base) => {
       const p = pctOf(ok, base);
       return `<div class="flex-fill text-center px-1">`
@@ -1776,7 +1880,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const triMean = t.triage_ok_base > 0 && t.triage_cnt > 0 ? t.triage_sum / t.triage_cnt : null;
     const docMean = t.doctor_ok_base > 0 && t.wait_doctor_cnt > 0 ? t.wait_doctor_sum / t.wait_doctor_cnt : null;
     const leftBox = `<div class="col-12 col-xl-4"><div class="card glass p-3 h-100" style="border-left: 5px solid #2563eb;">`
-      + `<div class="d-flex justify-content-between align-items-center mb-2"><h6 class="mb-0 fw-bold text-primary">คัดแยก &amp; พบแพทย์ · ทั้งจังหวัด</h6><span class="badge bg-light text-secondary border">เป้า ≥ ${ER_TARGET}%</span></div>`
+      + `<div class="d-flex justify-content-between align-items-center mb-2"><h6 class="mb-0 fw-bold text-primary">คัดแยก &amp; พบแพทย์ · ${scope}${suffix}</h6><span class="badge bg-light text-secondary border">เป้า ≥ ${ER_TARGET}%</span></div>`
       + `<div class="d-flex align-items-center">`
       + cardItem('คัดแยก (≤ 4 น.)', triMean, t.triage_ok_cnt, t.triage_ok_base)
       + `<div class="vr mx-1" style="opacity:.15;"></div>`
@@ -1786,8 +1890,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const seg = (label, sum, ok, base) => cardItem(label, base > 0 ? sum / base : null, ok, base);
     const rightBox = `<div class="col-12 col-xl-8"><div class="card glass p-3 h-100" style="border-left: 5px solid #0ea5e9;">`
       + `<div class="d-flex flex-wrap align-items-center justify-content-between mb-2">`
-      + `<h6 class="mb-0 fw-bold text-info">ช่วง 20-70-30 = 120 นาที</h6>`
-      + `<span class="small text-secondary">ผู้ป่วยทั้งหมด ${num(t.visit_total)} ราย${erFilterLabel()}</span></div>`
+      + `<h6 class="mb-0 fw-bold text-info">ช่วง 20-70-30 = 120 นาที${suffix}</h6>`
+      + `<span class="small text-secondary">ผู้ป่วยทั้งหมด ${num(t.visit_total)} ราย${filterLabel}</span></div>`
       + `<div class="d-flex align-items-center">`
       + seg('รอแพทย์ (≤ 20 น.)', t.p20_sum, t.p20_ok_cnt, t.p20_cnt)
       + '<div class="fs-5 text-secondary">+</div>'
@@ -1798,16 +1902,82 @@ document.addEventListener('DOMContentLoaded', () => {
       + seg('อยู่ ER (≤ 120 น.)', t.p120_sum, t.stay_ok_cnt, t.stay_ok_base)
       + '</div></div></div>';
 
-    $id('wtErKpiCards').innerHTML = leftBox + rightBox;
+    return leftBox + rightBox;
+  }
 
+  function renderTodayErKpi() {
+    const rows = erFilterRowsBy(data.today.er_levels || [], todayErKpiFilter);
+    const t = erTotal(rows);
+    const fLabel = erFilterLabelOf(todayErKpiFilter);
+    const todayStr = data.today.date ? ` (${thaiDate(data.today.date)})` : '';
+    $id('wtTodayErTargetText').textContent = ER_TARGET;
+    $id('wtTodayErKpiTitle').textContent = `เกณฑ์เวลา ER และช่วง 20-70-30 วันนี้${todayStr}${fLabel}`;
+    $id('wtTodayErKpiCards').innerHTML = renderErKpiCardsHtml(t, fLabel, ' · วันนี้');
+    $id('wtTodayErKpiTable').querySelector('tbody').innerHTML = pills.map(p =>
+      `<tr data-code="${p.dataset.code}" tabindex="0"><td><span class="fw-semibold text-dark">${hospitalName(p)}</span><br><small class="text-muted">อัปเดต: ${dateTime(data.updated[p.dataset.code])}</small></td>${erKpiCells(rows.filter(r => r.hospcode === p.dataset.code))}</tr>`
+    ).join('') + `<tr class="table-light fw-bold"><td>ทั้งจังหวัด</td>${erKpiCells(rows)}</tr>`;
+  }
+
+  function renderErKpi() {
+    const rows = erFilterRows(data.history.er_levels || []);
+    const t = erTotal(rows);
+    $id('wtErTargetText').textContent = ER_TARGET;
+    updateErBoxHeader();
+    $id('wtErKpiCards').innerHTML = renderErKpiCardsHtml(t, erFilterLabel());
     $id('wtErKpiTable').querySelector('tbody').innerHTML = pills.map(p =>
       `<tr data-code="${p.dataset.code}" tabindex="0"><td><span class="fw-semibold text-dark">${hospitalName(p)}</span></td>${erKpiCells(rows.filter(r => r.hospcode === p.dataset.code))}</tr>`
     ).join('') + `<tr class="table-light fw-bold"><td>ทั้งจังหวัด</td>${erKpiCells(rows)}</tr>`;
   }
 
+  function renderErSevCardsHtml(rows, scope = 'ทั้งจังหวัด') {
+    const all = erTotal(rows);
+    const crit = erTotal(rows.filter(r => Number(r.er_level) === 1 || Number(r.er_level) === 2));
+    const critPct = all.visit_total > 0 ? 100 * crit.visit_total / all.visit_total : null;
+    const over2h = all.stay_ok_base > 0 ? Math.max(0, all.stay_ok_base - all.stay_ok_cnt) : null;
+    const over2hPct = all.stay_ok_base > 0 ? 100 * over2h / all.stay_ok_base : null;
+    const stayMean = avg(all, 'stay');
+
+    const leftBox = `<div class="col-12 col-xl-4"><div class="card glass p-3 h-100" style="border-left: 5px solid #dc2626;">`
+      + `<div class="d-flex justify-content-between align-items-center mb-2 gap-1">`
+      + `<h6 class="mb-0 fw-bold text-danger">ภาพรวม ER · ${scope}</h6>`
+      + `<span class="badge bg-light text-secondary border">${critPct !== null ? `วิกฤต 1–2: ${num(crit.visit_total)} (${fmt(critPct)}%)` : 'ทุกระดับ'}</span></div>`
+      + `<div class="d-flex align-items-center text-center">`
+      + `<div class="flex-fill px-1"><div class="small text-secondary">ผู้ป่วย ER</div><div class="fw-bold fs-4 text-dark">${num(all.visit_total)}</div><div class="small text-secondary">ราย</div></div>`
+      + `<div class="vr mx-1" style="opacity:.15;"></div>`
+      + `<div class="flex-fill px-1"><div class="small text-secondary">อยู่ ER เฉลี่ย</div><div class="fw-bold fs-4 text-danger">${stayMean === null ? '–' : `${fmt(stayMean)} <span class="fs-6 fw-semibold">น.</span>`}</div>`
+      + `<div class="small ${over2h > 0 ? 'text-danger fw-semibold' : 'text-secondary'}">${over2h !== null ? `เกิน 2 ชม. ${num(over2h)} (${fmt(over2hPct)}%)` : (all.stay_cnt ? `จาก ${num(all.stay_cnt)} ราย` : '')}</div></div>`
+      + `<div class="vr mx-1" style="opacity:.15;"></div>`
+      + `<div class="flex-fill px-1"><div class="small text-secondary">นานสุด</div><div class="fw-bold fs-4 text-secondary">${all.stay_cnt ? duration(all.stay_max) : '–'}</div>`
+      + `<div class="small text-secondary">${all.stay_cnt ? `${fmt(all.stay_max)} น.` : ''}</div></div>`
+      + `</div></div></div>`;
+
+    const levelCols = ER_ORDER.map(lv => {
+      const t = erTotal(rows.filter(r => Number(r.er_level) === lv));
+      const mean = avg(t, 'stay');
+      const share = all.visit_total > 0 ? 100 * t.visit_total / all.visit_total : null;
+      const c = ER_COLORS[lv];
+      return `<div class="col-4 col-md-2 px-1" title="${ER_LEVELS[lv]}: เฉลี่ย ${minutesTip(mean)} · ${num(t.visit_total)} ราย (คิดเวลาได้ ${num(t.stay_cnt)} ราย)">`
+        + `<div class="small fw-bold text-truncate" style="color: ${c};">${ER_LEVELS[lv]}</div>`
+        + `<div class="fw-bold fs-4" style="color: ${c};">${mean === null ? '–' : `${fmt(mean)}<span class="fs-6 fw-semibold text-secondary"> น.</span>`}</div>`
+        + `<div class="small text-secondary">${num(t.visit_total)} ราย</div>`
+        + `<div class="text-muted" style="font-size:.72rem;">${share === null ? '' : `(${fmt(share)}%)`}</div>`
+        + `</div>`;
+    }).join('');
+
+    const rightBox = `<div class="col-12 col-xl-8"><div class="card glass p-3 h-100" style="border-left: 5px solid #2563eb;">`
+      + `<div class="d-flex flex-wrap align-items-center justify-content-between mb-2 gap-1">`
+      + `<h6 class="mb-0 fw-bold text-primary">แยกตามระดับความรุนแรง · ${scope}</h6>`
+      + `<span class="small text-secondary">เวลาอยู่ ER เฉลี่ย (นาที) · จำนวนราย (สัดส่วน)</span></div>`
+      + `<div class="row g-2 text-center align-items-center">${levelCols}</div>`
+      + `</div></div>`;
+
+    return leftBox + rightBox;
+  }
+
   function renderErCompare() {
     const rows = data.history.er_levels || [];
     updateErBoxHeader();
+    $id('wtErSevCards').innerHTML = renderErSevCardsHtml(rows);
     $id('wtDayNote').textContent = data.history.day_type === 'all' ? ''
       : data.history.holidays ? `วันหยุด = เสาร์ อาทิตย์ และวันหยุดในปฏิทิน ${num(data.history.holidays)} วัน`
         : 'ช่วงนี้ยังไม่มีวันหยุดราชการในปฏิทิน จึงแยกได้เฉพาะเสาร์ อาทิตย์';
@@ -1915,15 +2085,18 @@ document.addEventListener('DOMContentLoaded', () => {
     $id('wtErKpiPeriodTable').classList.toggle('d-none', !isKpi);
     $id('wtErPeriodTable').classList.toggle('d-none', isKpi);
     $id('wtErHospExcelBtn').classList.toggle('d-none', !isKpi);
-    $id('wtExportWrap').classList.toggle('d-none', isKpi);
+    $id('wtExport').classList.toggle('d-none', isKpi);
 
     const allRows = (data.history.er_levels || []).filter(r => r.hospcode === code);
     const rows = isKpi ? erFilterRowsBy(allRows, erHospFilter) : allRows;
     const periods = [...new Set(rows.map(r => r.period))].sort();
+    const hospScope = 'รพ.' + pill.dataset.name;
     if (isKpi) {
+      $id('wtErHospCards').innerHTML = renderErKpiCardsHtml(erTotal(rows), erFilterLabelOf(erHospFilter), '', hospScope);
       renderErKpiTrend(periods, rows);
       renderErKpiPeriodTable(periods, rows);
     } else {
+      $id('wtErHospCards').innerHTML = renderErSevCardsHtml(allRows, hospScope);
       renderErTrend(periods, allRows);
       renderErTable(periods, allRows, title);
     }
@@ -1936,16 +2109,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (clinic && !source.clinics.some(c => c.clinic_code === clinic)) clinic = '';
     data = clinicView(source);
     renderClinicControls();
-    renderToday();
     root.classList.toggle('wt-er-mode', dept() === 'ER');
+    updateTodayErMode();
+    renderToday();
     if (dept() === 'ER') {
       renderErCards();
       renderErTop();
+      renderTodayErKpi();
       renderErKpi();
       renderErCompare();
       renderErHospital();
     } else {
-      $id('wtExportWrap').classList.remove('d-none');
+      $id('wtExport').classList.remove('d-none');
       renderCompare();
       renderHospital();
     }
