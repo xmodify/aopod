@@ -1298,9 +1298,9 @@
           </div>
 
           {{-- Category Dropdown Selector --}}
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2 w-100 w-md-auto" style="max-width: 460px;">
             <label for="incomeCategorySelector" class="small fw-semibold text-secondary text-nowrap mb-0">เลือกหมวด:</label>
-            <select id="incomeCategorySelector" class="form-select form-select-sm shadow-sm" style="min-width: 280px; max-width: 380px;">
+            <select id="incomeCategorySelector" class="form-select form-select-sm shadow-sm flex-grow-1" style="min-width: 0; max-width: 380px;">
               <option value="all">ทั้งหมด (รายได้รวมทุกหมวด)</option>
               @foreach($incomeYearlyData as $catId => $cat)
                 <option value="{{ $catId }}">{{ $cat->group_name }}</option>

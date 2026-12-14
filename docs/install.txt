@@ -1,135 +1,431 @@
-################## Almalinux 9.4 (AOPOD Setup Guide) ###################
+############## AlmaLinux 9 / 10 / Rocky Linux (AOPOD Setup Guide) ##############
 
-คู่มือการติดตั้งระบบ AOPOD (Laravel 12 / PHP 8.2) บน AlmaLinux 9 
-โดยอ้างอิงโครงสร้างสิทธิ์การใช้งานแบบเดียวกับโครงการที่ผ่านการรับรองแล้ว (Apache Owner Model)
+คู่มือการติดตั้งและดูแลระบบ AOPOD (Amnatcharoen One Province One Data)
+รองรับ Laravel 12 / PHP 8.3 (แนะนำ) บน AlmaLinux 9 / 10 (Apache Owner Model + SELinux)
+
+================================================================================
+🖥️ ความต้องการของระบบเซิร์ฟเวอร์ (Server System Requirements)
+================================================================================
+[ฮาร์ดแวร์ที่แนะนำ]
+- CPU        : 4 Cores ขึ้นไป
+- RAM        : ขั้นต่ำ 8 GB (แนะนำ 16 GB สำหรับรองรับข้อมูลระดับจังหวัดและ Export รายงาน)
+- Disk       : SSD / NVMe ขั้นต่ำ 50 - 100 GB ขึ้นไป
+
+[ซอฟต์แวร์หลัก]
+- OS         : AlmaLinux 9 / 10, Rocky Linux 9 / 10, RHEL 9 / 10
+- Web Server : Apache 2.4+ (mod_rewrite, mod_proxy, mod_headers)
+- PHP        : PHP 8.3 (แนะนำ, >= 8.3.36) หรือขั้นต่ำ PHP 8.2 (>= 8.2.35)
+- Database   : MariaDB 10.6+ / 10.11+ หรือ MySQL 8.0+ (utf8mb4 / utf8mb4_unicode_ci)
+- Node.js    : Node.js 22 LTS (ปลอดภัยจากช่องโหว่ CVE-2026-105482)
+- Composer   : Composer 2.x
+
+================================================================================
+สารบัญ
+ 1. เตรียมระบบพื้นฐานและ Timezone
+ 2. ติดตั้ง Apache (httpd) + PHP 8.3 และส่วนเสริมที่จำเป็น
+ 3. ตั้งค่า PHP 8.3 สำหรับ Production & ความปลอดภัย (php.ini / php-fpm)
+ 4. ติดตั้งฐานข้อมูล MariaDB และสร้างฐานข้อมูล
+ 5. ติดตั้ง Composer และ Node.js 22 LTS
+ 6. Clone โปรเจกต์ AOPOD และกำหนดสิทธิ์ (Permissions & SELinux)
+ 7. ติดตั้ง Dependencies (Composer & Frontend Build)
+ 8. ตั้งค่าไฟล์ .env
+ 9. ติดตั้งฐานข้อมูลครั้งแรก (Migration, Seed, Admin User, Cache)
+10. ตั้งค่า Apache Web Server (Option A / Option B) + Security Hardening
+11. การตรวจสอบหลังติดตั้ง (Post-Install Checklist)
+12. ขั้นตอนการอัปเดตระบบในครั้งถัดไป (Update / Deploy)
+================================================================================
+
 
 --------------------------------------------------------------------------------
-📌 1. เตรียมระบบพื้นฐาน (ถ้ายังไม่ได้ลง)
+📌 1. เตรียมระบบพื้นฐาน (ทำในฐานะ root / sudo)
 --------------------------------------------------------------------------------
 sudo dnf update -y
-sudo dnf install -y git unzip
+sudo dnf install -y epel-release git unzip curl nano policycoreutils-python-utils
+
+# ตั้ง Timezone ของเครื่องเป็นเวลาประเทศไทย
+sudo timedatectl set-timezone Asia/Bangkok
+
 
 --------------------------------------------------------------------------------
-📌 2. ติดตั้ง Apache + PHP (Laravel 12 แนะนำ PHP >= 8.2)
+📌 2. ติดตั้ง Apache (httpd) + PHP 8.3 (REMI Repository)
 --------------------------------------------------------------------------------
-sudo dnf install -y epel-release
-sudo dnf install -y https://rpms.remirepo.net/enterprise/remi-release-9.rpm
+# หมายเหตุ: ติดตั้ง httpd ก่อนขั้นตอน chown เพื่อให้มี user "apache" ในระบบ
+# ติดตั้ง Remi Repository อัตโนมัติตามเวอร์ชัน OS (รองรับทั้ง AlmaLinux 9 และ 10)
+sudo dnf install -y https://rpms.remirepo.net/enterprise/remi-release-$(rpm -E %rhel).rpm
 
-# เปิดใช้งานโมดูล PHP 8.2 จาก REMI Repository (ต้องการ PHP >= 8.2 สำหรับ Laravel 12)
-sudo dnf module enable -y php:remi-8.2
-sudo dnf install -y php php-cli php-common php-mbstring php-xml php-bcmath php-curl php-zip php-mysqlnd php-pdo php-tokenizer php-opcache unzip git curl
+sudo dnf module reset php -y
+sudo dnf module enable -y php:remi-8.3
+
+# ติดตั้ง Apache + PHP 8.3 พร้อม Extensions ครบสำหรับ Laravel 12 และ PhpSpreadsheet
+sudo dnf install -y httpd \
+    php php-fpm php-cli php-common php-mysqlnd php-pdo \
+    php-mbstring php-xml php-bcmath php-curl php-zip \
+    php-gd php-fileinfo php-intl php-tokenizer php-opcache
+
+# ตรวจสอบเวอร์ชัน PHP (แนะนำ >= 8.3.36 เพื่อปิดช่องโหว่ PHP2Shell CVE-2026-109618 / 109619)
+php -v
+
+sudo systemctl enable --now httpd php-fpm
+
 
 --------------------------------------------------------------------------------
-📌 3. ติดตั้ง Composer
+📌 3. ตั้งค่า PHP 8.3 สำหรับ Production & ความปลอดภัย (/etc/php.d/99-aopod.ini)
 --------------------------------------------------------------------------------
+# ใช้ไฟล์แยกใน /etc/php.d/ เพื่อไม่ให้ค่าหายเวลาอัปเกรด PHP และโหลดทับ /etc/php.ini อัตโนมัติ
+sudo tee /etc/php.d/99-aopod.ini > /dev/null << 'EOF'
+; === Timezone ===
+date.timezone = Asia/Bangkok
+
+; === ความปลอดภัย (Security Hardening ตามประกาศ สกมช. / ThaiCERT & VA Scan) ===
+; ปิด session.upload_progress ป้องกันช่องโหว่ RCE CVE-2026-115560
+session.upload_progress.enabled = 0
+expose_php = Off
+short_open_tag = Off
+display_errors = Off
+display_startup_errors = Off
+log_errors = On
+allow_url_include = Off
+
+; === ประสิทธิภาพ (รองรับ Import ข้อมูล รพ. / Excel / Upgrade Structure) ===
+memory_limit = 1024M
+max_execution_time = 300
+max_input_time = 300
+max_input_vars = 5000
+post_max_size = 100M
+upload_max_filesize = 100M
+
+; === OPcache สำหรับ Production ===
+opcache.enable = 1
+opcache.memory_consumption = 256
+opcache.interned_strings_buffer = 16
+opcache.max_accelerated_files = 20000
+opcache.validate_timestamps = 1
+opcache.revalidate_freq = 2
+EOF
+
+# รีสตาร์ท PHP-FPM และ Apache เพื่อให้ค่าใหม่มีผล
+sudo systemctl restart php-fpm httpd
+
+# ตรวจสอบว่าค่าสำคัญถูกโหลดเรียบร้อยแล้ว
+php -r 'foreach(["date.timezone","memory_limit","upload_max_filesize","post_max_size","max_execution_time","expose_php","short_open_tag","session.upload_progress.enabled"] as $k) echo "$k = ".ini_get($k)."\n";'
+
+
+--------------------------------------------------------------------------------
+📌 4. ติดตั้งฐานข้อมูล MariaDB (ข้ามได้หากใช้ Database Server แยก)
+--------------------------------------------------------------------------------
+sudo dnf install -y mariadb-server
+sudo systemctl enable --now mariadb
+
+# ตั้งรหัสผ่าน root และความปลอดภัยพื้นฐาน
+sudo mysql_secure_installation
+
+# สร้างฐานข้อมูลและผู้ใช้สำหรับ AOPOD (เปลี่ยนรหัสผ่าน STRONG_PASSWORD_HERE)
+sudo mysql -u root -p << 'SQL'
+CREATE DATABASE IF NOT EXISTS aopod
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+CREATE USER IF NOT EXISTS 'aopod_user'@'localhost' IDENTIFIED BY 'STRONG_PASSWORD_HERE';
+CREATE USER IF NOT EXISTS 'aopod_user'@'127.0.0.1' IDENTIFIED BY 'STRONG_PASSWORD_HERE';
+
+GRANT ALL PRIVILEGES ON aopod.* TO 'aopod_user'@'localhost';
+GRANT ALL PRIVILEGES ON aopod.* TO 'aopod_user'@'127.0.0.1';
+FLUSH PRIVILEGES;
+SQL
+
+
+--------------------------------------------------------------------------------
+📌 5. ติดตั้ง Composer และ Node.js 22 LTS
+--------------------------------------------------------------------------------
+# 5.1 Composer 2.x
 cd /tmp
 php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');"
 php composer-setup.php
-sudo mv composer.phar /usr/local/bin/composer
+sudo mv composer.phar /usr/bin/composer
+sudo chmod +x /usr/bin/composer
+sudo ln -sf /usr/bin/composer /usr/local/bin/composer
+rm -f /tmp/composer-setup.php
 composer --version
 
+# 5.2 Node.js 22 LTS (ผ่าน NodeSource — ปลอดภัยจากช่องโหว่ CVE-2026-105482)
+curl -fsSL https://rpm.nodesource.com/setup_22.x | sudo bash -
+sudo dnf module disable nodejs -y 2>/dev/null || true
+sudo dnf install -y nodejs
+node -v && npm -v
+
+
 --------------------------------------------------------------------------------
-📌 4. Clone Project ลง /var/www/html/aopod
+📌 6. Clone โปรเจกต์ AOPOD และกำหนดสิทธิ์ (Apache Owner Model + SELinux)
 --------------------------------------------------------------------------------
 cd /var/www/html
 sudo git clone https://github.com/xmodify/aopod.git aopod
 
---------------------------------------------------------------------------------
-📌 5. ตั้ง permission ให้ Apache ใช้งานได้
---------------------------------------------------------------------------------
+# เตรียมโฟลเดอร์ Framework & Logs ให้ครบ (ป้องกัน Error: Please provide a valid cache path)
+sudo mkdir -p /var/www/html/aopod/storage/framework/{sessions,views,cache/data}
+sudo mkdir -p /var/www/html/aopod/storage/logs
+sudo mkdir -p /var/www/html/aopod/bootstrap/cache
+
+# กำหนดเจ้าของไฟล์เป็น apache:apache
 sudo chown -R apache:apache /var/www/html/aopod
-sudo chmod -R 775 /var/www/html/aopod
-sudo chmod -R 775 /var/www/html/aopod/storage
-sudo chmod -R 775 /var/www/html/aopod/bootstrap/cache
+
+# ตั้งสิทธิ์โฟลเดอร์ (ปลอดภัยและเขียน logs/cache ได้)
+sudo find /var/www/html/aopod -type d -exec chmod 755 {} \;
+sudo find /var/www/html/aopod -type f -exec chmod 644 {} \;
+sudo chmod -R 775 /var/www/html/aopod/storage /var/www/html/aopod/bootstrap/cache
+
+# อนุญาตให้ user apache รัน git ในโฟลเดอร์นี้ได้ (สำหรับปุ่ม Git Pull ในหน้า Admin)
+sudo -u apache git config --file /var/www/html/aopod/.git/config --add safe.directory /var/www/html/aopod
+
+# ตั้งค่า SELinux (แบบถาวร ไม่หายหลัง relabel/reboot)
+sudo setsebool -P httpd_can_network_connect 1
+sudo setsebool -P httpd_can_network_connect_db 1
+
+# เลือก 1 รูปแบบของ SELinux Context:
+#   [แบบที่ 1 - แนะนำหากใช้ปุ่ม Git Pull ในหน้าเว็บ Admin] ให้ Apache เขียนทับโค้ดและ .git ได้
+sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/html/aopod(/.*)?" 2>/dev/null || \
+  sudo semanage fcontext -m -t httpd_sys_rw_content_t "/var/www/html/aopod(/.*)?"
+sudo restorecon -Rv /var/www/html/aopod
+
+#   [แบบที่ 2 - ความปลอดภัยสูงสุด หากอัปเดตผ่าน Terminal เท่านั้น ไม่ใช้ปุ่ม Git Pull หน้าเว็บ]
+# sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/html/aopod/storage(/.*)?" 2>/dev/null || \
+#   sudo semanage fcontext -m -t httpd_sys_rw_content_t "/var/www/html/aopod/storage(/.*)?"
+# sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/html/aopod/bootstrap/cache(/.*)?" 2>/dev/null || \
+#   sudo semanage fcontext -m -t httpd_sys_rw_content_t "/var/www/html/aopod/bootstrap/cache(/.*)?"
+# sudo restorecon -Rv /var/www/html/aopod/storage /var/www/html/aopod/bootstrap/cache
+
 
 --------------------------------------------------------------------------------
-📌 6. ติดตั้ง Laravel dependencies
+📌 7. ติดตั้ง Dependencies (Composer & Frontend Build)
+--------------------------------------------------------------------------------
+# หมายเหตุ: ระบุ COMPOSER_HOME / npm_config_cache ไว้ที่ /tmp เพราะ user apache ไม่มี home ที่เขียนได้
+cd /var/www/html/aopod
+
+sudo -u apache env COMPOSER_HOME=/tmp/.composer \
+  /usr/local/bin/composer install --no-dev --optimize-autoloader
+
+sudo -u apache env HOME=/tmp npm_config_cache=/tmp/.npm npm ci
+sudo -u apache env HOME=/tmp npm_config_cache=/tmp/.npm npm run build
+
+
+--------------------------------------------------------------------------------
+📌 8. ตั้งค่าไฟล์ .env
 --------------------------------------------------------------------------------
 cd /var/www/html/aopod
-sudo -u apache /usr/local/bin/composer install
-
---------------------------------------------------------------------------------
-📌 7. ตั้งค่าไฟล์ .env
---------------------------------------------------------------------------------
 sudo -u apache cp .env.example .env
+sudo chmod 640 /var/www/html/aopod/.env
 sudo -u apache php artisan key:generate
-sudo nano .env
+sudo nano /var/www/html/aopod/.env
+
+# --- ตัวอย่างค่าสำคัญที่ต้องตรวจใน .env (Production) ---
+# APP_NAME=AOPOD
+# APP_ENV=production
+# APP_DEBUG=false
+# APP_URL=http://192.168.0.4/aopod       # (หรือ https://your-domain.go.th — ต้องตรงโปรโตคอล/พอร์ต/พาธจริง)
+# LOG_LEVEL=error
+#
+# DB_CONNECTION=mysql
+# DB_HOST=127.0.0.1
+# DB_PORT=3306
+# DB_DATABASE=aopod
+# DB_USERNAME=aopod_user
+# DB_PASSWORD=STRONG_PASSWORD_HERE
+#
+# SESSION_DRIVER=database
+# SESSION_LIFETIME=120
+# SESSION_HTTP_ONLY=true
+# SESSION_SECURE_COOKIE=false            # ⚠️ ใช้ HTTP ต้องเป็น false! (ใช้ HTTPS ค่อยเปลี่ยนเป็น true)
+# CACHE_STORE=file
+#
+# # MOPH Provider ID / Health ID SSO (ถ้าเปิดใช้งาน)
+# MOPH_PROVIDER_ID_ACTIVE=Y
+# MOPH_HEALTH_ID_REDIRECT_URI=https://your-domain.go.th/auth/health-id/callback
+# -----------------------------------------
+
 
 --------------------------------------------------------------------------------
-📌 8. git pull ผ่าน User (คำสั่งอัปเดตและเคลียร์แคชระบบ)
+📌 9. ติดตั้งฐานข้อมูลครั้งแรก และสร้างแคชระบบ
 --------------------------------------------------------------------------------
-sudo -u apache git -C /var/www/html/aopod reset --hard
-sudo -u apache git -C /var/www/html/aopod pull origin main
-sudo -u apache /usr/local/bin/composer install --no-dev --optimize-autoloader
-sudo -u apache rm -f /var/www/html/aopod/bootstrap/cache/*.php
-sudo -u apache php artisan optimize:clear
-	
---------------------------------------------------------------------------------
-📌 9. ตั้งค่า Apache Web Server
---------------------------------------------------------------------------------
-sudo dnf install -y httpd
-sudo systemctl enable httpd
-sudo systemctl start httpd
-
---------------------------------------------------------------------------------
-📌 10. Node.js Setup (สำหรับสร้างไฟล์ Frontend assets):
---------------------------------------------------------------------------------
-sudo dnf module reset nodejs -y
-sudo dnf module enable nodejs:20 -y
-sudo dnf install -y nodejs
 cd /var/www/html/aopod
-sudo -u apache npm install
-sudo -u apache npm run build
 
-###########################################################
-# 11. การตั้งค่าแบบ Option B (แนะนำ - เชื่อมพอร์ตเสมือนผ่าน Proxy)
-# * ป้องกันพอร์ตชนกัน: rims ใช้พอร์ต 8883, โครงการ aopod จึงใช้พอร์ต 8884 *
-###########################################################
+# 9.1 สร้างตารางทั้งหมดจากชุด Migration ฐาน 7 ไฟล์ (ใช้เฉพาะตอนติดตั้งครั้งแรก)
+sudo -u apache php artisan migrate --force
 
-1. แก้ไขไฟล์ VirtualHost ของพอร์ต 8884 (เช่น /etc/httpd/conf.d/aopod.conf):
-   Listen 8884
-   <VirtualHost *:8884>
-       ServerName 192.168.0.4
-       Alias /aopod "/var/www/html/aopod/public"
-       DocumentRoot "/var/www/html/aopod/public"
-       <Directory "/var/www/html/aopod/public">
-           Options FollowSymLinks
-           AllowOverride All
-           Require all granted
-           FallbackResource /aopod/index.php
-       </Directory>
-   </VirtualHost>
+# 9.2 ซิงก์โครงสร้างและนำเข้าข้อมูลพื้นฐาน (ipd_bed_type, budget_year, main_setting, clinic_group)
+#     จาก docs/extracted_schemas.json และ docs/default_seeds.json
+sudo -u apache php artisan tinker --execute='(new \App\Services\SchemaUpgradeService())->upgrade(function($p,$s,$st,$d){ echo "[$p%] $d\n"; });'
 
-2. แก้ไขไฟล์ Proxy (พอร์ต 80) ในไฟล์ config หลักของ Apache เพื่อชี้ลิ้งค์ภายนอก:
-   <VirtualHost *:80>
-       ServerName 192.168.0.4
+# 9.3 สร้างบัญชี Admin คนแรกสำหรับเข้าสู่ระบบจัดการข้อมูล (เปลี่ยน email/password ตามจริง)
+sudo -u apache php artisan tinker --execute='
+\App\Models\User::firstOrCreate(
+    ["email" => "admin@aopod.local"],
+    [
+        "name" => "ผู้ดูแลระบบ AOPOD",
+        "password" => \Illuminate\Support\Facades\Hash::make("ChangeMe@1234"),
+        "role" => "admin",
+        "active" => "Y",
+        "allow_death" => 1,
+        "allow_death_dashboard" => 1,
+        "allow_birth" => 1,
+        "allow_birth_dashboard" => 1,
+        "allow_aemr" => 1,
+        "allow_opoh" => 1,
+    ]
+);
+'
 
-       # แก้ไขปัญหา 404 ด้วย Location Block สำหรับ aopod
-       <Location /aopod>
-           ProxyPass http://127.0.0.1:8884/aopod
-           ProxyPassReverse http://127.0.0.1:8884/aopod
-       </Location>
-       
-       ProxyPassReverseCookiePath /aopod /aopod
-   </VirtualHost>
+# 9.4 สร้าง Symbolic Link และแคชระบบสำหรับ Production
+sudo -u apache php artisan storage:link
+sudo -u apache rm -f bootstrap/cache/*.php
+sudo -u apache php artisan optimize:clear
+sudo -u apache php artisan config:cache
+sudo -u apache php artisan route:cache
+sudo -u apache php artisan view:cache
 
-3. คำสั่งสำคัญ เพื่อไม่ให้ติด 404 (SELinux และ Firewall):
-   sudo setsebool -P httpd_can_network_connect 1
-   sudo semanage port -a -t http_port_t -p tcp 8884
-   sudo firewall-cmd --permanent --add-port=8884/tcp
-   sudo firewall-cmd --reload
-
-4. ตั้งค่าในไฟล์ .env บนเซิร์ฟเวอร์จริง:
-   APP_URL=http://192.168.0.4/aopod
-
-5. รีสตาร์ท Apache:
-   sudo systemctl restart httpd
 
 --------------------------------------------------------------------------------
-📂 ไฟล์แนบ /public/.htaccess มาตรฐานความปลอดภัยสูง:
+📌 10. ตั้งค่า Apache Web Server + Security Hardening
 --------------------------------------------------------------------------------
+
+### 10.1 ปิดการแสดงเวอร์ชัน Apache และเพิ่ม Security Headers (ผ่านเกณฑ์ VA Scan)
+sudo tee /etc/httpd/conf.d/99-security.conf > /dev/null << 'EOF'
+ServerTokens Prod
+ServerSignature Off
+
+<IfModule mod_headers.c>
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+EOF
+
+
+### 10.2 เลือกการตั้งค่า VirtualHost (Option A หรือ Option B)
+
+--- Option A: ใช้งานเป็น Domain / Root Path ตรง (เช่น https://aopod.amno.moph.go.th) ---
+สร้างไฟล์ /etc/httpd/conf.d/aopod.conf:
+
+<VirtualHost *:80>
+    ServerName aopod.amno.moph.go.th
+    DocumentRoot "/var/www/html/aopod/public"
+
+    <Directory "/var/www/html/aopod/public">
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+
+    ErrorLog /var/log/httpd/aopod_error.log
+    CustomLog /var/log/httpd/aopod_access.log combined
+</VirtualHost>
+
+
+--- Option B: เชื่อมพอร์ตเสมือนผ่าน Reverse Proxy / Subpath (/aopod) ---
+(เหมาะสำหรับเซิร์ฟเวอร์ที่มีหลายระบบ เช่น rims พอร์ต 8883, aopod พอร์ต 8884)
+
+1) สร้างไฟล์ /etc/httpd/conf.d/aopod.conf (รับเฉพาะภายในเครื่อง 127.0.0.1:8884):
+
+Listen 127.0.0.1:8884
+<VirtualHost 127.0.0.1:8884>
+    ServerName 192.168.0.4
+    Alias /aopod "/var/www/html/aopod/public"
+    DocumentRoot "/var/www/html/aopod/public"
+
+    <Directory "/var/www/html/aopod/public">
+        Options -Indexes +FollowSymLinks
+        AllowOverride All
+        Require all granted
+        FallbackResource /aopod/index.php
+    </Directory>
+
+    ErrorLog /var/log/httpd/aopod_error.log
+    CustomLog /var/log/httpd/aopod_access.log combined
+</VirtualHost>
+
+2) เพิ่ม Proxy ใน VirtualHost พอร์ต 80 (หรือ 443 หากใช้ HTTPS) ของไฟล์ config หลัก:
+
+<VirtualHost *:80>
+    ServerName 192.168.0.4
+
+    ProxyPreserveHost On
+    <Location /aopod>
+        ProxyPass http://127.0.0.1:8884/aopod
+        ProxyPassReverse http://127.0.0.1:8884/aopod
+    </Location>
+    ProxyPassReverseCookiePath /aopod /aopod
+</VirtualHost>
+
+3) เปิดสิทธิ์พอร์ต SELinux และ Firewall:
+
+sudo semanage port -a -t http_port_t -p tcp 8884 2>/dev/null || \
+  sudo semanage port -m -t http_port_t -p tcp 8884
+
+sudo firewall-cmd --permanent --add-service=http
+sudo firewall-cmd --permanent --add-service=https
+# (เปิด 8884 เพิ่มเฉพาะกรณีต้องการเรียกพอร์ต 8884 โดยตรงจากภายนอก)
+# sudo firewall-cmd --permanent --add-port=8884/tcp
+sudo firewall-cmd --reload
+
+### 10.3 ทดสอบคอนฟิกและรีสตาร์ท Apache + PHP-FPM
+sudo apachectl configtest
+sudo systemctl restart php-fpm httpd
+
+
+--------------------------------------------------------------------------------
+📌 11. ตรวจสอบหลังติดตั้ง (Post-Install Checklist)
+--------------------------------------------------------------------------------
+- เปิดหน้าเว็บหลัก: http://<SERVER_IP>/aopod/web
+- ทดสอบเข้าสู่ระบบด้วยบัญชี Admin ที่สร้างในข้อ 9.3
+- เข้าเมนู "จัดการข้อมูล > ตั้งค่าระบบ" ตรวจสอบค่า MOPH / โรงพยาบาล / กด "Upgrade Structure" เพื่อยืนยันว่าโครงสร้างตรง 100%
+- เข้าเมนู "จัดการข้อมูล > จัดการ Agent" สร้าง Token และทดสอบส่งข้อมูลจาก รพ.
+- ตรวจ Log หากพบปัญหา:
+  tail -n 100 /var/www/html/aopod/storage/logs/laravel.log
+  tail -n 100 /var/log/httpd/aopod_error.log
+  tail -n 100 /var/log/php-fpm/www-error.log
+
+
+--------------------------------------------------------------------------------
+📌 12. การอัปเดตระบบในครั้งถัดไป (Update / Deploy)
+--------------------------------------------------------------------------------
+เมื่อมีโค้ดใหม่บน GitHub ให้รันคำสั่งชุดนี้ (ไม่ต้องรัน php artisan migrate ซ้ำ):
+
+cd /var/www/html/aopod
+sudo rm -f .git/index.lock
+sudo -u apache git fetch origin
+sudo -u apache git reset --hard origin/main
+sudo -u apache env COMPOSER_HOME=/tmp/.composer \
+  /usr/local/bin/composer install --no-dev --optimize-autoloader
+sudo -u apache rm -f bootstrap/cache/*.php
+sudo -u apache php artisan optimize:clear
+sudo -u apache php artisan config:cache
+sudo -u apache php artisan route:cache
+sudo -u apache php artisan view:cache
+sudo systemctl reload php-fpm httpd
+
+# หากมีการเพิ่ม/แก้ไขตารางหรือคอลัมน์ใหม่:
+# เข้าหน้าเว็บ "จัดการข้อมูล > ตั้งค่าระบบ" แล้วกดปุ่ม "Upgrade Structure"
+# (ระบบจะซิงก์โครงสร้างและข้อมูลพื้นฐานจาก docs/extracted_schemas.json และ docs/default_seeds.json อัตโนมัติ)
+
+
+================================================================================
+📂 ไฟล์อ้างอิง: /public/.htaccess มาตรฐาน Laravel
+================================================================================
 <IfModule mod_rewrite.c>
+    <IfModule mod_negotiation.c>
+        Options -MultiViews -Indexes
+    </IfModule>
+
     RewriteEngine On
+
+    # Handle Authorization Header
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Redirect Trailing Slashes If Not A Folder
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_URI} (.+)/$
+    RewriteRule ^ %1 [L,R=301]
+
+    # Send Requests To Front Controller
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]

@@ -268,7 +268,8 @@
   /* Modal Table Compact & Sticky Header */
   .modal-tab-table-container {
     max-height: 250px;
-    overflow-y: auto;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid #f1f5f9;
     border-radius: 8px;
   }

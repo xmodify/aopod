@@ -25,7 +25,7 @@
         <div class="col-xl-4 position-relative">
             <div id="hdSide">
                 <h6 class="fw-bold" id="hdListTitle"></h6>
-                <div id="hdScroll" tabindex="0" aria-labelledby="hdListTitle">
+                <div id="hdScroll" class="table-responsive" tabindex="0" aria-labelledby="hdListTitle">
                     <table class="table table-sm align-middle bg-white mb-0">
                         <tbody id="hdList"></tbody>
                     </table>

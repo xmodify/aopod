@@ -237,7 +237,7 @@
                   <i class="fa-solid fa-truck-medical fs-4" style="color: #d32f2f;"></i>
                 </div>
               </div>
-              <div class="d-flex align-items-end gap-5">
+              <div class="d-flex flex-wrap align-items-end gap-4 gap-sm-5">
                 <div class="text-center">
                   <div class="small text-secondary">OPD</div>
                   <div class="fw-bold" style="font-size:1.5rem; color: #d32f2f;">
@@ -269,7 +269,11 @@
               </div>
               <!-- Body -->
               <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
+                <div class="d-flex justify-content-end mb-2">
+                  <button type="button" class="btn btn-success btn-sm rounded-pill px-3 refer-modal-excel" data-table="tableModalReferOut" data-title="Refer_Out_วันนี้"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+                </div>
+                <div class="table-responsive">
+                <table id="tableModalReferOut" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
                       style="background-color: #ffffff; border-radius: 0.75rem;">
                   <thead style="background-color:#d9e8fb;">
                     <tr class="text-center text-primary fw-semibold">
@@ -316,6 +320,7 @@
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
               <!-- Footer -->
               <div class="modal-footer" style="background-color:#eef4fb;">
@@ -339,7 +344,7 @@
                   <i class="fa-solid fa-truck-medical fs-4" style="color: #0d47a1;"></i>
                 </div>
               </div>
-              <div class="d-flex align-items-end gap-5">
+              <div class="d-flex flex-wrap align-items-end gap-4 gap-sm-5">
                 <div class="text-center">
                   <div class="small text-secondary">OPD</div>
                   <div class="fw-bold" style="font-size:1.5rem; color: #0d47a1;">
@@ -371,7 +376,11 @@
               </div>
               <!-- Body -->
               <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
+                <div class="d-flex justify-content-end mb-2">
+                  <button type="button" class="btn btn-success btn-sm rounded-pill px-3 refer-modal-excel" data-table="tableModalReferIn" data-title="Refer_In_วันนี้"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+                </div>
+                <div class="table-responsive">
+                <table id="tableModalReferIn" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
                       style="background-color: #ffffff; border-radius: 0.75rem;">
                   <thead style="background-color:#d9e8fb;">
                     <tr class="text-center text-primary fw-semibold">
@@ -417,6 +426,7 @@
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
               <!-- Footer -->
               <div class="modal-footer" style="background-color:#eef4fb;">
@@ -440,7 +450,7 @@
                   <i class="fa-solid fa-truck-medical fs-4" style="color: #1b5e20;"></i>
                 </div>
               </div>
-              <div class="d-flex align-items-end gap-5">
+              <div class="d-flex flex-wrap align-items-end gap-4 gap-sm-5">
                 <div class="text-center">
                   <div class="small text-secondary">ในจังหวัด</div>
                   <div class="fw-bold" style="font-size:1.5rem; color: #1b5e20;">
@@ -472,7 +482,11 @@
               </div>
               <!-- Body -->
               <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
+                <div class="d-flex justify-content-end mb-2">
+                  <button type="button" class="btn btn-success btn-sm rounded-pill px-3 refer-modal-excel" data-table="tableModalReferBack" data-title="Refer_Back_วันนี้"><i class="bi bi-file-earmark-excel"></i> Excel</button>
+                </div>
+                <div class="table-responsive">
+                <table id="tableModalReferBack" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
                       style="background-color: #ffffff; border-radius: 0.75rem;">
                   <thead style="background-color:#d9e8fb;">
                     <tr class="text-center text-primary fw-semibold">
@@ -504,6 +518,7 @@
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
               <!-- Footer -->
               <div class="modal-footer" style="background-color:#eef4fb;">
@@ -1298,6 +1313,56 @@
       // 10703
       var t10703_ref = $('#table10703_refer').DataTable({...config, buttons: [{extend:'excelHtml5', text:'<i class="bi bi-file-earmark-excel"></i> Excel', className:'btn btn-success btn-sm rounded-pill px-3', title:'ข้อมูลการส่งต่อ Refer โรงพยาบาลอำนาจเจริญ'}]});
       t10703_ref.buttons().container().appendTo('#btn-10703-refer');
+
+      // ส่งออก Excel (.xlsx) สำหรับตารางใน Modal Refer วันนี้ (รองรับ rowspan/colspan)
+      $('.refer-modal-excel').on('click', function () {
+        const tbl = document.getElementById(this.dataset.table);
+        if (!tbl || typeof JSZip === 'undefined') return;
+        const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const colName = n => { let s = ''; for (let i = n + 1; i > 0; ) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
+        const grid = [], merges = [];
+        let rowIdx = 0;
+        tbl.querySelectorAll('tr').forEach(tr => {
+          if (!grid[rowIdx]) grid[rowIdx] = [];
+          let colIdx = 0;
+          tr.querySelectorAll('th,td').forEach(cell => {
+            while (grid[rowIdx][colIdx] !== undefined) colIdx++;
+            const rs = cell.rowSpan || 1, cs = cell.colSpan || 1;
+            const text = cell.innerText.replace(/\s+/g, ' ').trim();
+            for (let r = 0; r < rs; r++) {
+              if (!grid[rowIdx + r]) grid[rowIdx + r] = [];
+              for (let c = 0; c < cs; c++) grid[rowIdx + r][colIdx + c] = (r === 0 && c === 0) ? text : '';
+            }
+            if (rs > 1 || cs > 1) merges.push(`${colName(colIdx)}${rowIdx + 1}:${colName(colIdx + cs - 1)}${rowIdx + rs}`);
+            colIdx += cs;
+          });
+          rowIdx++;
+        });
+        const xmlDecl = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>';
+        const sheetRows = grid.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
+          const ref = colName(ci) + (ri + 1);
+          const clean = String(v ?? '').replace(/,/g, '');
+          if (ri > 1 && clean !== '' && /^-?\d+(\.\d+)?$/.test(clean) && !(ci === 0 && clean.length === 5)) {
+            return `<c r="${ref}"><v>${clean}</v></c>`;
+          }
+          return `<c r="${ref}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
+        }).join('')}</row>`).join('');
+        const mergeXml = merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+        const zip = new JSZip();
+        zip.file('[Content_Types].xml', xmlDecl + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+        zip.folder('_rels').file('.rels', xmlDecl + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+        const xl = zip.folder('xl');
+        xl.file('workbook.xml', xmlDecl + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Refer" sheetId="1" r:id="rId1"/></sheets></workbook>');
+        xl.folder('_rels').file('workbook.xml.rels', xmlDecl + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+        xl.folder('worksheets').file('sheet1.xml', xmlDecl + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData>${mergeXml}</worksheet>`);
+        zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }).then(blob => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = (this.dataset.title || 'refer') + '.xlsx';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        });
+      });
     });
   </script>
 @endpush

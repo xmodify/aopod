@@ -124,24 +124,7 @@
     </div>
   </header>
 
-  <!-- แท็บหลักของหน้า -->
-  <div class="container-fluid mb-3">
-    <ul class="nav nav-tabs" role="tablist">
-      <li class="nav-item" role="presentation">
-        <button class="nav-link active fw-bold" id="tab-service" data-bs-toggle="tab" data-bs-target="#pane-service" type="button" role="tab" aria-controls="pane-service" aria-selected="true">
-          <i class="fa-solid fa-address-card me-1"></i> ข้อมูลบริการผู้ป่วยนอก
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button class="nav-link fw-bold" id="tab-waiting" data-bs-toggle="tab" data-bs-target="#pane-waiting" type="button" role="tab" aria-controls="pane-waiting" aria-selected="false">
-          <i class="fa-solid fa-clock me-1"></i> ระยะเวลารอคอย
-        </button>
-      </li>
-    </ul>
-  </div>
-
-  <div class="tab-content">
-  <div class="tab-pane show active" id="pane-service" role="tabpanel" aria-labelledby="tab-service">
+  <script>if (location.hash === '#waiting') location.replace(@json(url('web/opd/waiting')));</script>
 
   @include('layouts.partials.dashboard_zones')
   <div class="zone zone-now zone-round">
@@ -3166,13 +3149,6 @@
     </div>
   </section>
   </div>{{-- จบโซนรายงานย้อนหลัง --}}
-
-  </div>{{-- /#pane-service --}}
-
-  <div class="tab-pane" id="pane-waiting" role="tabpanel" aria-labelledby="tab-waiting">
-    @include('dashboard_opd_waiting')
-  </div>
-  </div>{{-- /.tab-content --}}
 
 <!-- แจังเตือน login--------------------------------------------------------------------------------------------------- -->
    @if($errors->any())

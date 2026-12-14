@@ -1,4 +1,70 @@
 {
+    "cache": {
+        "columns": {
+            "key": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "value": {
+                "type": "mediumtext",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "expiration": {
+                "type": "int(11)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "key"
+                ]
+            }
+        }
+    },
+    "cache_locks": {
+        "columns": {
+            "key": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "owner": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "expiration": {
+                "type": "int(11)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "key"
+                ]
+            }
+        }
+    },
     "aemr_access_logs": {
         "columns": {
             "id": {

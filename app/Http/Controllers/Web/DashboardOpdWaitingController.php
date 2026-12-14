@@ -14,6 +14,28 @@ class DashboardOpdWaitingController extends Controller
     private const STEPS = ['register', 'wait_screen', 'screen', 'wait_doctor', 'doctor', 'rx', 'lab', 'xray', 'total'];
 
     /**
+     * GET /web/opd/waiting
+     * หน้าระยะเวลารอคอย OPD | ER แยกจากหน้าข้อมูลบริการ OPD
+     */
+    public function index(Request $request)
+    {
+        $budget_year_select = DB::table('budget_year')
+            ->select('LEAVE_YEAR_ID', 'LEAVE_YEAR_NAME')
+            ->orderByDesc('LEAVE_YEAR_ID')
+            ->limit(5)
+            ->get();
+        $budget_year_now = DB::table('budget_year')
+            ->whereDate('DATE_END', '>=', date('Y-m-d'))
+            ->whereDate('DATE_BEGIN', '<=', date('Y-m-d'))
+            ->value('LEAVE_YEAR_ID');
+        $budget_year = $request->integer('budget_year')
+            ?: ($budget_year_now ?: optional($budget_year_select->first())->LEAVE_YEAR_ID);
+        $dept = strtolower((string) $request->query('dept', 'opd')) === 'er' ? 'ER' : 'OPD';
+
+        return view('dashboard_opd_waiting', compact('budget_year_select', 'budget_year', 'dept'));
+    }
+
+    /**
      * GET /web/opd/waiting-data?budget_year=2570&month=11
      * ส่งผลรวมนาทีและจำนวนราย ให้หน้าเว็บคำนวณค่าเฉลี่ยเอง (รวมหลาย รพ./หลายวันได้ถูกต้อง)
      * ไม่ระบุ month = รายเดือนทั้งปีงบ, ระบุ month = รายวันของเดือนนั้น

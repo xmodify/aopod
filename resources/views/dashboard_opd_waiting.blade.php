@@ -1,4 +1,9 @@
-{{-- แท็บระยะเวลารอคอย OPD/ER (ใช้ใน dashboard_opd) รูปแบบเดียวกับแท็บข้อมูลบริการ ข้อมูลโหลดเมื่อเปิดแท็บ --}}
+@extends('layouts.app')
+
+@section('title', ($dept ?? 'OPD') === 'ER' ? 'ระยะเวลารอคอย ER | AOPOD' : 'ระยะเวลารอคอย OPD | AOPOD')
+
+@section('content')
+{{-- หน้าระยะเวลารอคอย OPD/ER แยกจากหน้าข้อมูลบริการ OPD --}}
 @php
   // ลำดับและสีของ รพ. ตรงกับแท็บข้อมูลบริการ
   $wtHospitals = [
@@ -39,6 +44,50 @@
 @endphp
 
 <style>
+  /* === Shared OPD Table & Card Styling === */
+  .custom-table {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05) !important;
+  }
+  .custom-table thead th {
+    font-weight: 700 !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+    padding: 10px 8px !important;
+    font-size: 0.85rem !important;
+  }
+  .custom-table tbody td {
+    padding: 8px !important;
+    font-size: 0.85rem !important;
+    color: #444 !important;
+  }
+  .custom-table tbody tr:hover { background-color: #f8fbff !important; }
+  .th-blue { background: #e3f2fd !important; color: #0d47a1 !important; }
+  .th-green { background: #e8f5e9 !important; color: #1b5e20 !important; }
+  .th-orange { background: #fff3e0 !important; color: #e65100 !important; }
+  .th-purple { background: #f3e5f5 !important; color: #4a148c !important; }
+  .th-red { background: #ffebee !important; color: #b71c1c !important; }
+  .th-cyan { background: #e0f7fa !important; color: #006064 !important; }
+  .th-grey { background: #f5f5f5 !important; color: #424242 !important; }
+  .tr-total {
+    background: #f1f8ff !important;
+    font-weight: 800 !important;
+    border-top: 2px solid #0d47a1 !important;
+  }
+  .card-hover { transition: all 0.3s ease-in-out; }
+  .card-hover:hover { transform: translateY(-4px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15); }
+  .card-theme-opd { background: linear-gradient(135deg, #e3f2fd 0%, #ffffff 100%); border-left: 6px solid #1976d2 !important; }
+  .card-theme-chart { background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%); border-left: 6px solid #6c757d !important; }
+  .card-theme-dent { background: linear-gradient(135deg, #f3e5f5 0%, #ffffff 100%); border-left: 6px solid #ab47bc !important; }
+  .card-theme-phy { background: linear-gradient(135deg, #fbe9e7 0%, #ffffff 100%); border-left: 6px solid #ff7043 !important; }
+  .card-theme-anc { background: linear-gradient(135deg, #fce4ec 0%, #ffffff 100%); border-left: 6px solid #ec407a !important; }
+  .card-theme-hm { background: linear-gradient(135deg, #e0f2f1 0%, #ffffff 100%); border-left: 6px solid #26a69a !important; }
+  .card-theme-tele { background: linear-gradient(135deg, #e0f7fa 0%, #ffffff 100%); border-left: 6px solid #26c6da !important; }
+  .card-theme-oapp { background: linear-gradient(135deg, #e8f5e9 0%, #ffffff 100%); border-left: 6px solid #66bb6a !important; }
+
   #waitingTime .wt-pill.active {
     background: #fff !important;
     border-left: 5px solid var(--hosp) !important;
@@ -53,8 +102,9 @@
   #waitingTime .wt-unit { font-size: .95rem; font-weight: 600; margin: 0 .15rem; }
   #waitingTime .wt-heat { font-size: .8rem; text-align: center; white-space: nowrap; }
   #waitingTime .wt-heat thead tr:first-child th:first-child, #waitingTime .wt-heat tbody td:first-child { position: sticky; left: 0; background: #fff; text-align: left; }
-  #waitingTime .wt-heat tbody td[data-hi] { cursor: default; line-height: 1.15; padding: .28rem .35rem; vertical-align: middle; }
-  #waitingTime .wt-heat tbody td[data-hi]:hover { outline: 2px solid #2563eb; outline-offset: -2px; position: relative; z-index: 2; }
+  #waitingTime .wt-heat tbody td[data-hi] { cursor: pointer; line-height: 1.15; padding: .28rem .35rem; vertical-align: middle; }
+  #waitingTime .wt-heat tbody td[data-hi]:hover,
+  #waitingTime .wt-heat tbody td[data-hi].wt-heat-active { outline: 2px solid #2563eb; outline-offset: -2px; position: relative; z-index: 2; }
   #waitingTime .wt-heat-sub { display: block; font-size: .66rem; color: #64748b; font-weight: 400; margin-top: 1px; }
   #wtHeatTip { position: fixed; z-index: 1090; pointer-events: none; display: none; min-width: 220px; max-width: 280px; background: #0f172a; color: #f8fafc; border-radius: .6rem; padding: .55rem .75rem; font-size: .78rem; line-height: 1.45; box-shadow: 0 10px 25px rgba(15,23,42,.28); }
   #wtHeatTip .ht-head { font-weight: 700; color: #93c5fd; margin-bottom: .25rem; }
@@ -64,7 +114,7 @@
   #waitingTime [data-open], #waitingTime [data-open-er], #waitingTime .wt-compare tbody tr[data-code], #waitingTime #wtErCompareTable tbody tr[data-code], #waitingTime #wtErKpiTable tbody tr[data-code] { cursor: pointer; }
   #waitingTime:not(.wt-all) .wt-extra { display: none; }
   /* เลือก ER: การ์ดแถวล่างเปลี่ยนเป็นตามความรุนแรง */
-  #waitingTime.wt-er-mode .wt-opd-only, #waitingTime:not(.wt-er-mode) .wt-er-only { display: none; }
+  #waitingTime.wt-er-mode .wt-opd-only, #waitingTime:not(.wt-er-mode) .wt-er-only { display: none !important; }
   #waitingTime.wt-er-mode.wt-today-er-kpi .wt-today-er-overview { display: none; }
   #waitingTime:not(.wt-er-mode) #wtTodayErKpiBox, #waitingTime:not(.wt-today-er-kpi) #wtTodayErKpiBox { display: none; }
   #waitingTime #wtTodayErKpiTable tbody tr[data-code] { cursor: pointer; }
@@ -90,7 +140,51 @@
   /* แถวรวม: สีเดียวกันทั้งแถว รวมช่องชื่อที่ติดซ้าย */
   #waitingTime .wt-compare tbody tr.table-light > td, #waitingTime #wtErCompareTable tbody tr.table-light > td, #waitingTime #wtErKpiTable tbody tr.table-light > td, #waitingTime #wtErKpiPeriodTable tbody tr.table-light > td,
   #wtErTable tbody tr.table-light > td { background: #e3eefc; font-weight: 700; border-top: 2px solid #93b8ea; }
+  /* สวิตช์หลักเลือกแผนก OPD | ER เหนือโซนสถานการณ์วันนี้ (คุมทั้งหน้า) */
+  .wt-dept-switcher {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .3rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .85);
+    border: 1px solid rgba(15, 23, 42, .08);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, .06);
+  }
+  .wt-dept-switcher .wt-dept-btn {
+    border: 0;
+    border-radius: 10px;
+    padding: .5rem 1.15rem;
+    font-weight: 700;
+    font-size: .92rem;
+    color: #475569;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    cursor: pointer;
+    transition: all .2s ease;
+    white-space: nowrap;
+  }
+  .wt-dept-switcher .wt-dept-btn:hover {
+    background: rgba(15, 23, 42, .05);
+    color: #0f172a;
+  }
+  .wt-dept-switcher input[value="OPD"]:checked + .wt-dept-btn {
+    background: linear-gradient(135deg, #0d6efd 0%, #2563eb 100%);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, .28);
+  }
+  .wt-dept-switcher input[value="ER"]:checked + .wt-dept-btn {
+    background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(220, 38, 38, .28);
+  }
+
   @media (max-width: 575.98px) {
+    .wt-dept-switcher { display: flex; width: 100%; }
+    .wt-dept-switcher .wt-dept-btn { flex: 1; padding: .5rem .65rem; font-size: .86rem; }
     #waitingTime .wt-big { font-size: 1.4rem; }
     #waitingTime .wt-unit { font-size: .75rem; margin: 0 .1rem; }
     #waitingTime .card.p-3 { padding: .75rem !important; }
@@ -102,7 +196,51 @@
   }
 </style>
 
-<div id="waitingTime" data-url="{{ url('web/opd/waiting-data') }}">
+@include('layouts.partials.dashboard_zones')
+
+<div id="waitingTime" data-url="{{ url('web/opd/waiting-data') }}" @class(['wt-er-mode' => ($dept ?? 'OPD') === 'ER'])>
+
+<!-- HERO -->
+<header class="pt-4 pb-3">
+  <div class="container-fluid">
+    <div class="row g-3 align-items-center">
+      <div class="col-lg-7">
+        <div class="d-flex align-items-center gap-3">
+          <div class="bg-primary bg-opacity-10 rounded-3 p-2 d-flex align-items-center justify-content-center flex-shrink-0 wt-opd-only" style="width: 48px; height: 48px; border: 1px solid rgba(13, 110, 253, 0.2);">
+            <i class="fa-solid fa-clock fs-4 text-primary"></i>
+          </div>
+          <div class="bg-danger bg-opacity-10 rounded-3 p-2 d-flex align-items-center justify-content-center flex-shrink-0 wt-er-only" style="width: 48px; height: 48px; border: 1px solid rgba(220, 38, 38, 0.22);">
+            <i class="fa-solid fa-truck-medical fs-4 text-danger"></i>
+          </div>
+          <div>
+            <h4 class="fw-bold mb-1 wt-opd-only" style="color: #1e293b;">ระยะเวลารอคอยผู้ป่วยนอก (OPD)</h4>
+            <h4 class="fw-bold mb-1 wt-er-only" style="color: #991b1b;">ระยะเวลารอคอยห้องฉุกเฉิน (ER)</h4>
+            <p class="text-secondary small mb-0"><i class="fa-solid fa-square-poll-vertical text-green me-1"></i>Amnatcharoen One Province One Data</p>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-5 d-flex flex-wrap justify-content-lg-end align-items-center gap-3">
+        <span class="text-secondary small fw-medium">
+          วันที่ {{ \Carbon\Carbon::now()->locale('th')->isoFormat('D MMM YYYY เวลา H:mm') }} น.
+        </span>
+        <button type="button" class="btn btn-sm btn-glass-action" onclick="location.reload();">
+          <i class="bi bi-arrow-clockwise"></i> โหลดใหม่
+        </button>
+      </div>
+    </div>
+
+    {{-- สวิตช์หลัก OPD | ER คุมทั้งหน้า (สถานการณ์วันนี้ + รายงานย้อนหลัง) --}}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+      <div class="wt-dept-switcher" role="group" aria-label="เลือกแผนกระยะเวลารอคอย">
+        <input type="radio" class="btn-check" name="wtDept" id="wtDeptOpd" value="OPD" @checked(($dept ?? 'OPD') !== 'ER')>
+        <label class="wt-dept-btn" for="wtDeptOpd"><i class="fa-solid fa-user-doctor"></i> OPD ผู้ป่วยนอก</label>
+        <input type="radio" class="btn-check" name="wtDept" id="wtDeptEr" value="ER" @checked(($dept ?? 'OPD') === 'ER')>
+        <label class="wt-dept-btn" for="wtDeptEr"><i class="fa-solid fa-truck-medical"></i> ER ห้องฉุกเฉิน</label>
+      </div>
+      <span class="small text-secondary d-none d-md-inline">สลับมุมมองเพื่อดูข้อมูลทั้งสถานการณ์วันนี้และรายงานย้อนหลัง</span>
+    </div>
+  </div>
+</header>
 
   {{-- วันนี้ ------------------------------------------------------------------------------------------------------- --}}
   <div class="zone zone-now zone-round">
@@ -117,16 +255,10 @@
           <span class="text-danger ms-2" id="wtStatus" role="status"></span>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-        <div class="btn-group btn-group-sm wt-er-only" role="group" aria-label="มุมมอง ER วันนี้" id="wtTodayErModeSwitch">
-          <button type="button" class="btn btn-primary" data-today-er-mode="overview">แยกความรุนแรง</button>
-          <button type="button" class="btn btn-outline-primary" data-today-er-mode="kpi">เกณฑ์เวลา &amp; 20-70-30</button>
-        </div>
-        <div class="btn-group btn-group-sm" role="group" aria-label="แผนก">
-          <input type="radio" class="btn-check" name="wtDept" id="wtDeptOpd" value="OPD" checked>
-          <label class="btn btn-outline-primary px-3" for="wtDeptOpd">OPD</label>
-          <input type="radio" class="btn-check" name="wtDept" id="wtDeptEr" value="ER">
-          <label class="btn btn-outline-primary px-3" for="wtDeptEr">ER</label>
-        </div>
+          <div class="btn-group btn-group-sm wt-er-only" role="group" aria-label="มุมมอง ER วันนี้" id="wtTodayErModeSwitch">
+            <button type="button" class="btn btn-primary" data-today-er-mode="overview">แยกความรุนแรง</button>
+            <button type="button" class="btn btn-outline-primary" data-today-er-mode="kpi">เกณฑ์เวลา &amp; 20-70-30</button>
+          </div>
         </div>
       </div>
       <div class="small text-secondary mb-2 wt-opd-only wt-clinic-only d-none">ตัวเลข OPD คิดเฉพาะห้องตรวจที่จับคู่คลินิกแล้ว</div>
@@ -676,7 +808,21 @@
   </div>{{-- จบโซนรายงานย้อนหลัง --}}
 </div>
 
+@if($errors->any())
+  <script>
+    Swal.fire({
+      icon: 'error',
+      title: 'ผิดพลาด',
+      text: '{{ $errors->first() }}',
+      confirmButtonText: 'ตกลง'
+    });
+  </script>
+@endif
+
+@endsection
+
 @push('scripts')
+<script src="{{ asset('assets/vendor/apexcharts/apexcharts.min.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.getElementById('waitingTime');
@@ -1212,30 +1358,60 @@ document.addEventListener('DOMContentLoaded', () => {
       tipEl.style.left = Math.max(8, x) + 'px';
       tipEl.style.top = Math.max(8, y) + 'px';
     };
-    tbl.addEventListener('mousemove', e => {
-      const td = e.target.closest('td[data-hi]');
-      if (!td) { tipEl.style.display = 'none'; activeIdx = null; return; }
+    const renderTip = idx => {
+      const m = heatMeta[idx];
+      if (!m) return false;
+      const { label, t, step } = m;
+      const mainAvg = avg(t, step.key);
+      const subRows = breakdown
+        .filter(([k]) => k !== step.key && avg(t, k) !== null)
+        .map(([k, name]) => `<div class="ht-row"><span class="ht-muted">${name}</span><span>${fmt(avg(t, k))} น. <span class="ht-muted">(${num(t[k + '_cnt'])})</span></span></div>`)
+        .join('');
+      tipEl.innerHTML = `<div class="ht-head">${escapeHtml(label)}</div>`
+        + `<div class="ht-row"><span>ผู้รับบริการ</span><b>${num(t.visit_total)} ราย</b></div>`
+        + `<div class="ht-row"><span>${escapeHtml(step.label)}เฉลี่ย</span><b>${minutesTip(mainAvg)}</b></div>`
+        + `<div class="ht-muted">คิดเวลาเฉลี่ยจาก ${num(t[step.key + '_cnt'])} ${unitOf(step.key)}</div>`
+        + (subRows ? `<div class="ht-sep"></div>${subRows}` : '');
+      return true;
+    };
+    let pinnedTd = null;
+    const hideTip = () => {
+      tipEl.style.display = 'none';
+      activeIdx = null;
+      if (pinnedTd) { pinnedTd.classList.remove('wt-heat-active'); pinnedTd = null; }
+    };
+    const showAt = (td, clientX, clientY) => {
       const idx = Number(td.dataset.hi);
       if (idx !== activeIdx) {
+        if (!renderTip(idx)) { hideTip(); return; }
         activeIdx = idx;
-        const m = heatMeta[idx];
-        if (!m) { tipEl.style.display = 'none'; return; }
-        const { label, t, step } = m;
-        const mainAvg = avg(t, step.key);
-        const subRows = breakdown
-          .filter(([k]) => k !== step.key && avg(t, k) !== null)
-          .map(([k, name]) => `<div class="ht-row"><span class="ht-muted">${name}</span><span>${fmt(avg(t, k))} น. <span class="ht-muted">(${num(t[k + '_cnt'])})</span></span></div>`)
-          .join('');
-        tipEl.innerHTML = `<div class="ht-head">${escapeHtml(label)}</div>`
-          + `<div class="ht-row"><span>ผู้รับบริการ</span><b>${num(t.visit_total)} ราย</b></div>`
-          + `<div class="ht-row"><span>${escapeHtml(step.label)}เฉลี่ย</span><b>${minutesTip(mainAvg)}</b></div>`
-          + `<div class="ht-muted">คิดเวลาเฉลี่ยจาก ${num(t[step.key + '_cnt'])} ${unitOf(step.key)}</div>`
-          + (subRows ? `<div class="ht-sep"></div>${subRows}` : '');
-        tipEl.style.display = 'block';
       }
-      position(e);
+      tipEl.style.display = 'block';
+      position({ clientX, clientY });
+    };
+    tbl.addEventListener('mousemove', e => {
+      if (pinnedTd) return;
+      const td = e.target.closest('td[data-hi]');
+      if (!td) { hideTip(); return; }
+      showAt(td, e.clientX, e.clientY);
     });
-    tbl.addEventListener('mouseleave', () => { tipEl.style.display = 'none'; activeIdx = null; });
+    tbl.addEventListener('mouseleave', () => { if (!pinnedTd) hideTip(); });
+    // รองรับการแตะดูรายละเอียดบนมือถือ / iPad
+    tbl.addEventListener('click', e => {
+      const td = e.target.closest('td[data-hi]');
+      if (!td) { hideTip(); return; }
+      if (pinnedTd === td) { hideTip(); return; }
+      if (pinnedTd) pinnedTd.classList.remove('wt-heat-active');
+      pinnedTd = td;
+      td.classList.add('wt-heat-active');
+      const r = td.getBoundingClientRect();
+      showAt(td, r.left + r.width / 2, r.bottom);
+    });
+    document.addEventListener('click', e => {
+      if (pinnedTd && !tbl.contains(e.target)) hideTip();
+    });
+    tbl.closest('.table-responsive')?.addEventListener('scroll', () => { if (pinnedTd) hideTip(); }, { passive: true });
+    window.addEventListener('scroll', () => { if (pinnedTd) hideTip(); }, { passive: true });
   })();
 
   function renderTable(periods, byPeriod, all, title) {
@@ -2152,7 +2328,22 @@ document.addEventListener('DOMContentLoaded', () => {
     pills.forEach(p => p.classList.toggle('active', p === pill));
     if (data) renderHospitalPanel();
   }));
-  root.querySelectorAll('input[name="wtDept"]').forEach(el => el.addEventListener('change', render));
+  const syncDeptState = () => {
+    const isEr = dept() === 'ER';
+    root.classList.toggle('wt-er-mode', isEr);
+    document.title = isEr ? 'ระยะเวลารอคอย ER | AOPOD' : 'ระยะเวลารอคอย OPD | AOPOD';
+    const url = new URL(location.href);
+    url.searchParams.set('dept', isEr ? 'er' : 'opd');
+    history.replaceState(null, '', url.pathname + '?' + url.searchParams.toString() + url.hash);
+    document.querySelectorAll('[data-wt-nav]').forEach(el => {
+      el.classList.toggle('active', el.dataset.wtNav === (isEr ? 'er' : 'opd'));
+    });
+  };
+  root.querySelectorAll('input[name="wtDept"]').forEach(el => el.addEventListener('change', () => {
+    syncDeptState();
+    if (source) render();
+  }));
+  syncDeptState();
   $id('wtDayType').addEventListener('change', () => load());
   root.querySelectorAll('input[name="wtTrend"]').forEach(el => el.addEventListener('change', () => data && renderHospital()));
   root.querySelectorAll('input[name="wtErTrend"]').forEach(el => el.addEventListener('change', () => data && renderErHospital()));
@@ -2160,18 +2351,9 @@ document.addEventListener('DOMContentLoaded', () => {
   root.querySelectorAll('input[name="wtTodayStep"]').forEach(el => el.addEventListener('change', () => data && renderTodayHours()));
   $id('wtFilter').addEventListener('submit', e => { e.preventDefault(); load(); });
 
-  const tabButton = document.getElementById('tab-waiting');
-  const isOpen = () => tabButton.classList.contains('active');
-  tabButton.addEventListener('shown.bs.tab', () => { history.replaceState(null, '', '#waiting'); load(); });
-  document.getElementById('tab-service').addEventListener('shown.bs.tab', () => history.replaceState(null, '', location.pathname + location.search));
-
-  // อัปเดตข้อมูลทุก 5 นาทีเฉพาะเมื่อเปิดแท็บนี้อยู่
-  setInterval(() => { if (isOpen() && !document.hidden) load(); }, 5 * 60 * 1000);
-
-  // เปิดแท็บหลังหน้าโหลดครบ เพื่อให้กราฟของแท็บแรกวาดเสร็จก่อน
-  if (location.hash === '#waiting') {
-    window.addEventListener('load', () => bootstrap.Tab.getOrCreateInstance(tabButton).show());
-  }
+  // โหลดข้อมูลทันทีเมื่อเปิดหน้า และอัปเดตอัตโนมัติทุก 5 นาทีเมื่อหน้ายังเปิดอยู่
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 5 * 60 * 1000);
 });
 </script>
 @endpush

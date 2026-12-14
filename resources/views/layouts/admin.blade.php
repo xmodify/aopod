@@ -174,6 +174,18 @@
       }
     }
 
+    @media (max-width: 1199.98px) {
+      body {
+        background-attachment: scroll;
+      }
+    }
+
+    @supports (-webkit-touch-callout: none) {
+      body {
+        background-attachment: scroll;
+      }
+    }
+
     @media (max-width: 575.98px) {
       .topbar h4 {
         font-size: 1.1rem;
@@ -184,6 +196,9 @@
       }
       .topbar {
         padding: 0 0.75rem;
+      }
+      .glass-card {
+        padding: 1rem;
       }
     }
 

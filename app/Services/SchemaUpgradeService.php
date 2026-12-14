@@ -278,7 +278,7 @@ class SchemaUpgradeService
         $onProgress(70, 1, 'ขั้นตอนที่ 1/2: ตรวจสอบและอัปเกรดโครงสร้างตารางระบบทั้งหมด...', $detailStep1, $changes, []);
 
         // Start Step 2
-        $onProgress(75, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐาน (ipd_bed_type, budget_year, main_setting)...', 'กำลังเริ่มนำเข้าข้อมูลพื้นฐาน...', $changes, []);
+        $onProgress(75, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐาน (ipd_bed_type, budget_year, main_setting, clinic_group)...', 'กำลังเริ่มนำเข้าข้อมูลพื้นฐาน...', $changes, []);
 
         // 4. Seeding Default Data
         $seedsPath = base_path('docs/default_seeds.json');
@@ -299,7 +299,7 @@ class SchemaUpgradeService
             $totalBeds = count($bedTypes);
             foreach ($bedTypes as $index => $row) {
                 $subPercent = 75 + (int)(($index / $totalBeds) * 8); // 75% to 83%
-                $onProgress($subPercent, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐาน (ipd_bed_type, budget_year, main_setting)...', "กำลังซิงค์ข้อมูลประเภทเตียง: {$row['bed_name']}...", $changes, []);
+                $onProgress($subPercent, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐาน (ipd_bed_type, budget_year, main_setting, clinic_group)...', "กำลังซิงค์ข้อมูลประเภทเตียง: {$row['bed_name']}...", $changes, []);
                 
                 DB::table('ipd_bed_type')->updateOrInsert(
                     ['bed_code' => $row['bed_code']],
@@ -315,7 +315,7 @@ class SchemaUpgradeService
             $totalYears = count($budgetYears);
             foreach ($budgetYears as $index => $row) {
                 $subPercent = 83 + (int)(($index / $totalYears) * 8); // 83% to 91%
-                $onProgress($subPercent, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐาน (ipd_bed_type, budget_year, main_setting)...', "กำลังซิงค์ข้อมูลปีงบประมาณ: {$row['LEAVE_YEAR_NAME']}...", $changes, []);
+                $onProgress($subPercent, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐาน (ipd_bed_type, budget_year, main_setting, clinic_group)...', "กำลังซิงค์ข้อมูลปีงบประมาณ: {$row['LEAVE_YEAR_NAME']}...", $changes, []);
                 
                 DB::table('budget_year')->updateOrInsert(
                     ['LEAVE_YEAR_ID' => $row['LEAVE_YEAR_ID']],

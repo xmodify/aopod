@@ -65,6 +65,105 @@
       transition: all 0.3s ease-in-out !important;
       padding: 0.5rem 2.5rem !important;
     }
+
+    @media (max-width: 1199.98px) {
+      body {
+        background-attachment: scroll;
+      }
+      .navbar-glass-container {
+        padding: 0.5rem 1.25rem !important;
+      }
+    }
+
+    @media (max-width: 767.98px) {
+      .navbar-glass-container {
+        padding: 0.5rem 0.85rem !important;
+        border-radius: 0 0 16px 16px !important;
+      }
+    }
+
+    @supports (-webkit-touch-callout: none) {
+      body {
+        background-attachment: scroll;
+      }
+    }
+
+    /* === OPD Dropdown Menu === */
+    .nav-item-dropdown {
+      position: relative;
+    }
+    .nav-dropdown-menu {
+      border-radius: 16px !important;
+      border: 1px solid rgba(16, 185, 129, 0.18) !important;
+      background: rgba(255, 255, 255, 0.96) !important;
+      backdrop-filter: blur(16px);
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12) !important;
+      padding: 0.45rem !important;
+      min-width: 270px;
+      margin-top: 0.35rem !important;
+    }
+    .nav-dropdown-item {
+      border-radius: 12px !important;
+      padding: 0.6rem 0.75rem !important;
+      display: flex !important;
+      align-items: center;
+      gap: 0.7rem;
+      color: #1e293b !important;
+      text-decoration: none;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .nav-dropdown-item:hover,
+    .nav-dropdown-item:focus {
+      background: rgba(16, 185, 129, 0.09) !important;
+      color: #059669 !important;
+    }
+    .nav-dropdown-item.active {
+      background: rgba(16, 185, 129, 0.12) !important;
+      color: #047857 !important;
+      font-weight: 600;
+    }
+    .nav-dropdown-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 0.95rem;
+    }
+    .nav-dropdown-desc {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 400;
+      color: #64748b;
+      line-height: 1.25;
+      margin-top: 1px;
+    }
+    @media (hover: hover) and (pointer: fine) and (min-width: 1200px) {
+      .nav-item-dropdown::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 100%;
+        height: 10px;
+      }
+      .nav-item-dropdown:hover > .nav-dropdown-menu {
+        display: block;
+      }
+    }
+    @media (max-width: 1199.98px) {
+      .nav-item-dropdown {
+        width: 100%;
+      }
+      .nav-dropdown-menu {
+        min-width: 100%;
+        box-shadow: none !important;
+        background: rgba(248, 250, 252, 0.9) !important;
+        margin-top: 0.25rem !important;
+      }
+    }
     
     .nav-menu-link {
       color: #475569 !important;
@@ -377,9 +476,51 @@
                       <i class="fa-solid fa-bed-pulse fs-5" style="color: #f43f5e;"></i> IPD
                   </a>
         
-<a class="nav-menu-link {{ Request::is('web/opd') ? 'active-opd' : '' }}" href="{{ url('web/opd') }}">
-                      <i class="fa-solid fa-address-card fs-5" style="color: #10b981;"></i> OPD
-                  </a>
+                  @php
+                      $isWaitingPage = Request::is('web/opd/waiting*');
+                      $isWaitingEr = $isWaitingPage && strtolower((string) request('dept', 'opd')) === 'er';
+                      $isWaitingOpd = $isWaitingPage && !$isWaitingEr;
+                  @endphp
+                  <div class="dropdown nav-item-dropdown">
+                      <a class="nav-menu-link dropdown-toggle {{ Request::is('web/opd*') ? 'active-opd' : '' }}" href="#" role="button" id="opdNavDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                          <i class="fa-solid fa-address-card fs-5" style="color: #10b981;"></i> OPD/ER
+                      </a>
+                      <ul class="dropdown-menu nav-dropdown-menu" aria-labelledby="opdNavDropdown">
+                          <li>
+                              <a class="dropdown-item nav-dropdown-item {{ Request::is('web/opd') ? 'active' : '' }}" href="{{ url('web/opd') }}">
+                                  <span class="nav-dropdown-icon" style="background: rgba(16, 185, 129, 0.12); color: #059669;">
+                                      <i class="fa-solid fa-address-card"></i>
+                                  </span>
+                                  <span>
+                                      <span class="d-block fw-semibold">ข้อมูลบริการ OPD</span>
+                                      <span class="nav-dropdown-desc">ปริมาณผู้ป่วยนอก แยกสิทธิ และคลินิก</span>
+                                  </span>
+                              </a>
+                          </li>
+                          <li>
+                              <a class="dropdown-item nav-dropdown-item {{ $isWaitingOpd ? 'active' : '' }}" data-wt-nav="opd" href="{{ url('web/opd/waiting?dept=opd') }}">
+                                  <span class="nav-dropdown-icon" style="background: rgba(13, 110, 253, 0.12); color: #0d6efd;">
+                                      <i class="fa-solid fa-clock"></i>
+                                  </span>
+                                  <span>
+                                      <span class="d-block fw-semibold">ระยะเวลารอคอย OPD</span>
+                                      <span class="nav-dropdown-desc">เวลารอคอยรายขั้นตอน แยกคลินิก</span>
+                                  </span>
+                              </a>
+                          </li>
+                          <li>
+                              <a class="dropdown-item nav-dropdown-item {{ $isWaitingEr ? 'active' : '' }}" data-wt-nav="er" href="{{ url('web/opd/waiting?dept=er') }}">
+                                  <span class="nav-dropdown-icon" style="background: rgba(239, 68, 68, 0.12); color: #dc2626;">
+                                      <i class="fa-solid fa-truck-medical"></i>
+                                  </span>
+                                  <span>
+                                      <span class="d-block fw-semibold">ระยะเวลารอคอย ER</span>
+                                      <span class="nav-dropdown-desc">เวลารอคอยตามความรุนแรง และ KPI ห้องฉุกเฉิน</span>
+                                  </span>
+                              </a>
+                          </li>
+                      </ul>
+                  </div>
         
                   <a class="nav-menu-link {{ Request::is('web/refer') ? 'active-refer-cust' : '' }}" href="{{ url('web/refer') }}">
                       <i class="fa-solid fa-truck-medical fs-5" style="color: #ef4444;"></i> Refer

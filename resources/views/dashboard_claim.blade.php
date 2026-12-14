@@ -269,7 +269,7 @@
                   <i class="bi bi-file-earmark-medical fs-4 text-primary"></i>
                 </div>
               </div>
-              <div class="d-flex align-items-end gap-4">
+              <div class="d-flex flex-wrap align-items-end gap-3 gap-sm-4">
                 <div class="text-end">
                   <div class="small text-secondary text-center">Visit</div>
                   <div class="fw-bold" style="font-size:1.5rem;">
@@ -317,7 +317,9 @@
 
               <!-- Body -->
               <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
+                <div class="d-flex justify-content-end mb-2" id="btn-modal-ppfs"></div>
+                <div class="table-responsive">
+                <table id="tableModalPpfs" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
                       style="background-color: #ffffff; border-radius: 0.75rem;">
                   <thead style="background-color:#d9e8fb;">
                     <tr class="text-center text-primary fw-semibold">
@@ -347,6 +349,7 @@
                     @endforeach
                   </tbody>
                 </table>
+                </div>
               </div>
               <!-- Footer -->
               <div class="modal-footer" style="background-color:#eef4fb;">
@@ -370,7 +373,7 @@
                   <i class="bi bi-clipboard2-pulse fs-4 text-success"></i>
                 </div>
               </div>
-              <div class="d-flex align-items-end gap-4">
+              <div class="d-flex flex-wrap align-items-end gap-3 gap-sm-4">
                 <div class="text-end">
                   <div class="small text-secondary text-center">visit</div>
                   <div class="fw-bold " style="font-size:1.5rem;">
@@ -418,7 +421,9 @@
 
               <!-- Body -->
               <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
+                <div class="d-flex justify-content-end mb-2" id="btn-modal-cr"></div>
+                <div class="table-responsive">
+                <table id="tableModalCr" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
                       style="background-color: #ffffff; border-radius: 0.75rem;">
                   <thead style="background-color:#d9e8fb;">
                     <tr class="text-center text-primary fw-semibold">
@@ -448,6 +453,7 @@
                     @endforeach
                   </tbody>
                 </table>
+                </div>
               </div>
               <!-- Footer -->
               <div class="modal-footer" style="background-color:#eef4fb;">
@@ -471,7 +477,7 @@
                   <i class="fa-solid fa-leaf fs-4 text-warning"></i>
                 </div>
               </div>
-              <div class="d-flex align-items-end gap-4">
+              <div class="d-flex flex-wrap align-items-end gap-3 gap-sm-4">
                 <div class="text-end">
                   <div class="small text-secondary text-center">visit</div>
                   <div class="fw-bold" style="font-size:1.5rem;">
@@ -519,7 +525,9 @@
 
               <!-- Body -->
               <div class="modal-body py-3">
-                <table class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
+                <div class="d-flex justify-content-end mb-2" id="btn-modal-herb"></div>
+                <div class="table-responsive">
+                <table id="tableModalHerb" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
                       style="background-color: #ffffff; border-radius: 0.75rem;">
                   <thead style="background-color:#d9e8fb;">
                     <tr class="text-center text-primary fw-semibold">
@@ -549,6 +557,7 @@
                     @endforeach
                   </tbody>
                 </table>
+                </div>
               </div>
 
               <!-- Footer -->
@@ -1608,6 +1617,30 @@
           const herbClaim = data.map(item => parseFloat(item.inc_herb_claim) || 0);
           const herbReceive = data.map(item => parseFloat(item.inc_herb_receive) || 0);
           createClaimChart(`chart_${hosp.id}_herb`, months, herbClaim, herbReceive, colors);
+        }
+      });
+
+      // ปุ่มส่งออก Excel สำหรับตารางใน Modal วันนี้
+      [
+        { table: '#tableModalPpfs', btn: '#btn-modal-ppfs', title: 'PP_Fee_Schedule_วันนี้' },
+        { table: '#tableModalCr', btn: '#btn-modal-cr', title: 'UC_บริการเฉพาะ_CR_วันนี้' },
+        { table: '#tableModalHerb', btn: '#btn-modal-herb', title: 'UC_สมุนไพร_32_รายการ_วันนี้' },
+      ].forEach(cfg => {
+        if ($(cfg.table).length) {
+          const dt = $(cfg.table).DataTable({
+            dom: 'rt',
+            ordering: false,
+            paging: false,
+            info: false,
+            lengthChange: false,
+            buttons: [{
+              extend: 'excelHtml5',
+              text: '<i class="bi bi-file-earmark-excel"></i> Excel',
+              className: 'btn btn-success btn-sm rounded-pill px-3',
+              title: cfg.title
+            }]
+          });
+          dt.buttons().container().appendTo(cfg.btn);
         }
       });
     });
