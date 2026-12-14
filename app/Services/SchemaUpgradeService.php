@@ -383,6 +383,14 @@ class SchemaUpgradeService
             $seedsSummary[] = 'clinic_group (' . count($seeds['clinic_group']) . ' รายการ)';
         }
 
+        // Import opoh_specialties (เฉพาะตอนตารางยังว่าง เพื่อไม่ทับสาขาที่ผู้ดูแลปรับแก้เอง)
+        if (!empty($seeds['opoh_specialties']) && Schema::hasTable('opoh_specialties') && !DB::table('opoh_specialties')->exists()) {
+            foreach ($seeds['opoh_specialties'] as $row) {
+                DB::table('opoh_specialties')->insert($row + ['created_at' => now(), 'updated_at' => now()]);
+            }
+            $seedsSummary[] = 'opoh_specialties (' . count($seeds['opoh_specialties']) . ' รายการ)';
+        }
+
         // Complete Step 2 & Finish
         $onProgress(100, 2, 'ขั้นตอนที่ 2/2: นำเข้า/ซิงค์ข้อมูลพื้นฐานสำเร็จ', 'นำเข้าข้อมูลพื้นฐานสำเร็จ', $changes, $seedsSummary);
     }

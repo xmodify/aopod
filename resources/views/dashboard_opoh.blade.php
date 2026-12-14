@@ -130,17 +130,45 @@
     font-size: 0.75rem;
     font-weight: 800;
   }
+
+  /* === Active Tab Colors (override global .nav-pills .nav-link !important) === */
+  #opohServiceTabs .nav-link {
+    margin-bottom: 0 !important;
+  }
+  #opohServiceTabs #pills-opd-tab.active {
+    background: linear-gradient(135deg, #0d6efd 0%, #2563eb 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28) !important;
+  }
+  #opohServiceTabs #pills-ipd-tab.active {
+    background: linear-gradient(135deg, #dc2626 0%, #ef4444 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28) !important;
+  }
+  #opohServiceTabs #pills-op-tab.active {
+    background: linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.28) !important;
+  }
+  #opohServiceTabs #pills-income-tab.active {
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28) !important;
+  }
 </style>
 
 <div class="container-fluid px-3 px-xl-5 py-4">
 
-  {{-- ==================== GLOBAL HEADER: 3 แท็บ (ซ้าย) + ตัวกรองช่วงเวลา (ขวา) แถวเดียวกัน ==================== --}}
+  {{-- ==================== GLOBAL HEADER: 4 แท็บ KPI (ซ้าย) + ตัวกรองช่วงเวลา (ขวา) ==================== --}}
   <div class="opoh-glass-card px-3 py-2.5 mb-4 shadow-sm">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-      
-      {{-- ฝั่งซ้าย: 3 แท็บเรียงเป็นแถวเดียวกัน ไม่ตกบรรทัด --}}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      {{-- ฝั่งซ้าย: 4 แท็บ KPI --}}
       <div class="d-flex align-items-center" style="min-width: 0; max-width: 100%;">
-        <ul class="nav nav-pills gap-2 flex-nowrap overflow-auto pb-1" style="max-width: 100%; scrollbar-width: thin;" id="opohServiceTabs" role="tablist">
+        <ul class="nav nav-pills gap-2 flex-nowrap overflow-auto py-0.5 mb-0" style="max-width: 100%; scrollbar-width: thin;" id="opohServiceTabs" role="tablist">
           <li class="nav-item" role="presentation">
             <button class="nav-link {{ $active_tab === 'opd' ? 'active' : '' }} px-3 py-1.5 rounded-pill fw-bold d-flex align-items-center gap-1.5 text-nowrap" id="pills-opd-tab" data-bs-toggle="pill" data-bs-target="#pills-opd" type="button" role="tab" aria-controls="pills-opd" aria-selected="{{ $active_tab === 'opd' ? 'true' : 'false' }}">
               <i class="fa-solid fa-stethoscope"></i>
@@ -172,13 +200,13 @@
         </ul>
       </div>
 
-      {{-- ฝั่งขวา: Global Filter Controls แถวเดียวเรียบเนียน --}}
+      {{-- ฝั่งขวา: Global Filter Controls เกาะกลุ่มติดกัน ไม่แยกห่าง --}}
       <form method="GET" action="{{ route('web.opoh') }}" id="opohFilterForm" class="d-flex align-items-center flex-wrap gap-2 mb-0 ms-auto">
         <input type="hidden" name="active_tab" id="active_tab" value="{{ $active_tab }}">
         <input type="hidden" name="filter_type" id="filter_type" value="{{ $filter_type }}">
 
         {{-- เลือกปีงบ --}}
-        <div style="width: 170px; max-width: 100%;">
+        <div style="width: 165px; max-width: 100%;">
           <select name="budget_year" id="budget_year_select" class="form-select form-select-sm shadow-sm" title="ปีงบประมาณ">
             @foreach($budget_year_select as $by)
               <option value="{{ $by->LEAVE_YEAR_ID }}" {{ $budget_year == $by->LEAVE_YEAR_ID ? 'selected' : '' }}>
@@ -208,24 +236,23 @@
           <span>ค้นหา</span>
         </button>
 
-        <a href="{{ route('web.opoh', ['budget_year' => $budget_year, 'filter_type' => 'week', 'active_tab' => $active_tab]) }}" class="btn btn-sm btn-outline-secondary px-2 py-1.5 rounded-3" title="คืนค่าเริ่มต้น">
+        <a href="{{ route('web.opoh', ['budget_year' => $budget_year, 'filter_type' => 'fiscal', 'active_tab' => $active_tab]) }}" class="btn btn-sm btn-outline-secondary px-2 py-1.5 rounded-3" title="คืนค่าเริ่มต้น (ทั้งปีงบประมาณ)">
           <i class="fa-solid fa-rotate-left"></i>
         </a>
 
-        {{-- Quick Presets (ปุ่มลัดสัปดาห์นี้ / เดือนนี้ / ทั้งปี) ต่อท้ายในแถวเดียวกัน --}}
+        {{-- Quick Presets (ทั้งปีงบ / เดือนนี้ / สัปดาห์นี้) ติดกับช่องวันที่ --}}
         <div class="d-flex align-items-center gap-1 border-start ps-2 ms-1">
-          <button type="button" class="btn btn-sm btn-outline-primary btn-quick-range {{ $filter_type === 'week' ? 'active' : '' }}" data-range="week" style="font-size: 0.76rem; padding: 3px 8px;">
-            สัปดาห์นี้
+          <button type="button" class="btn btn-sm btn-outline-primary btn-quick-range {{ $filter_type === 'fiscal' ? 'active' : '' }}" data-range="fiscal" style="font-size: 0.76rem; padding: 3px 8px;">
+            ทั้งปีงบ {{ $budget_year }}
           </button>
           <button type="button" class="btn btn-sm btn-outline-primary btn-quick-range {{ $filter_type === 'month' ? 'active' : '' }}" data-range="month" style="font-size: 0.76rem; padding: 3px 8px;">
             เดือนนี้
           </button>
-          <button type="button" class="btn btn-sm btn-outline-primary btn-quick-range {{ $filter_type === 'fiscal' ? 'active' : '' }}" data-range="fiscal" style="font-size: 0.76rem; padding: 3px 8px;">
-            ทั้งปีงบ {{ $budget_year }}
+          <button type="button" class="btn btn-sm btn-outline-primary btn-quick-range {{ $filter_type === 'week' ? 'active' : '' }}" data-range="week" style="font-size: 0.76rem; padding: 3px 8px;">
+            สัปดาห์นี้
           </button>
         </div>
       </form>
-
     </div>
   </div>
 
@@ -270,6 +297,7 @@
           @foreach($specialties as $code => $spec)
           @php
             $val = $specialtyStats[$code] ?? 0;
+            $pct = $sumCumulative > 0 ? ($val / $sumCumulative) * 100 : 0;
           @endphp
           <div class="col-6 col-md-4 col-xl">
             <div class="opoh-stat-card p-3 h-100 position-relative overflow-hidden shadow-sm">
@@ -279,14 +307,17 @@
                 </span>
                 <i class="fa-solid {{ $spec['icon'] }} fs-4 ms-2" style="color: {{ $spec['color'] }}; opacity: 0.85;"></i>
               </div>
-              <div class="d-flex align-items-baseline gap-1 mt-1">
-                <h3 class="fw-bolder mb-0 text-dark" style="color: {{ $spec['color'] }} !important;">
-                  {{ number_format($val) }}
-                </h3>
-                <span class="text-muted" style="font-size: 0.75rem;">ครั้ง</span>
+              <div class="d-flex align-items-baseline justify-content-between gap-1 mt-1">
+                <div class="d-flex align-items-baseline gap-1">
+                  <h3 class="fw-bolder mb-0 text-dark" style="color: {{ $spec['color'] }} !important;">
+                    {{ number_format($val) }}
+                  </h3>
+                  <span class="text-muted" style="font-size: 0.75rem;">ครั้ง</span>
+                </div>
+                <span class="fw-semibold" style="font-size: 0.74rem; color: {{ $spec['color'] }};">{{ number_format($pct, 1) }}%</span>
               </div>
               <div class="progress mt-2" style="height: 4px;">
-                <div class="progress-bar" role="progressbar" style="width: {{ $sumCumulative > 0 ? ($val / $sumCumulative) * 100 : 0 }}%; background-color: {{ $spec['color'] }};"></div>
+                <div class="progress-bar" role="progressbar" style="width: {{ $pct }}%; background-color: {{ $spec['color'] }};"></div>
               </div>
             </div>
           </div>
@@ -378,9 +409,17 @@
               <i class="fa-solid fa-hospital text-primary"></i>
               <span>สถิติการรับบริการแพทย์เฉพาะทางแยกรายสาขา</span>
             </h5>
-            <span class="text-muted small">
-              ช่วงวันที่เลือก: <strong class="text-primary">{{ $thaiDateRangeText }}</strong> | รวมทั้งจังหวัด: <strong class="text-primary">{{ number_format($sumCumulative) }}</strong> ครั้ง
-            </span>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+              <span class="text-muted small">
+                ช่วงวันที่เลือก: <strong class="text-primary">{{ $thaiDateRangeText }}</strong>
+              </span>
+              <span class="badge bg-primary text-white px-2.5 py-1 rounded-pill fw-semibold">
+                รวมช่วงที่เลือก: <strong>{{ number_format($specColTotals['period'] ?? 0) }}</strong> ครั้ง
+              </span>
+              <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
+                สะสมทั้งโครงการ (ต.ค. 68 – ปัจจุบัน): <strong>{{ number_format($sumCumulative) }}</strong> ครั้ง
+              </span>
+            </div>
           </div>
           <button type="button" onclick="exportTableToExcel('opohOpdSpecTable', 'OPOH_OPD_แยกรายสาขา_{{ $current_start }}_ถึง_{{ $current_end }}', 'OPD')" class="btn btn-success btn-sm rounded-pill px-3 fw-bold shadow-sm align-self-start" style="font-size: 0.78rem;" title="ส่งออกตารางนี้เป็น Excel (.xlsx)">
             <i class="fa-solid fa-file-excel me-1"></i> Excel
@@ -392,7 +431,7 @@
           <table id="opohOpdSpecTable" class="table table-hover table-opoh align-middle mb-0">
             <thead>
               <tr>
-                <th class="text-start" style="min-width: 220px;">สาขาเฉพาะทาง (7 สาขาหลัก)</th>
+                <th class="text-start" style="min-width: 220px;">สาขาเฉพาะทาง ({{ count($specialties) }} สาขา)</th>
                 <th style="min-width: 110px;" class="text-end" title="นับตั้งแต่ ต.ค. 2568 ถึงปัจจุบัน">ยอดสะสม<div class="fw-normal text-muted" style="font-size: 0.68rem;">ต.ค. 68 – ปัจจุบัน</div></th>
                 <th style="min-width: 110px;" class="text-end bg-primary bg-opacity-10 text-primary">ช่วงวันที่เลือก</th>
                 @foreach($hospitalsList as $hcode => $hname)
@@ -546,6 +585,7 @@
           @foreach($specialties as $code => $spec)
           @php
             $ipdVal = $ipdSpecialtyStats[$code] ?? 0;
+            $ipdPct = $ipdSumCumulative > 0 ? ($ipdVal / $ipdSumCumulative) * 100 : 0;
           @endphp
           <div class="col-6 col-md-4 col-xl">
             <div class="opoh-stat-card p-3 h-100 position-relative overflow-hidden shadow-sm">
@@ -555,14 +595,17 @@
                 </span>
                 <i class="fa-solid {{ $spec['icon'] }} fs-4 ms-2" style="color: {{ $spec['color'] }}; opacity: 0.85;"></i>
               </div>
-              <div class="d-flex align-items-baseline gap-1 mt-1">
-                <h3 class="fw-bolder mb-0 text-dark" style="color: {{ $spec['color'] }} !important;">
-                  {{ number_format($ipdVal) }}
-                </h3>
-                <span class="text-muted" style="font-size: 0.75rem;">ราย (AN)</span>
+              <div class="d-flex align-items-baseline justify-content-between gap-1 mt-1">
+                <div class="d-flex align-items-baseline gap-1">
+                  <h3 class="fw-bolder mb-0 text-dark" style="color: {{ $spec['color'] }} !important;">
+                    {{ number_format($ipdVal) }}
+                  </h3>
+                  <span class="text-muted" style="font-size: 0.75rem;">ราย (AN)</span>
+                </div>
+                <span class="fw-semibold" style="font-size: 0.74rem; color: {{ $spec['color'] }};">{{ number_format($ipdPct, 1) }}%</span>
               </div>
               <div class="progress mt-2" style="height: 4px;">
-                <div class="progress-bar" role="progressbar" style="width: {{ $ipdSumCumulative > 0 ? ($ipdVal / $ipdSumCumulative) * 100 : 0 }}%; background-color: {{ $spec['color'] }};"></div>
+                <div class="progress-bar" role="progressbar" style="width: {{ $ipdPct }}%; background-color: {{ $spec['color'] }};"></div>
               </div>
             </div>
           </div>
@@ -658,8 +701,11 @@
               <span class="text-muted small">
                 ช่วงวันที่เลือก: <strong class="text-primary">{{ $thaiDateRangeText }}</strong>
               </span>
+              <span class="badge bg-danger text-white px-2.5 py-1 rounded-pill fw-semibold">
+                รวมช่วงที่เลือก: <strong>{{ number_format($ipdSpecColTotals['period'] ?? 0) }}</strong> ราย (AN)
+              </span>
               <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
-                สะสมรวม: <strong class="fs-6">{{ number_format($ipdSumCumulative) }}</strong> ราย (AN)
+                สะสมทั้งโครงการ (ต.ค. 68 – ปัจจุบัน): <strong class="fs-6">{{ number_format($ipdSumCumulative) }}</strong> ราย (AN)
               </span>
               <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
                 วันนอนรวม: <strong>{{ number_format($ipdSumLos) }}</strong> วัน
@@ -679,7 +725,7 @@
           <table id="opohIpdSpecTable" class="table table-hover table-opoh align-middle mb-0">
             <thead>
               <tr>
-                <th class="text-start" style="min-width: 220px;">สาขาเฉพาะทาง (7 สาขาหลัก)</th>
+                <th class="text-start" style="min-width: 220px;">สาขาเฉพาะทาง ({{ count($specialties) }} สาขา)</th>
                 <th style="min-width: 90px;" class="text-end" title="นับตั้งแต่ ต.ค. 2568 ถึงปัจจุบัน">สะสมรวม<div class="fw-normal text-muted" style="font-size: 0.68rem;">ต.ค. 68 – ปัจจุบัน</div></th>
                 <th style="min-width: 90px;" class="text-end bg-danger bg-opacity-10 text-danger">ช่วงที่เลือก</th>
                 <th style="min-width: 85px;" class="text-end">วันนอน</th>
@@ -939,6 +985,7 @@
           @php
             $specRow = collect($opSpecialtyRows)->firstWhere('code', $code);
             $opVal = $specRow['cumulative'] ?? 0;
+            $opPct = ($opCumSummary->total ?? 0) > 0 ? ($opVal / $opCumSummary->total) * 100 : 0;
           @endphp
           <div class="col-6 col-md-4 col-xl">
             <div class="opoh-stat-card p-3 h-100 position-relative overflow-hidden shadow-sm">
@@ -948,14 +995,17 @@
                 </span>
                 <i class="fa-solid {{ $spec['icon'] }} fs-4 ms-2" style="color: {{ $spec['color'] }}; opacity: 0.85;"></i>
               </div>
-              <div class="d-flex align-items-baseline gap-1 mt-1">
-                <h3 class="fw-bolder mb-0 text-dark" style="color: {{ $spec['color'] }} !important;">
-                  {{ number_format($opVal) }}
-                </h3>
-                <span class="text-muted" style="font-size: 0.75rem;">เคส</span>
+              <div class="d-flex align-items-baseline justify-content-between gap-1 mt-1">
+                <div class="d-flex align-items-baseline gap-1">
+                  <h3 class="fw-bolder mb-0 text-dark" style="color: {{ $spec['color'] }} !important;">
+                    {{ number_format($opVal) }}
+                  </h3>
+                  <span class="text-muted" style="font-size: 0.75rem;">เคส</span>
+                </div>
+                <span class="fw-semibold" style="font-size: 0.74rem; color: {{ $spec['color'] }};">{{ number_format($opPct, 1) }}%</span>
               </div>
               <div class="progress mt-2" style="height: 4px;">
-                <div class="progress-bar" role="progressbar" style="width: {{ ($opCumSummary->total ?? 0) > 0 ? ($opVal / $opCumSummary->total) * 100 : 0 }}%; background-color: {{ $spec['color'] }};"></div>
+                <div class="progress-bar" role="progressbar" style="width: {{ $opPct }}%; background-color: {{ $spec['color'] }};"></div>
               </div>
             </div>
           </div>
@@ -1651,7 +1701,7 @@
 @push('scripts')
 <script src="{{ asset('assets/vendor/flatpickr/flatpickr.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/flatpickr/th.js') }}"></script>
-<script src="{{ asset('assets/vendor/flatpickr/flatpickr-th-buddhist.js') }}"></script>
+<script src="{{ asset('assets/vendor/flatpickr/flatpickr-th-buddhist.js') }}?v={{ filemtime(public_path('assets/vendor/flatpickr/flatpickr-th-buddhist.js')) }}"></script>
 <script src="{{ asset('assets/vendor/apexcharts/apexcharts.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/xlsx.full.min.js') }}"></script>
 <script>

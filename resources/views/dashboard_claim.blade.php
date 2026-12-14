@@ -1582,7 +1582,9 @@
           "info": false,
           "paging": false,
           "language": {
-            "url": "//cdn.datatables.net/plug-ins/1.10.24/i18n/Thai.json"
+            "emptyTable": "ไม่มีข้อมูล",
+            "zeroRecords": "ไม่พบข้อมูล",
+            "search": "ค้นหา:"
           },
           "buttons": [
             {

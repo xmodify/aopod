@@ -229,6 +229,10 @@
                     </span>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-outline-primary px-3 py-2 fw-bold shadow-sm d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#specialtyManageModal" style="border-radius: 12px;">
+                        <i class="fa-solid fa-layer-group"></i>
+                        <span>จัดการสาขา</span>
+                    </button>
                     <button type="button" class="btn btn-primary px-3 py-2 fw-bold text-white shadow-sm d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#doctorListManageModal" style="border-radius: 12px; background: linear-gradient(135deg, #0d6efd 0%, #0284c7 100%); border: none;">
                         <i class="fa-solid fa-users-gear"></i>
                         <span>จัดการรายชื่อแพทย์</span>
@@ -285,7 +289,7 @@
                     {{-- 5. กรองสาขา --}}
                     <div style="min-width: 160px;">
                         <select name="spclty_filter" id="spclty_filter" class="form-select form-select-sm shadow-sm">
-                            <option value="">-- ทุกสาขา (7 สาขา) --</option>
+                            <option value="">-- ทุกสาขา ({{ count($specialties) }} สาขา) --</option>
                             @foreach($specialties as $code => $spec)
                                 <option value="{{ $code }}" {{ $spclty_filter == $code ? 'selected' : '' }}>
                                     {{ $code }} - {{ $spec['name'] }}
@@ -660,7 +664,7 @@
                         </div>
                         <div style="min-width: 180px;">
                             <select id="rosterSpecialtyFilter" class="form-select form-select-sm shadow-sm">
-                                <option value="">-- กรองทุกสาขา (7 สาขา) --</option>
+                                <option value="">-- กรองทุกสาขา ({{ count($specialties) }} สาขา) --</option>
                                 @foreach($specialties as $code => $spec)
                                     <option value="{{ $spec['name'] }}">{{ $code }} - {{ $spec['name'] }}</option>
                                 @endforeach
@@ -954,6 +958,113 @@
     </div>
 </div>
 
+{{-- 5.5 Modal: จัดการสาขาเฉพาะทาง OPOH (opoh_specialties) --}}
+<div class="modal fade" id="specialtyManageModal" tabindex="-1" aria-labelledby="specialtyManageModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-0 pb-2 pt-4 px-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="p-2.5 bg-primary bg-opacity-10 text-primary rounded-4 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
+                        <i class="fa-solid fa-layer-group fs-4"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="specialtyManageModalLabel">จัดการสาขาเฉพาะทาง OPOH</h5>
+                        <p class="text-muted small mb-0">เพิ่ม / แก้ไข / ลบ สาขาเฉพาะทาง สี ไอคอน ลำดับแสดงผล และการนับในแท็บผ่าตัด</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body px-4 pb-4">
+                <div id="specNoTableAlert" class="alert alert-warning d-none small py-2 mb-3">
+                    <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                    ยังไม่มีตาราง <code>opoh_specialties</code> ในฐานข้อมูล กรุณากด <strong>Upgrade Structure</strong> ที่หน้าตั้งค่าระบบก่อนบันทึกการเปลี่ยนแปลง
+                </div>
+
+                {{-- ฟอร์มเพิ่ม/แก้ไขสาขา --}}
+                <form id="specialtyForm" class="p-3 rounded-4 bg-light border mb-3">
+                    <input type="hidden" id="specEditMode" value="">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-bold text-secondary mb-1">รหัสสาขา <span class="text-danger">*</span></label>
+                            <input type="text" id="specCode" class="form-control form-control-sm" maxlength="10" placeholder="เช่น 04" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-bold text-secondary mb-1">ชื่อสาขา <span class="text-danger">*</span></label>
+                            <input type="text" id="specName" class="form-control form-control-sm" maxlength="100" placeholder="เช่น หู คอ จมูก" required>
+                        </div>
+                        <div class="col-4 col-md-1">
+                            <label class="form-label small fw-bold text-secondary mb-1">สี</label>
+                            <input type="color" id="specColor" class="form-control form-control-sm form-control-color w-100" value="#0d6efd" title="เลือกสีสาขา">
+                        </div>
+                        <div class="col-8 col-md-2">
+                            <label class="form-label small fw-bold text-secondary mb-1">ไอคอน</label>
+                            <select id="specIcon" class="form-select form-select-sm">
+                                <option value="fa-stethoscope"> stethoscope (อายุรกรรม)</option>
+                                <option value="fa-syringe"> syringe (ศัลยกรรม)</option>
+                                <option value="fa-bone"> bone (กระดูก)</option>
+                                <option value="fa-person-pregnant"> pregnant (สูติฯ)</option>
+                                <option value="fa-baby"> baby (กุมารฯ)</option>
+                                <option value="fa-brain"> brain (จิตเวช/ประสาท)</option>
+                                <option value="fa-eye"> eye (จักษุ)</option>
+                                <option value="fa-ear-listen"> ear (หู คอ จมูก)</option>
+                                <option value="fa-heart-pulse"> heart (หัวใจ)</option>
+                                <option value="fa-tooth"> tooth (ทันตกรรม)</option>
+                                <option value="fa-lungs"> lungs (ทรวงอก)</option>
+                                <option value="fa-wheelchair"> wheelchair (เวชศาสตร์ฟื้นฟู)</option>
+                                <option value="fa-x-ray"> x-ray (รังสี)</option>
+                                <option value="fa-user-doctor"> user-doctor (ทั่วไป)</option>
+                                <option value="fa-notes-medical"> notes (เฉพาะทางอื่น)</option>
+                            </select>
+                        </div>
+                        <div class="col-4 col-md-1">
+                            <label class="form-label small fw-bold text-secondary mb-1">ลำดับ</label>
+                            <input type="number" id="specSortOrder" class="form-control form-control-sm" min="0" max="9999" value="1">
+                        </div>
+                        <div class="col-8 col-md-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="specIsSurgical" value="1">
+                                <label class="form-check-label small fw-semibold text-dark" for="specIsSurgical">นับเป็นสาขาผ่าตัด</label>
+                            </div>
+                            <div class="d-flex gap-1 ms-auto">
+                                <button type="button" id="specCancelEditBtn" class="btn btn-sm btn-outline-secondary rounded-3 d-none">ยกเลิก</button>
+                                <button type="submit" id="specSubmitBtn" class="btn btn-sm btn-primary fw-bold px-3 rounded-3">
+                                    <i class="fa-solid fa-plus me-1"></i> เพิ่มสาขา
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+
+                {{-- หัวตาราง + ปุ่ม Excel มุมขวาบน --}}
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <span class="small fw-bold text-secondary">รายการสาขาเฉพาะทางทั้งหมด (<span id="specTotalCount">{{ count($specialties) }}</span> สาขา)</span>
+                    <button type="button" class="btn btn-success btn-sm rounded-pill px-3" onclick="exportTableToExcel('opohSpecialtyTable', 'สาขาเฉพาะทาง_OPOH', 'สาขาเฉพาะทาง')">
+                        <i class="bi bi-file-earmark-excel"></i> Excel
+                    </button>
+                </div>
+
+                <div class="table-responsive rounded-3 border">
+                    <table id="opohSpecialtyTable" class="table table-hover align-middle mb-0" style="font-size: 0.88rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-center" style="width: 80px;">ลำดับ</th>
+                                <th class="text-center" style="width: 100px;">รหัสสาขา</th>
+                                <th>ชื่อสาขาเฉพาะทาง</th>
+                                <th class="text-center" style="width: 140px;">แท็บผ่าตัด</th>
+                                <th class="text-center" style="width: 120px;">จำนวนแพทย์</th>
+                                <th class="text-center" style="width: 130px;">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="opohSpecialtyTableBody">
+                            <tr><td colspan="6" class="text-center text-muted py-4">กำลังโหลดรายการสาขา...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 {{-- 6. Modal รายได้แยกตาม 16 หมวดค่ารักษาพยาบาลของแพทย์ --}}
 <div class="modal fade" id="doctorIncomeModal" tabindex="-1" aria-labelledby="doctorIncomeModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
@@ -1140,7 +1251,7 @@
 @push('scripts')
 <script src="{{ asset('assets/vendor/flatpickr/flatpickr.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/flatpickr/th.js') }}"></script>
-<script src="{{ asset('assets/vendor/flatpickr/flatpickr-th-buddhist.js') }}"></script>
+<script src="{{ asset('assets/vendor/flatpickr/flatpickr-th-buddhist.js') }}?v={{ filemtime(public_path('assets/vendor/flatpickr/flatpickr-th-buddhist.js')) }}"></script>
 <script src="{{ asset('assets/vendor/datatables/js/jquery.dataTables.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/datatables/js/dataTables.bootstrap5.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/xlsx.full.min.js') }}"></script>
@@ -1902,6 +2013,196 @@ $(document).ready(function() {
 
         exportTableToExcel(tableId, filename, sheetName);
     };
+
+    // ==================== จัดการสาขาเฉพาะทาง OPOH (opoh_specialties) ====================
+    let specialtiesDirty = false;
+    const specListUrl = "{{ route('manage.opoh.specialties.list') }}";
+    const specStoreUrl = "{{ route('manage.opoh.specialties.store') }}";
+    const specBaseUrl = "{{ url('/manage/opoh/specialties') }}";
+
+    function resetSpecialtyForm(nextOrder) {
+        $('#specEditMode').val('');
+        $('#specCode').val('').prop('readonly', false);
+        $('#specName').val('');
+        $('#specColor').val('#0d6efd');
+        $('#specIcon').val('fa-user-doctor');
+        $('#specSortOrder').val(nextOrder || 1);
+        $('#specIsSurgical').prop('checked', false);
+        $('#specCancelEditBtn').addClass('d-none');
+        $('#specSubmitBtn').removeClass('btn-warning text-dark').addClass('btn-primary').html('<i class="fa-solid fa-plus me-1"></i> เพิ่มสาขา');
+    }
+
+    function syncSpecialtyDropdowns(list) {
+        const selects = [
+            { el: $('#addDoctorSpcltySelect'), keepEmpty: false },
+            { el: $('#editDoctorSpcltySelect'), keepEmpty: false },
+            { el: $('select[name="spclty_filter"]'), keepEmpty: true, emptyLabel: `-- ทุกสาขา (${list.length} สาขา) --` },
+            { el: $('#modalDoctorSpcltyFilter'), keepEmpty: true, emptyLabel: `-- กรองทุกสาขา (${list.length} สาขา) --` },
+        ];
+        selects.forEach(({ el, keepEmpty, emptyLabel }) => {
+            if (!el.length) return;
+            const prev = el.val();
+            el.empty();
+            if (keepEmpty) el.append(`<option value="">${emptyLabel}</option>`);
+            list.forEach(s => {
+                el.append($('<option>').val(s.spclty_code).text(`${s.spclty_code} - ${s.name}`));
+            });
+            if (prev !== undefined && prev !== null) el.val(prev);
+        });
+    }
+
+    function loadSpecialties() {
+        $.get(specListUrl, function (res) {
+            if (!res.success) return;
+            const list = res.specialties || [];
+            $('#specNoTableAlert').toggleClass('d-none', !!res.has_table);
+            $('#specTotalCount').text(list.length);
+            syncSpecialtyDropdowns(list);
+
+            const tbody = $('#opohSpecialtyTableBody').empty();
+            if (!list.length) {
+                tbody.append('<tr><td colspan="6" class="text-center text-muted py-4">ยังไม่มีรายการสาขา</td></tr>');
+                resetSpecialtyForm(1);
+                return;
+            }
+
+            let maxOrder = 0;
+            list.forEach(s => {
+                if (s.sort_order > maxOrder) maxOrder = s.sort_order;
+                const safeCode = escapeHtml(s.spclty_code);
+                const safeName = escapeHtml(s.name);
+                const safeColor = escapeHtml(s.color || '#0d6efd');
+                const safeIcon = escapeHtml(s.icon || 'fa-user-doctor');
+                const surgicalBadge = s.is_surgical
+                    ? '<span class="badge bg-purple bg-opacity-10 border rounded-pill px-2.5 py-1" style="color:#7c3aed;border-color:rgba(124,58,237,.3)!important;">สาขาผ่าตัด</span>'
+                    : '<span class="text-muted small">-</span>';
+                const delDisabled = s.doctor_count > 0 ? 'disabled title="มีแพทย์ผูกกับสาขานี้อยู่"' : 'title="ลบสาขา"';
+
+                const tr = $(`
+                    <tr>
+                        <td class="text-center text-muted fw-semibold">${s.sort_order}</td>
+                        <td class="text-center"><span class="badge bg-light text-dark border font-monospace px-2 py-1">${safeCode}</span></td>
+                        <td>
+                            <span class="d-inline-flex align-items-center gap-2 fw-semibold">
+                                <span class="d-inline-flex align-items-center justify-content-center rounded-3" style="width:30px;height:30px;background:${safeColor}1a;color:${safeColor};">
+                                    <i class="fa-solid ${safeIcon}"></i>
+                                </span>
+                                <span>${safeName}</span>
+                            </span>
+                        </td>
+                        <td class="text-center">${surgicalBadge}</td>
+                        <td class="text-center"><span class="badge bg-primary bg-opacity-10 text-primary rounded-pill px-2.5">${s.doctor_count} ท่าน</span></td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-outline-warning px-2 py-1 me-1 btn-edit-spec" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-danger px-2 py-1 btn-delete-spec" ${delDisabled}><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `);
+                tr.find('.btn-edit-spec').data('spec', s);
+                tr.find('.btn-delete-spec').data('spec', s);
+                tbody.append(tr);
+            });
+            if (!$('#specEditMode').val()) {
+                $('#specSortOrder').val(maxOrder + 1);
+            }
+        });
+    }
+
+    $('#specialtyManageModal').on('show.bs.modal', function () {
+        resetSpecialtyForm(1);
+        loadSpecialties();
+    });
+
+    $('#specialtyManageModal').on('hidden.bs.modal', function () {
+        if (specialtiesDirty) {
+            location.reload();
+        }
+    });
+
+    $(document).on('click', '.btn-edit-spec', function () {
+        const s = $(this).data('spec');
+        if (!s) return;
+        $('#specEditMode').val(s.spclty_code);
+        $('#specCode').val(s.spclty_code).prop('readonly', true);
+        $('#specName').val(s.name).focus();
+        $('#specColor').val(s.color || '#0d6efd');
+        if ($('#specIcon option[value="' + s.icon + '"]').length === 0 && s.icon) {
+            $('#specIcon').append($('<option>').val(s.icon).text(s.icon));
+        }
+        $('#specIcon').val(s.icon || 'fa-user-doctor');
+        $('#specSortOrder').val(s.sort_order ?? 0);
+        $('#specIsSurgical').prop('checked', !!s.is_surgical);
+        $('#specCancelEditBtn').removeClass('d-none');
+        $('#specSubmitBtn').removeClass('btn-primary').addClass('btn-warning text-dark').html('<i class="fa-solid fa-save me-1"></i> บันทึกแก้ไข');
+    });
+
+    $('#specCancelEditBtn').on('click', function () {
+        resetSpecialtyForm();
+        loadSpecialties();
+    });
+
+    $('#specialtyForm').on('submit', function (e) {
+        e.preventDefault();
+        const editCode = $('#specEditMode').val();
+        const url = editCode ? `${specBaseUrl}/${encodeURIComponent(editCode)}` : specStoreUrl;
+        const payload = {
+            _token: '{{ csrf_token() }}',
+            spclty_code: $('#specCode').val().trim(),
+            name: $('#specName').val().trim(),
+            color: $('#specColor').val(),
+            icon: $('#specIcon').val(),
+            sort_order: $('#specSortOrder').val() || 0,
+            is_surgical: $('#specIsSurgical').is(':checked') ? 1 : 0,
+        };
+        if (editCode) payload._method = 'PUT';
+
+        $.ajax({
+            url: url,
+            method: 'POST',
+            data: payload,
+            success: function (res) {
+                specialtiesDirty = true;
+                resetSpecialtyForm();
+                loadSpecialties();
+                Swal.fire({ icon: 'success', title: res.message || 'บันทึกสำเร็จ', timer: 1400, showConfirmButton: false });
+            },
+            error: function (xhr) {
+                const msg = xhr.responseJSON?.message || Object.values(xhr.responseJSON?.errors || {})[0]?.[0] || 'บันทึกไม่สำเร็จ';
+                Swal.fire('ไม่สามารถบันทึกได้', msg, 'error');
+            }
+        });
+    });
+
+    $(document).on('click', '.btn-delete-spec', function () {
+        const s = $(this).data('spec');
+        if (!s) return;
+        Swal.fire({
+            icon: 'warning',
+            title: `ยืนยันลบสาขา "${s.name}"?`,
+            text: `รหัสสาขา: ${s.spclty_code}`,
+            showCancelButton: true,
+            confirmButtonColor: '#dc2626',
+            confirmButtonText: 'ลบสาขา',
+            cancelButtonText: 'ยกเลิก'
+        }).then(result => {
+            if (!result.isConfirmed) return;
+            $.ajax({
+                url: `${specBaseUrl}/${encodeURIComponent(s.spclty_code)}`,
+                method: 'POST',
+                data: { _token: '{{ csrf_token() }}', _method: 'DELETE' },
+                success: function (res) {
+                    specialtiesDirty = true;
+                    resetSpecialtyForm();
+                    loadSpecialties();
+                    Swal.fire({ icon: 'success', title: res.message || 'ลบสำเร็จ', timer: 1400, showConfirmButton: false });
+                },
+                error: function (xhr) {
+                    const msg = xhr.responseJSON?.message || 'ไม่สามารถลบสาขาได้';
+                    Swal.fire('ไม่สามารถลบได้', msg, 'error');
+                }
+            });
+        });
+    });
 });
 </script>
 @endpush

@@ -60,10 +60,21 @@ return new class extends Migration
             $table->primary(['hospcode', 'depcode']);
         });
 
+        Schema::create('opoh_specialties', function (Blueprint $table) {
+            $table->string('spclty_code', 10)->primary();
+            $table->string('name', 100);
+            $table->string('color', 20)->default('#0d6efd');
+            $table->string('icon', 50)->default('fa-user-doctor');
+            $table->boolean('is_surgical')->default(0);
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->timestamps();
+        });
+
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('opoh_specialties');
         Schema::dropIfExists('clinic_department');
         Schema::dropIfExists('clinic_group');
         Schema::dropIfExists('opoh_doctors');

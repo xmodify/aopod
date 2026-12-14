@@ -3105,6 +3105,74 @@
             }
         }
     },
+    "opoh_specialties": {
+        "columns": {
+            "spclty_code": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "name": {
+                "type": "varchar(100)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "color": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "",
+                "default": "#0d6efd",
+                "extra": ""
+            },
+            "icon": {
+                "type": "varchar(50)",
+                "null": "NO",
+                "key": "",
+                "default": "fa-user-doctor",
+                "extra": ""
+            },
+            "is_surgical": {
+                "type": "tinyint(1)",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "sort_order": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "spclty_code"
+                ]
+            }
+        }
+    },
     "opoh_doctors": {
         "columns": {
             "id": {

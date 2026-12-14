@@ -5,13 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>ยืนยันรหัส OTP (2FA หมอพร้อม) - AOPOD</title>
     
-    <!-- Google Fonts & Bootstrap & FontAwesome -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- Bootstrap, FontAwesome & SweetAlert2 (Local Assets) -->
+    <link href="{{ asset('assets/vendor/bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('assets/vendor/font-awesome/css/all.min.css') }}">
+    <script src="{{ asset('assets/vendor/sweetalert2/sweetalert2.all.min.js') }}"></script>
 
     <style>
         :root {
@@ -19,7 +16,7 @@
             --primary-gradient: linear-gradient(135deg, #18a573 0%, #21c08b 100%);
         }
         body {
-            font-family: 'Prompt', sans-serif;
+            font-family: 'Prompt', 'Noto Sans Thai', 'Sarabun', system-ui, -apple-system, sans-serif;
             background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f2e2b 100%);
             min-height: 100vh;
             display: flex;

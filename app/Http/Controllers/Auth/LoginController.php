@@ -23,10 +23,21 @@ class LoginController extends Controller
         ]);
 
         if (Auth::guard('web')->attempt($credentials)) {
+            $user = Auth::guard('web')->user();
+
+            if (!$user || !$user->isActive()) {
+                Auth::guard('web')->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()->withErrors([
+                    'email' => 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ',
+                ])->onlyInput('email');
+            }
+
             $request->session()->regenerate();
 
             $mophAlertActive = \App\Models\MainSetting::get('moph_alert_active', config('moph.alert.active', 'N'));
-            $user = Auth::guard('web')->user();
 
             if ($mophAlertActive === 'Y' && !empty($user->cid)) {
                 session(['moph_alert_2fa_verified' => false]);

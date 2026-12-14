@@ -283,5 +283,63 @@
             "clinic_name": "Specialty Clinic",
             "sort_order": 3
         }
+    ],
+    "opoh_specialties": [
+        {
+            "spclty_code": "01",
+            "name": "อายุรกรรม",
+            "color": "#0d6efd",
+            "icon": "fa-stethoscope",
+            "is_surgical": 0,
+            "sort_order": 1
+        },
+        {
+            "spclty_code": "02",
+            "name": "ศัลยกรรมทั่วไป",
+            "color": "#6f42c1",
+            "icon": "fa-syringe",
+            "is_surgical": 1,
+            "sort_order": 2
+        },
+        {
+            "spclty_code": "06",
+            "name": "ศัลยกรรมกระดูก",
+            "color": "#d63384",
+            "icon": "fa-bone",
+            "is_surgical": 1,
+            "sort_order": 3
+        },
+        {
+            "spclty_code": "03",
+            "name": "สูตินรีเวชกรรม",
+            "color": "#fd7e14",
+            "icon": "fa-person-pregnant",
+            "is_surgical": 1,
+            "sort_order": 4
+        },
+        {
+            "spclty_code": "05",
+            "name": "กุมารเวชกรรม",
+            "color": "#198754",
+            "icon": "fa-baby",
+            "is_surgical": 0,
+            "sort_order": 5
+        },
+        {
+            "spclty_code": "07",
+            "name": "จิตเวช",
+            "color": "#20c997",
+            "icon": "fa-brain",
+            "is_surgical": 0,
+            "sort_order": 6
+        },
+        {
+            "spclty_code": "08",
+            "name": "จักษุ",
+            "color": "#0dcaf0",
+            "icon": "fa-eye",
+            "is_surgical": 1,
+            "sort_order": 7
+        }
     ]
 }

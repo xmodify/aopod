@@ -11,9 +11,85 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardOpohController extends Controller
 {
+    /**
+     * ค่าเริ่มต้น 7 สาขาเฉพาะทาง OPOH (ใช้เป็น fallback กรณียังไม่ได้สร้างตาราง opoh_specialties)
+     */
+    private function defaultOpohSpecialties(): array
+    {
+        return [
+            '01' => ['code' => '01', 'name' => 'อายุรกรรม', 'color' => '#0d6efd', 'icon' => 'fa-stethoscope', 'is_surgical' => false, 'sort_order' => 1],
+            '02' => ['code' => '02', 'name' => 'ศัลยกรรมทั่วไป', 'color' => '#6f42c1', 'icon' => 'fa-syringe', 'is_surgical' => true, 'sort_order' => 2],
+            '06' => ['code' => '06', 'name' => 'ศัลยกรรมกระดูก', 'color' => '#d63384', 'icon' => 'fa-bone', 'is_surgical' => true, 'sort_order' => 3],
+            '03' => ['code' => '03', 'name' => 'สูตินรีเวชกรรม', 'color' => '#fd7e14', 'icon' => 'fa-person-pregnant', 'is_surgical' => true, 'sort_order' => 4],
+            '05' => ['code' => '05', 'name' => 'กุมารเวชกรรม', 'color' => '#198754', 'icon' => 'fa-baby', 'is_surgical' => false, 'sort_order' => 5],
+            '07' => ['code' => '07', 'name' => 'จิตเวช', 'color' => '#20c997', 'icon' => 'fa-brain', 'is_surgical' => false, 'sort_order' => 6],
+            '08' => ['code' => '08', 'name' => 'จักษุ', 'color' => '#0dcaf0', 'icon' => 'fa-eye', 'is_surgical' => true, 'sort_order' => 7],
+        ];
+    }
+
+    /**
+     * โหลดสาขาเฉพาะทาง OPOH จากตาราง opoh_specialties (fallback เป็น 7 สาขาเริ่มต้นหากยังไม่มีตาราง)
+     */
+    private function resolveOpohSpecialties(): array
+    {
+        if (!Schema::hasTable('opoh_specialties')) {
+            return $this->defaultOpohSpecialties();
+        }
+
+        if (!DB::table('opoh_specialties')->exists()) {
+            $now = now();
+            foreach ($this->defaultOpohSpecialties() as $code => $spec) {
+                DB::table('opoh_specialties')->insert([
+                    'spclty_code' => $code,
+                    'name'        => $spec['name'],
+                    'color'       => $spec['color'],
+                    'icon'        => $spec['icon'],
+                    'is_surgical' => $spec['is_surgical'] ? 1 : 0,
+                    'sort_order'  => $spec['sort_order'],
+                    'created_at'  => $now,
+                    'updated_at'  => $now,
+                ]);
+            }
+        }
+
+        $rows = DB::table('opoh_specialties')
+            ->orderBy('sort_order')
+            ->orderBy('spclty_code')
+            ->get();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $code = trim((string) $r->spclty_code);
+            $out[$code] = [
+                'code'        => $code,
+                'name'        => $r->name,
+                'color'       => $r->color ?: '#0d6efd',
+                'icon'        => $r->icon ?: 'fa-user-doctor',
+                'is_surgical' => (bool) $r->is_surgical,
+                'sort_order'  => (int) $r->sort_order,
+            ];
+        }
+
+        return $out ?: $this->defaultOpohSpecialties();
+    }
+
+    /**
+     * คัดเฉพาะสาขาที่ตั้งค่าเป็นสาขาผ่าตัด (is_surgical = 1)
+     */
+    private function resolveSurgicalSpecialties(array $specialties): array
+    {
+        $surgical = [];
+        foreach ($specialties as $code => $spec) {
+            if (!empty($spec['is_surgical'])) {
+                $surgical[$code] = $spec;
+            }
+        }
+        return $surgical ?: $specialties;
+    }
     /**
      * โหลดรายชื่อ รพช. และ รพ.แม่ข่าย แบบ dynamic รองรับทั้งอำนาจเจริญและจังหวัดอื่น
      */
@@ -231,7 +307,7 @@ class DashboardOpohController extends Controller
         $startOfWeek = Carbon::now()->startOfWeek()->toDateString();
         $endOfWeek   = Carbon::now()->endOfWeek()->toDateString();
 
-        $filter_type = $request->input('filter_type', 'week'); // 'week', 'month', 'custom', 'fiscal'
+        $filter_type = $request->input('filter_type', 'fiscal'); // 'fiscal', 'month', 'week', 'custom'
         if ($filter_type === 'fiscal') {
             $current_start = $fiscal_start;
             $current_end   = $fiscal_end;
@@ -239,10 +315,10 @@ class DashboardOpohController extends Controller
             $current_start = Carbon::now()->startOfMonth()->toDateString();
             $current_end   = Carbon::now()->endOfMonth()->toDateString();
         } elseif ($filter_type === 'custom') {
-            $current_start = $request->input('start_date', $startOfWeek);
-            $current_end   = $request->input('end_date', $endOfWeek);
+            $current_start = $request->input('start_date', $fiscal_start);
+            $current_end   = $request->input('end_date', $fiscal_end);
         } else {
-            // Default current week
+            // Current week
             $current_start = $request->input('start_date', $startOfWeek);
             $current_end   = $request->input('end_date', $endOfWeek);
         }
@@ -256,16 +332,8 @@ class DashboardOpohController extends Controller
         $allModalHospitals = $hospitalsMeta['modal_hospitals'];
         $allHospCodes = array_keys($allModalHospitals);
 
-        // 4. Main Specialties (7 สาขาหลัก)
-        $specialties = [
-            '01' => ['name' => 'อายุรกรรม', 'color' => '#0d6efd', 'icon' => 'fa-stethoscope'],
-            '02' => ['name' => 'ศัลยกรรมทั่วไป', 'color' => '#6f42c1', 'icon' => 'fa-syringe'],
-            '06' => ['name' => 'ศัลยกรรมกระดูก', 'color' => '#d63384', 'icon' => 'fa-bone'],
-            '03' => ['name' => 'สูตินรีเวชกรรม', 'color' => '#fd7e14', 'icon' => 'fa-person-pregnant'],
-            '05' => ['name' => 'กุมารเวชกรรม', 'color' => '#198754', 'icon' => 'fa-baby'],
-            '07' => ['name' => 'จิตเวช', 'color' => '#20c997', 'icon' => 'fa-brain'],
-            '08' => ['name' => 'จักษุ', 'color' => '#0dcaf0', 'icon' => 'fa-eye'],
-        ];
+        // 4. Main Specialties (โหลดแบบไดนามิกจากตาราง opoh_specialties)
+        $specialties = $this->resolveOpohSpecialties();
 
         // 5. Query Aggregations
         // ยอดสะสม fix เริ่มต้นจาก ต.ค. 68 (2025-10-01) ถึงวันปัจจุบัน ($cumulative_end)
@@ -847,13 +915,8 @@ class DashboardOpohController extends Controller
             'datasets' => $opChartDatasets,
         ];
 
-        // 4 Surgical Specialties for Tab 3: จักษุ (08), ศัลยกรรมทั่วไป (02), ศัลยกรรมกระดูก (06), สูตินรีเวชกรรม (03)
-        $surgicalSpecialties = [
-            '08' => $specialties['08'],
-            '02' => $specialties['02'],
-            '06' => $specialties['06'],
-            '03' => $specialties['03'],
-        ];
+        // Surgical Specialties for Tab 3 (จาก opoh_specialties ที่ติ๊ก is_surgical = 1)
+        $surgicalSpecialties = $this->resolveSurgicalSpecialties($specialties);
 
         $opSpecHospMatrixQ = DB::table('opoh_operation_service as s')
             ->whereBetween('s.operation_date', [$current_start, $current_end])
@@ -1868,15 +1931,7 @@ class DashboardOpohController extends Controller
         $spclty_filter = $request->input('spclty_filter', '');
 
         // 3. Specialties & Hospitals Definition
-        $specialties = [
-            '01' => ['name' => 'อายุรกรรม', 'color' => '#0d6efd', 'icon' => 'fa-stethoscope'],
-            '02' => ['name' => 'ศัลยกรรมทั่วไป', 'color' => '#6f42c1', 'icon' => 'fa-syringe'],
-            '06' => ['name' => 'ศัลยกรรมกระดูก', 'color' => '#d63384', 'icon' => 'fa-bone'],
-            '03' => ['name' => 'สูตินรีเวชกรรม', 'color' => '#fd7e14', 'icon' => 'fa-person-pregnant'],
-            '05' => ['name' => 'กุมารเวชกรรม', 'color' => '#198754', 'icon' => 'fa-baby'],
-            '07' => ['name' => 'จิตเวช', 'color' => '#20c997', 'icon' => 'fa-brain'],
-            '08' => ['name' => 'จักษุ', 'color' => '#0dcaf0', 'icon' => 'fa-eye'],
-        ];
+        $specialties = $this->resolveOpohSpecialties();
 
         // โรงพยาบาล รพช. และ รพ.แม่ข่าย แบบ dynamic รองรับทุกจังหวัด
         $hospitalsMeta   = $this->resolveOpohHospitals();
@@ -2259,15 +2314,7 @@ class DashboardOpohController extends Controller
             return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
         }
 
-        $specMap = [
-            '01' => 'อายุรกรรม',
-            '02' => 'ศัลยกรรมทั่วไป',
-            '06' => 'ศัลยกรรมกระดูก',
-            '03' => 'สูตินรีเวชกรรม',
-            '05' => 'กุมารเวชกรรม',
-            '07' => 'จิตเวช',
-            '08' => 'จักษุ',
-        ];
+        $specMap = array_map(fn($s) => $s['name'], $this->resolveOpohSpecialties());
 
         $validated = $request->validate([
             'pname'           => ['nullable', 'string', 'max:50'],
@@ -2320,15 +2367,7 @@ class DashboardOpohController extends Controller
 
         $doctor = OpohDoctor::findOrFail($id);
 
-        $specMap = [
-            '01' => 'อายุรกรรม',
-            '02' => 'ศัลยกรรมทั่วไป',
-            '06' => 'ศัลยกรรมกระดูก',
-            '03' => 'สูตินรีเวชกรรม',
-            '05' => 'กุมารเวชกรรม',
-            '07' => 'จิตเวช',
-            '08' => 'จักษุ',
-        ];
+        $specMap = array_map(fn($s) => $s['name'], $this->resolveOpohSpecialties());
 
         $validated = $request->validate([
             'pname'           => ['nullable', 'string', 'max:50'],
@@ -2416,15 +2455,7 @@ class DashboardOpohController extends Controller
             return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
         }
 
-        $specialties = [
-            '01' => ['name' => 'อายุรกรรม', 'color' => '#0284c7', 'icon' => 'fa-stethoscope'],
-            '02' => ['name' => 'ศัลยกรรมทั่วไป', 'color' => '#6f42c1', 'icon' => 'fa-syringe'],
-            '06' => ['name' => 'ศัลยกรรมกระดูก', 'color' => '#d63384', 'icon' => 'fa-bone'],
-            '03' => ['name' => 'สูตินรีเวชกรรม', 'color' => '#fd7e14', 'icon' => 'fa-person-pregnant'],
-            '05' => ['name' => 'กุมารเวชกรรม', 'color' => '#198754', 'icon' => 'fa-baby'],
-            '07' => ['name' => 'จิตเวช', 'color' => '#20c997', 'icon' => 'fa-brain'],
-            '08' => ['name' => 'จักษุ', 'color' => '#0dcaf0', 'icon' => 'fa-eye'],
-        ];
+        $specialties = $this->resolveOpohSpecialties();
 
         $hospitalsMeta = $this->resolveOpohHospitals();
         $originNames = $hospitalsMeta['selectable_origins'];
@@ -2462,6 +2493,160 @@ class DashboardOpohController extends Controller
             'total'   => $doctors->count(),
             'active'  => $doctors->where('is_active', 'Y')->count(),
         ]);
+    }
+
+    /**
+     * GET /manage/opoh/specialties — ดึงรายการสาขาเฉพาะทาง OPOH พร้อมจำนวนแพทย์ในแต่ละสาขา
+     */
+    public function getSpecialties()
+    {
+        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+
+        $specialties = $this->resolveOpohSpecialties();
+        $counts = DB::table('opoh_doctors')
+            ->select('spclty_code', DB::raw('COUNT(*) as cnt'))
+            ->groupBy('spclty_code')
+            ->pluck('cnt', 'spclty_code');
+
+        $list = [];
+        foreach ($specialties as $code => $spec) {
+            $list[] = [
+                'spclty_code'  => $code,
+                'name'         => $spec['name'],
+                'color'        => $spec['color'],
+                'icon'         => $spec['icon'],
+                'is_surgical'  => (bool) $spec['is_surgical'],
+                'sort_order'   => (int) $spec['sort_order'],
+                'doctor_count' => (int) ($counts[$code] ?? 0),
+            ];
+        }
+
+        return response()->json([
+            'success'     => true,
+            'has_table'   => Schema::hasTable('opoh_specialties'),
+            'specialties' => $list,
+        ]);
+    }
+
+    /**
+     * POST /manage/opoh/specialties — เพิ่มสาขาเฉพาะทางใหม่
+     */
+    public function storeSpecialty(Request $request)
+    {
+        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+        if (!Schema::hasTable('opoh_specialties')) {
+            return response()->json(['success' => false, 'message' => 'ยังไม่มีตาราง opoh_specialties กรุณากด Upgrade Structure ที่หน้าตั้งค่าระบบก่อน'], 503);
+        }
+
+        $this->resolveOpohSpecialties();
+
+        $validated = $request->validate([
+            'spclty_code' => ['required', 'string', 'max:10', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'name'        => ['required', 'string', 'max:100'],
+            'color'       => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'icon'        => ['nullable', 'string', 'max:50', 'regex:/^fa-[a-z0-9-]+$/'],
+            'is_surgical' => ['nullable'],
+            'sort_order'  => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ]);
+
+        $code = trim($validated['spclty_code']);
+        if (DB::table('opoh_specialties')->where('spclty_code', $code)->exists()) {
+            return response()->json(['success' => false, 'message' => "รหัสสาขา {$code} มีอยู่ในระบบแล้ว"], 422);
+        }
+
+        $nextOrder = (int) DB::table('opoh_specialties')->max('sort_order') + 1;
+        $isSurgical = in_array((string) $request->input('is_surgical', '0'), ['1', 'true', 'on', 'Y', 'y'], true) ? 1 : 0;
+
+        DB::table('opoh_specialties')->insert([
+            'spclty_code' => $code,
+            'name'        => trim($validated['name']),
+            'color'       => $validated['color'] ?? '#0d6efd',
+            'icon'        => $validated['icon'] ?? 'fa-user-doctor',
+            'is_surgical' => $isSurgical,
+            'sort_order'  => isset($validated['sort_order']) ? (int) $validated['sort_order'] : $nextOrder,
+            'created_at'  => now(),
+            'updated_at'  => now(),
+        ]);
+
+        return response()->json(['success' => true, 'message' => 'เพิ่มสาขาเฉพาะทางเรียบร้อยแล้ว']);
+    }
+
+    /**
+     * PUT/POST /manage/opoh/specialties/{code} — แก้ไขสาขาเฉพาะทาง
+     */
+    public function updateSpecialty(Request $request, string $code)
+    {
+        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+        if (!Schema::hasTable('opoh_specialties')) {
+            return response()->json(['success' => false, 'message' => 'ยังไม่มีตาราง opoh_specialties กรุณากด Upgrade Structure ที่หน้าตั้งค่าระบบก่อน'], 503);
+        }
+
+        $this->resolveOpohSpecialties();
+        if (!DB::table('opoh_specialties')->where('spclty_code', $code)->exists()) {
+            return response()->json(['success' => false, 'message' => 'ไม่พบข้อมูลสาขา'], 404);
+        }
+
+        $validated = $request->validate([
+            'name'        => ['required', 'string', 'max:100'],
+            'color'       => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'icon'        => ['nullable', 'string', 'max:50', 'regex:/^fa-[a-z0-9-]+$/'],
+            'is_surgical' => ['nullable'],
+            'sort_order'  => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ]);
+
+        $newName = trim($validated['name']);
+        $isSurgical = in_array((string) $request->input('is_surgical', '0'), ['1', 'true', 'on', 'Y', 'y'], true) ? 1 : 0;
+
+        DB::table('opoh_specialties')->where('spclty_code', $code)->update([
+            'name'        => $newName,
+            'color'       => $validated['color'] ?? '#0d6efd',
+            'icon'        => $validated['icon'] ?? 'fa-user-doctor',
+            'is_surgical' => $isSurgical,
+            'sort_order'  => isset($validated['sort_order']) ? (int) $validated['sort_order'] : 0,
+            'updated_at'  => now(),
+        ]);
+
+        // ซิงก์ชื่อสาขาไปยังทำเนียบแพทย์ที่ใช้รหัสสาขานี้
+        DB::table('opoh_doctors')->where('spclty_code', $code)->update([
+            'specialty_name' => $newName,
+            'updated_at'     => now(),
+        ]);
+
+        return response()->json(['success' => true, 'message' => 'แก้ไขข้อมูลสาขาเรียบร้อยแล้ว']);
+    }
+
+    /**
+     * DELETE /manage/opoh/specialties/{code} — ลบสาขาเฉพาะทาง (ป้องกันการลบหากยังมีแพทย์ใช้อยู่)
+     */
+    public function deleteSpecialty(string $code)
+    {
+        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+        if (!Schema::hasTable('opoh_specialties')) {
+            return response()->json(['success' => false, 'message' => 'ยังไม่มีตาราง opoh_specialties กรุณากด Upgrade Structure ที่หน้าตั้งค่าระบบก่อน'], 503);
+        }
+
+        $docCount = DB::table('opoh_doctors')->where('spclty_code', $code)->count();
+        if ($docCount > 0) {
+            return response()->json([
+                'success' => false,
+                'message' => "ไม่สามารถลบสาขา {$code} ได้ เนื่องจากมีแพทย์ {$docCount} ท่านผูกกับสาขานี้อยู่",
+            ], 422);
+        }
+
+        $deleted = DB::table('opoh_specialties')->where('spclty_code', $code)->delete();
+        if (!$deleted) {
+            return response()->json(['success' => false, 'message' => 'ไม่พบข้อมูลสาขา'], 404);
+        }
+
+        return response()->json(['success' => true, 'message' => 'ลบสาขาเฉพาะทางเรียบร้อยแล้ว']);
     }
 
     /**

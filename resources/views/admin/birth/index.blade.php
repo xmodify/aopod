@@ -236,7 +236,7 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="{{ asset('assets/vendor/xlsx.full.min.js') }}"></script>
 <script>
     $(document).ready(function() {
         // Initialize DataTable for Births Table if exists

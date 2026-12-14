@@ -1149,7 +1149,7 @@
 @push('scripts')
 <script src="{{ asset('assets/vendor/flatpickr/flatpickr.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/flatpickr/th.js') }}"></script>
-<script src="{{ asset('assets/vendor/flatpickr/flatpickr-th-buddhist.js') }}"></script>
+<script src="{{ asset('assets/vendor/flatpickr/flatpickr-th-buddhist.js') }}?v={{ filemtime(public_path('assets/vendor/flatpickr/flatpickr-th-buddhist.js')) }}"></script>
 <script>
 $(document).ready(function() {
     let currentModalHcode = '';
