@@ -564,22 +564,26 @@
                                             <div class="input-group">
                                                 <span class="input-group-text bg-white"><i class="fa-solid fa-clock text-primary"></i></span>
                                                 <span class="input-group-text bg-light text-secondary">เริ่มที่นาทีที่</span>
-                                                <input type="number" class="form-control text-center fw-bold" name="start_minute" min="0" max="59" value="{{ $globalSchedule->start_minute ?? 15 }}" style="max-width: 80px;">
+                                                <input type="number" class="form-control text-center fw-bold" name="start_minute" id="inputStartMinute" min="0" max="59" value="{{ $globalSchedule->start_minute ?? 10 }}" style="max-width: 80px;">
                                                 <span class="input-group-text bg-light text-secondary">น.</span>
                                             </div>
                                             <div class="form-text text-muted small mt-1">
-                                                ตัวอย่าง: เริ่มนาทีที่ 15 รอบถัดไปจะเป็น 01:15, 02:15, 03:15 ...
+                                                ตัวอย่าง: แนะนำนาทีที่ 10 (01:10, 02:10, ...) เพื่อไม่ให้ชนกับรอบหมวดที่ 2 (ทุก 15 นาที)
+                                            </div>
+                                            <div class="alert alert-warning py-1.5 px-2.5 small mt-2 mb-0 d-none" id="scheduleCollisionWarning">
+                                                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                                                <span id="scheduleCollisionText"></span>
                                             </div>
                                         </div>
                                     </div>
 
                                     <!-- Sub-items under Category 1 -->
                                     <div class="p-3 bg-white rounded-3 border d-flex flex-column gap-3">
-                                        <!-- 1. OPD / Refer / Operation -->
+                                        <!-- 1. OPD / Waiting / Refer / Operation / OPOH -->
                                         <div>
                                             <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
                                                 <label class="form-label fw-bold text-dark mb-0">
-                                                    <i class="fa-solid fa-stethoscope text-primary me-1.5"></i> 1. ข้อมูลผู้ป่วยนอก (OPD / Refer / ผ่าตัด)
+                                                    <i class="fa-solid fa-stethoscope text-primary me-1.5"></i> 1. ข้อมูลผู้ป่วยนอกและบริการรายวัน
                                                 </label>
                                                 <div class="d-flex gap-1">
                                                     <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;" onclick="$('#inputOpdDaysBack').val(3)">3 วัน</button>
@@ -587,6 +591,9 @@
                                                     <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;" onclick="$('#inputOpdDaysBack').val(7)">7 วัน</button>
                                                     <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;" onclick="$('#inputOpdDaysBack').val(10)">10 วัน</button>
                                                 </div>
+                                            </div>
+                                            <div class="small text-secondary mb-2">
+                                                ส่งในรอบนี้: <strong>OPD</strong>, <strong>ระยะเวลารอคอย (OPD/ER)</strong>, <strong>ส่งต่อ (Refer)</strong>, <strong>ผ่าตัด (Operation)</strong> และ <strong>OPOH (OPD/ผ่าตัด)</strong>
                                             </div>
                                             <div class="input-group" style="max-width: 240px;">
                                                 <span class="input-group-text bg-light">ดึงย้อนหลัง</span>
@@ -601,7 +608,7 @@
                                         <div>
                                             <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
                                                 <label class="form-label fw-bold text-dark mb-0">
-                                                    <i class="fa-solid fa-bed-pulse text-info me-1.5"></i> 2. ข้อมูลผู้ป่วยใน (IPD - รอสรุปชาร์จ & CMI)
+                                                    <i class="fa-solid fa-bed-pulse text-info me-1.5"></i> 2. ข้อมูลผู้ป่วยใน (IPD - รอสรุปชาร์จ & CMI / OPOH IPD)
                                                 </label>
                                                 <div class="d-flex gap-1">
                                                     <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;" onclick="$('#inputIpdDaysBack').val(15)">15 วัน</button>
@@ -638,12 +645,28 @@
                                                 </select>
                                             </div>
                                         </div>
-                                        <div class="col-12 col-md-6 d-flex align-items-center">
-                                            <div class="p-2.5 px-3 bg-white rounded-3 border w-100">
-                                                <div class="fw-bold text-dark small">
-                                                    <i class="fa-solid fa-bed text-success me-1.5"></i> 1. ข้อมูลสถานะเตียง (Bed Snapshot Real-time)
+                                        <div class="col-12 col-md-6">
+                                            <div class="p-2.5 px-3 bg-white rounded-3 border w-100 d-flex flex-column gap-2">
+                                                <div>
+                                                    <div class="fw-bold text-dark small">
+                                                        <i class="fa-solid fa-bed text-success me-1.5"></i> 1. ข้อมูลสถานะเตียง (Bed Snapshot Real-time)
+                                                    </div>
+                                                    <span class="text-muted small">ดึงข้อมูลการครองเตียงปัจจุบันแยกแผนก</span>
                                                 </div>
-                                                <span class="text-muted small">ดึงข้อมูลการครองเตียงปัจจุบันแยกแผนก</span>
+                                                <hr class="my-0 border-light">
+                                                <div>
+                                                    <div class="fw-bold text-dark small">
+                                                        <i class="fa-solid fa-stethoscope text-primary me-1.5"></i> 2. ข้อมูลผู้ป่วยนอกวันนี้ (OPD Real-time)
+                                                    </div>
+                                                    <span class="text-muted small">อัปเดตยอดผู้รับบริการ OPD เฉพาะวันนี้</span>
+                                                </div>
+                                                <hr class="my-0 border-light">
+                                                <div>
+                                                    <div class="fw-bold text-dark small">
+                                                        <i class="fa-solid fa-clock text-warning me-1.5"></i> 3. ระยะเวลารอคอยวันนี้ (OPD/ER Waiting Time)
+                                                    </div>
+                                                    <span class="text-muted small">อัปเดตระยะเวลารอคอย OPD/ER เฉพาะวันนี้</span>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
@@ -724,9 +747,9 @@
                                                 <div class="d-flex align-items-center gap-1 mt-0.5">
                                                     <span class="font-monospace text-muted" style="font-size: 0.72rem;">{{ $item['hcode'] }}</span>
                                                     @if($item['is_online'])
-                                                        <span class="badge bg-success bg-opacity-15 text-success rounded-pill px-1.5 py-0.5" style="font-size: 0.68rem;">ออนไลน์</span>
+                                                        <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-1.5 py-0.5" style="font-size: 0.68rem;">ออนไลน์</span>
                                                     @else
-                                                        <span class="badge bg-secondary bg-opacity-15 text-secondary rounded-pill px-1.5 py-0.5" style="font-size: 0.68rem;">ยังไม่เชื่อมต่อ</span>
+                                                        <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill px-1.5 py-0.5" style="font-size: 0.68rem;">ยังไม่เชื่อมต่อ</span>
                                                     @endif
                                                 </div>
                                             </div>
@@ -1670,6 +1693,22 @@ function handleRemoteUpdate(targetHcode, targetName) {
 }
 
 
+// Warn when hourly start_minute collides with per-minute bed/realtime cron
+function checkScheduleCollision() {
+    const startMin = parseInt($('#inputStartMinute').val(), 10);
+    const bedMins = parseInt($('#selectBedIntervalMins').val(), 10);
+    const $warn = $('#scheduleCollisionWarning');
+    if (!isNaN(startMin) && !isNaN(bedMins) && bedMins > 0 && bedMins < 60 && (startMin % bedMins === 0)) {
+        const suggest = bedMins === 15 ? 10 : ((startMin + Math.max(2, Math.floor(bedMins / 2))) % 60);
+        $('#scheduleCollisionText').text(`นาทีที่ ${startMin} ชนกับรอบหมวดที่ 2 (ทุก ${bedMins} นาที) แนะนำเปลี่ยนเป็นนาทีที่ ${suggest} เพื่อไม่ให้ยิงชนกัน`);
+        $warn.removeClass('d-none');
+    } else {
+        $warn.addClass('d-none');
+    }
+}
+$('#inputStartMinute, #selectBedIntervalMins').on('input change', checkScheduleCollision);
+checkScheduleCollision();
+
 // Submit Global Schedule
 $('#formGlobalSchedule').on('submit', function(e) {
     e.preventDefault();
@@ -1742,12 +1781,15 @@ function renderAgentStatusModal(res) {
         const errMsg = typeof lastErr === 'object' ? lastErr.error : lastErr;
         const errTime = typeof lastErr === 'object' && lastErr.timestamp ? `(${lastErr.timestamp})` : '';
 
-        // Check if recent logs indicate successful operations after error
+        // Check if recent logs indicate successful operations after error (scan newest -> oldest)
         let hasRecentSuccess = false;
         let lastSuccessMsg = '';
         if (logs.length > 0) {
-            for (let i = 0; i < logs.length; i++) {
+            for (let i = logs.length - 1; i >= 0; i--) {
                 const l = logs[i];
+                if (l.level === 'ERROR') {
+                    break;
+                }
                 if (l.level === 'INFO' && (l.message.includes('สำเร็จ') || l.message.includes('เสร็จสิ้น'))) {
                     hasRecentSuccess = true;
                     lastSuccessMsg = l.message;

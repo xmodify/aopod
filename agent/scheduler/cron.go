@@ -2,11 +2,23 @@ package scheduler
 
 import (
 	"fmt"
+	"hash/fnv"
 	"time"
 
 	"aopod-agent/config"
 	"github.com/robfig/cron/v3"
 )
+
+// hospitalStagger กระจายวินาทีเริ่มส่งข้อมูลของแต่ละ รพ. (0..maxSeconds-1) ตามรหัส รพ.
+// เพื่อไม่ให้ทุก รพ. เปิด TCP/TLS ชนกันที่วินาทีที่ 00 พร้อมกัน
+func hospitalStagger(hospcode string, maxSeconds int) time.Duration {
+	if hospcode == "" || maxSeconds <= 1 {
+		return 0
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(hospcode))
+	return time.Duration(int(h.Sum32())%maxSeconds) * time.Second
+}
 
 var (
 	cronRunner            *cron.Cron
@@ -72,7 +84,7 @@ func StartCronScheduler() {
 		}
 		startMin := cfg.Schedule.StartMinute
 		if startMin < 0 || startMin > 59 {
-			startMin = 15
+			startMin = 10
 		}
 
 		var hourlyCron string
@@ -93,6 +105,9 @@ func StartCronScheduler() {
 
 		hourlyDesc := fmt.Sprintf("ทุกๆ %d ชม. (ที่นาทีที่ %02d)", hours, startMin)
 		_, err := cronRunner.AddFunc(hourlyCron, func() {
+			if delay := hospitalStagger(config.Get().Hospital.Code, 45); delay > 0 {
+				time.Sleep(delay)
+			}
 			AddLog("INFO", fmt.Sprintf("[Schedule] เริ่มต้นส่งข้อมูลประจำรอบรายชั่วโมง (%s)...", hourlyDesc))
 			_, _ = PerformHourlySync(opdDaysBack, ipdDaysBack)
 		})
@@ -102,26 +117,32 @@ func StartCronScheduler() {
 			AddLog("INFO", fmt.Sprintf("หมวดที่ 1 (รายชั่วโมง) เริ่มทำงาน: %s (Cron: %s)", hourlyDesc, hourlyCron))
 		}
 
-		// 2. หมวดที่ 2: รอบส่งข้อมูล (รายนาที - สถานะเตียง)
+		// 2. หมวดที่ 2: รอบส่งข้อมูล (รายนาที - เตียง + OPD/ระยะเวลารอคอยวันนี้)
 		bedMins := cfg.Schedule.BedIntervalMins
 		if bedMins <= 0 {
 			bedMins = 15
 		}
 		bedCron := fmt.Sprintf("*/%d * * * *", bedMins)
 		_, err = cronRunner.AddFunc(bedCron, func() {
+			if delay := hospitalStagger(config.Get().Hospital.Code, 45); delay > 0 {
+				time.Sleep(delay)
+			}
 			_, _ = PerformBedSync()
 		})
 		if err != nil {
 			AddLog("ERROR", fmt.Sprintf("[Schedule] ตั้งเวลารายนาที (เตียง) ล้มเหลว: %v", err))
 		} else {
-			AddLog("INFO", fmt.Sprintf("หมวดที่ 2 (รายนาที - เตียง) เริ่มทำงาน: ทุกๆ %d นาที (Cron: %s)", bedMins, bedCron))
+			AddLog("INFO", fmt.Sprintf("หมวดที่ 2 (รายนาที - เตียง/OPD/รอคอยวันนี้) เริ่มทำงาน: ทุกๆ %d นาที (Cron: %s)", bedMins, bedCron))
 		}
 	} else {
 		AddLog("WARNING", "ระบบส่งข้อมูลอัตโนมัติ (Schedule) ปิดใช้งานอยู่ (Disabled)")
 	}
 
-	// 3. Heartbeat & Remote Task Polling (Every 1 minute always)
+	// 3. Heartbeat & Remote Task Polling (Every 1 minute always, staggered per hospital)
 	_, _ = cronRunner.AddFunc("*/1 * * * *", func() {
+		if delay := hospitalStagger(config.Get().Hospital.Code, 25); delay > 0 {
+			time.Sleep(delay)
+		}
 		SendHeartbeat(GetLastSyncSummary())
 		PollRemoteTasks()
 	})

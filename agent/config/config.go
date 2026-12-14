@@ -8,7 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const AppVersion = "1.1.14"
+const AppVersion = "1.1.15"
 
 type Config struct {
 	Hospital HospitalConfig `yaml:"hospital" json:"hospital"`
@@ -38,7 +38,7 @@ type DatabaseConfig struct {
 type ScheduleConfig struct {
 	Type            string `yaml:"type" json:"type"`
 	IntervalHours   int    `yaml:"interval_hours" json:"interval_hours"`     // หมวดที่ 1: ทุกกี่ชั่วโมง (default 1)
-	StartMinute     int    `yaml:"start_minute" json:"start_minute"`         // หมวดที่ 1: เริ่มที่นาทีที่ (default 15)
+	StartMinute     int    `yaml:"start_minute" json:"start_minute"`         // หมวดที่ 1: เริ่มที่นาทีที่ (default 10)
 	OpdDaysBack     int    `yaml:"opd_days_back" json:"opd_days_back"`       // หมวดที่ 1: OPD ย้อนหลังกี่วัน (default 5)
 	IpdDaysBack     int    `yaml:"ipd_days_back" json:"ipd_days_back"`       // หมวดที่ 1: IPD ย้อนหลังกี่วัน (default 30)
 	BedIntervalMins int    `yaml:"bed_interval_mins" json:"bed_interval_mins"` // หมวดที่ 2: เตียง ทุกกี่นาที (default 15)
@@ -78,7 +78,7 @@ func GetDefaultConfig() *Config {
 		Schedule: ScheduleConfig{
 			Type:            "hourly",
 			IntervalHours:   1,
-			StartMinute:     15,
+			StartMinute:     10,
 			OpdDaysBack:     5,
 			IpdDaysBack:     30,
 			BedIntervalMins: 15,

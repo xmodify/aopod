@@ -64,7 +64,7 @@ class AgentApiController extends Controller
             'settings' => [
                 'schedule' => [
                     'interval_hours'    => (int)($schedule->interval_hours ?? 1),
-                    'start_minute'      => (int)($schedule->start_minute ?? 15),
+                    'start_minute'      => (int)($schedule->start_minute ?? 10),
                     'opd_days_back'     => (int)($schedule->opd_days_back ?? 5),
                     'ipd_days_back'     => (int)($schedule->ipd_days_back ?? 30),
                     'bed_interval_mins' => (int)($schedule->bed_interval_mins ?? 15),

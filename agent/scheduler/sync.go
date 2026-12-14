@@ -2,7 +2,6 @@ package scheduler
 
 import (
 	"bytes"
-	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -26,11 +25,65 @@ func init() {
 }
 
 var (
-	syncMutex       sync.Mutex
-	lastSyncSummary *sender.SyncSummary
-	recentLogs      []LogEntry
-	logMutex        sync.RWMutex
+	syncMutex        sync.Mutex
+	lastSyncSummary  *sender.SyncSummary
+	lastHourlySyncAt time.Time
+	recentLogs       []LogEntry
+	logMutex         sync.RWMutex
 )
+
+var controlHTTPClient = &http.Client{
+	Timeout:   10 * time.Second,
+	Transport: sender.SharedTransport(),
+}
+
+// collectSummaryError รวมข้อผิดพลาดจากทุกโมดูลในรอบส่งข้อมูลล่าสุด (ว่าง = สำเร็จทั้งหมด)
+func collectSummaryError(s *sender.SyncSummary) string {
+	if s == nil {
+		return ""
+	}
+	var errs []string
+	add := func(label string, b sender.BatchResult) {
+		if len(b.Errors) > 0 {
+			errs = append(errs, label+": "+strings.Join(b.Errors, "; "))
+		} else if b.TotalFailed > 0 {
+			errs = append(errs, fmt.Sprintf("%s ล้มเหลว %d รายการ", label, b.TotalFailed))
+		}
+	}
+	add("Bed", s.BedDep)
+	add("OPD", s.OPD)
+	add("ระยะเวลารอคอย", s.Waiting)
+	add("IPD", s.IPD)
+	add("Refer", s.Refer)
+	add("ผ่าตัด", s.Operation)
+	add("OPOH OPD", s.OpohOPD)
+	add("OPOH IPD", s.OpohIPD)
+	add("OPOH ผ่าตัด", s.OpohOperation)
+	return strings.Join(errs, " | ")
+}
+
+// heartbeatError คืนข้อผิดพลาดของรอบล่าสุดเท่านั้น (หากรอบล่าสุดสำเร็จแล้ว จะไม่ส่ง Error เก่าซ้ำ)
+func heartbeatError(lastSummary *sender.SyncSummary, allLogs []LogEntry) string {
+	if lastSummary != nil {
+		if lastSummary.Success {
+			return ""
+		}
+		if detail := collectSummaryError(lastSummary); detail != "" {
+			return detail
+		}
+		return lastSummary.Message
+	}
+	// ก่อนมีรอบซิงค์แรก ให้เช็คเฉพาะ ERROR ล่าสุดที่ยังไม่มี INFO สำเร็จมาทับ
+	for i := len(allLogs) - 1; i >= 0 && i >= len(allLogs)-30; i-- {
+		if allLogs[i].Level == "ERROR" {
+			return allLogs[i].Message
+		}
+		if allLogs[i].Level == "INFO" && (strings.Contains(allLogs[i].Message, "สำเร็จ") || strings.Contains(allLogs[i].Message, "เสร็จสิ้น")) {
+			return ""
+		}
+	}
+	return ""
+}
 
 type LogEntry struct {
 	Timestamp string `json:"timestamp"`
@@ -319,6 +372,7 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 	// 3. OPD (opdDaysBack)
 	opdRecords, err := collector.CollectOPD(db, opdStart, today)
 	if err != nil {
+		summary.OPD.Errors = append(summary.OPD.Errors, err.Error())
 		AddLog("ERROR", "Query OPD ล้มเหลว: "+err.Error())
 	} else {
 		opdResult, _ := sender.SendChunks(opdRecords, "/api/opd", func(r collector.OpdRecord) string { return r.Vstdate }, "OPD")
@@ -332,6 +386,7 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 	// 4. IPD (ipdDaysBack)
 	ipdRecords, err := collector.CollectIPD(db, ipdStart, today)
 	if err != nil {
+		summary.IPD.Errors = append(summary.IPD.Errors, err.Error())
 		AddLog("ERROR", "Query IPD ล้มเหลว: "+err.Error())
 	} else {
 		ipdResult, _ := sender.SendChunks(ipdRecords, "/api/ipd", func(r collector.IpdRecord) string { return r.Dchdate }, "IPD")
@@ -342,6 +397,7 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 	// 5. Refer (opdDaysBack)
 	referRecords, err := collector.CollectRefer(db, opdStart, today)
 	if err != nil {
+		summary.Refer.Errors = append(summary.Refer.Errors, err.Error())
 		AddLog("ERROR", "Query Refer ล้มเหลว: "+err.Error())
 	} else {
 		referResult, _ := sender.SendChunks(referRecords, "/api/refer", func(r collector.ReferRecord) string { return r.Vstdate }, "REFER")
@@ -352,6 +408,7 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 	// 6. Operation (opdDaysBack)
 	opRecords, err := collector.CollectOperation(db, opdStart, today)
 	if err != nil {
+		summary.Operation.Errors = append(summary.Operation.Errors, err.Error())
 		AddLog("ERROR", "Query ผ่าตัด ล้มเหลว: "+err.Error())
 	} else {
 		opResult, _ := sender.SendChunks(opRecords, "/api/operation", func(r collector.OperationRecord) string { return r.Vstdate }, "OPERATION")
@@ -393,9 +450,15 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 	}
 
 	summary.DurationMs = time.Since(startTime).Milliseconds()
-	summary.Message = fmt.Sprintf("ส่งข้อมูลรอบรายชั่วโมงเสร็จสิ้น ใช้เวลา %.2f วินาที", float64(summary.DurationMs)/1000.0)
+	if errMsg := collectSummaryError(summary); errMsg != "" {
+		summary.Success = false
+		summary.Message = errMsg
+	} else {
+		summary.Message = fmt.Sprintf("ส่งข้อมูลรอบรายชั่วโมงเสร็จสิ้น ใช้เวลา %.2f วินาที", float64(summary.DurationMs)/1000.0)
+	}
+	lastHourlySyncAt = time.Now()
 	lastSyncSummary = summary
-	AddLog("INFO", summary.Message)
+	AddLog("INFO", fmt.Sprintf("ส่งข้อมูลรอบรายชั่วโมงเสร็จสิ้น ใช้เวลา %.2f วินาที", float64(summary.DurationMs)/1000.0))
 	go SendHeartbeat(summary)
 
 	return summary, nil
@@ -414,6 +477,11 @@ func PerformBedSync() (*sender.SyncSummary, error) {
 
 	db, err := database.GetDB()
 	if err != nil {
+		summary.Success = false
+		summary.Message = "ไม่สามารถเชื่อมต่อฐานข้อมูล HOSxP ได้: " + err.Error()
+		AddLog("ERROR", summary.Message)
+		lastSyncSummary = summary
+		go SendHeartbeat(summary)
 		return summary, err
 	}
 
@@ -421,26 +489,39 @@ func PerformBedSync() (*sender.SyncSummary, error) {
 	if err == nil && len(bedDepRecords) > 0 {
 		bedDepResult, _ := sender.SendChunks(bedDepRecords, "/api/ipd_bed_dep", nil, "BEDDEP")
 		summary.BedDep = bedDepResult
-		AddLog("INFO", fmt.Sprintf("[หมวดที่ 2: รายนาที] ส่งข้อมูลประเภทเตียงแยกแผนก: %d แผนกสำเร็จ", bedDepResult.TotalSent))
+		if bedDepResult.TotalFailed > 0 {
+			AddLog("ERROR", "[หมวดที่ 2: รายนาที] ส่งข้อมูลประเภทเตียงแยกแผนกล้มเหลว: "+strings.Join(bedDepResult.Errors, "; "))
+		} else {
+			AddLog("INFO", fmt.Sprintf("[หมวดที่ 2: รายนาที] ส่งข้อมูลประเภทเตียงแยกแผนก: %d แผนกสำเร็จ", bedDepResult.TotalSent))
+		}
 	} else if err != nil {
+		summary.BedDep.Errors = append(summary.BedDep.Errors, err.Error())
 		AddLog("ERROR", "[หมวดที่ 2: รายนาที] ดึงข้อมูลสถานะเตียงล้มเหลว: "+err.Error())
 	}
 
-	// ข้อมูลของวันนี้ (Real-time)
-	today := time.Now().Format("2006-01-02")
-	opdRecords, err := collector.CollectOPD(db, today, today)
-	if err != nil {
-		AddLog("ERROR", "[หมวดที่ 2: รายนาที] Query OPD วันนี้ล้มเหลว: "+err.Error())
-	} else if len(opdRecords) > 0 {
-		opdResult, _ := sender.SendChunks(opdRecords, "/api/opd", func(r collector.OpdRecord) string { return r.Vstdate }, "OPD")
-		summary.OPD = opdResult
-		if opdResult.TotalFailed > 0 {
-			AddLog("ERROR", "[หมวดที่ 2: รายนาที] ส่ง OPD วันนี้ล้มเหลว: "+strings.Join(opdResult.Errors, "; "))
+	// หากรอบรายชั่วโมงเพิ่งส่ง OPD และระยะเวลารอคอยวันนี้เสร็จไปไม่เกิน 2 นาที ข้ามเพื่อไม่ให้ยิงซ้ำซ้อน
+	if time.Since(lastHourlySyncAt) >= 2*time.Minute {
+		// ข้อมูลของวันนี้ (Real-time)
+		today := time.Now().Format("2006-01-02")
+		opdRecords, err := collector.CollectOPD(db, today, today)
+		if err != nil {
+			summary.OPD.Errors = append(summary.OPD.Errors, err.Error())
+			AddLog("ERROR", "[หมวดที่ 2: รายนาที] Query OPD วันนี้ล้มเหลว: "+err.Error())
+		} else if len(opdRecords) > 0 {
+			opdResult, _ := sender.SendChunks(opdRecords, "/api/opd", func(r collector.OpdRecord) string { return r.Vstdate }, "OPD")
+			summary.OPD = opdResult
+			if opdResult.TotalFailed > 0 {
+				AddLog("ERROR", "[หมวดที่ 2: รายนาที] ส่ง OPD วันนี้ล้มเหลว: "+strings.Join(opdResult.Errors, "; "))
+			}
 		}
+		summary.Waiting = syncWaitingTime(db, today, today)
 	}
-	summary.Waiting = syncWaitingTime(db, today, today)
 
 	summary.DurationMs = time.Since(startTime).Milliseconds()
+	if errMsg := collectSummaryError(summary); errMsg != "" {
+		summary.Success = false
+		summary.Message = errMsg
+	}
 	lastSyncSummary = summary
 	go SendHeartbeat(summary)
 
@@ -482,32 +563,14 @@ func SendHeartbeat(lastSummary *sender.SyncSummary) {
 	}
 
 	url := fmt.Sprintf("%s/api/agent/heartbeat", stringsTrimRight(cfg.Hospital.ServerURL, "/"))
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
-	}
 
 	dbStatus := "connected"
 	if _, err := database.GetDB(); err != nil {
 		dbStatus = "disconnected: " + err.Error()
 	}
 
-	lastError := ""
-	if lastSummary != nil && !lastSummary.Success {
-		lastError = lastSummary.Message
-	}
-
 	allLogs := GetRecentLogs()
-	if lastError == "" {
-		for i := len(allLogs) - 1; i >= 0 && i >= len(allLogs)-30; i-- {
-			if allLogs[i].Level == "ERROR" {
-				lastError = allLogs[i].Message
-				break
-			}
-		}
-	}
+	lastError := heartbeatError(lastSummary, allLogs)
 
 	recentLogsSlice := allLogs
 	if len(recentLogsSlice) > 20 {
@@ -542,7 +605,7 @@ func SendHeartbeat(lastSummary *sender.SyncSummary) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cfg.Hospital.Token)
 
-	resp, err := client.Do(req)
+	resp, err := controlHTTPClient.Do(req)
 	if err == nil {
 		resp.Body.Close()
 	}
@@ -556,12 +619,6 @@ func PollRemoteTasks() {
 	}
 
 	url := fmt.Sprintf("%s/api/agent/config", stringsTrimRight(cfg.Hospital.ServerURL, "/"))
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
-	}
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -569,7 +626,7 @@ func PollRemoteTasks() {
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.Hospital.Token)
 
-	resp, err := client.Do(req)
+	resp, err := controlHTTPClient.Do(req)
 	if err != nil {
 		return
 	}
@@ -668,7 +725,7 @@ func PollRemoteTasks() {
 					ackReq, _ := http.NewRequest("POST", ackURL, bytes.NewBuffer(ackData))
 					ackReq.Header.Set("Content-Type", "application/json")
 					ackReq.Header.Set("Authorization", "Bearer "+cfg.Hospital.Token)
-					if ackResp, err := client.Do(ackReq); err == nil {
+					if ackResp, err := controlHTTPClient.Do(ackReq); err == nil {
 						ackResp.Body.Close()
 					}
 				}()

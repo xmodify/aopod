@@ -271,4 +271,27 @@ class OpdWaitingClinicTest extends TestCase
         $this->put('/manage/clinics/report', ['enabled' => true])->assertRedirect();
         $this->assertSame(0, DB::table('main_setting')->count());
     }
+
+    public function test_per_date_fallback_keeps_older_days_without_room_rows_while_excluding_unmapped_rooms(): void
+    {
+        // วันที่ 1: agent รุ่นเก่ายังไม่ส่งรายห้อง (มีเฉพาะ opd_waiting_time)
+        $this->send([$this->room('010', 20, 40)], '2026-11-01', withRooms: false)->assertOk();
+        // วันที่ 2: agent รุ่นใหม่ส่งรายห้องครบ (010 จับคู่แล้ว, 044 ไม่นับ)
+        $this->send([$this->room('010', 8, 60), $this->room('044', 5, 10)], '2026-11-02', withRooms: true)->assertOk();
+        // วันที่ 3: agent รุ่นใหม่ส่งรายห้อง แต่มีเฉพาะห้อง 044 ที่ตั้งเป็น "ไม่นับ"
+        $this->send([$this->room('044', 3, 15)], '2026-11-03', withRooms: true)->assertOk();
+
+        $this->map(['010' => 'GOPD']);
+        $this->putJson('/manage/clinics/report', ['enabled' => true])->assertOk();
+
+        $opd = collect($this->opd($this->report()->json('history.rows')))->keyBy('period');
+        // วันที่ 1 ต้อง fallback จาก opd_waiting_time ได้ (20 ราย)
+        $this->assertEquals(20, $opd['2026-11-01']['visit_total']);
+        $this->assertNull($opd['2026-11-01']['clinic_code']);
+        // วันที่ 2 นับเฉพาะห้อง 010 ที่จับคู่แล้ว (8 ราย ไม่ใช่ 13)
+        $this->assertEquals(8, $opd['2026-11-02']['visit_total']);
+        $this->assertSame('GOPD', $opd['2026-11-02']['clinic_code']);
+        // วันที่ 3 มีข้อมูลรายห้องแล้วแต่เป็นห้องไม่นับทั้งหมด ต้องไม่ fallback กลับไปนับห้องไม่นับ
+        $this->assertFalse($opd->has('2026-11-03'));
+    }
 }

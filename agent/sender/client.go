@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"runtime"
 	"sort"
@@ -135,7 +136,7 @@ func SendWrappedChunks[T any](records []T, payloadKey, endpoint string, dateGett
 			payloadKey: chunk,
 		}
 
-		err := postWithRetry(fullURL, token, idempotencyKey, payload, 3)
+		err := postWithRetry(fullURL, token, idempotencyKey, payload, 4)
 		if err != nil {
 			result.TotalFailed += len(chunk)
 			result.Errors = append(result.Errors, fmt.Sprintf("Batch %d error: %v", result.Batches, err))
@@ -147,17 +148,44 @@ func SendWrappedChunks[T any](records []T, payloadKey, endpoint string, dateGett
 	return result, nil
 }
 
+// sharedTransport ใช้ connection pool ร่วมกันทั้งโปรแกรมเพื่อลดการเปิด TCP/TLS ใหม่ทุกคำขอ
+var sharedTransport = &http.Transport{
+	Proxy: http.ProxyFromEnvironment,
+	DialContext: (&net.Dialer{
+		Timeout:   20 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext,
+	MaxIdleConns:          10,
+	MaxIdleConnsPerHost:   4,
+	IdleConnTimeout:       90 * time.Second,
+	TLSHandshakeTimeout:   15 * time.Second,
+	ExpectContinueTimeout: 1 * time.Second,
+	TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
+}
+
+var sharedHTTPClient = &http.Client{
+	Timeout:   45 * time.Second,
+	Transport: sharedTransport,
+}
+
+// SharedTransport คืน http.Transport ที่ใช้ร่วมกันสำหรับ client ที่มี timeout เฉพาะ (เช่น heartbeat/poll)
+func SharedTransport() *http.Transport {
+	return sharedTransport
+}
+
+// retryBackoff คืนเวลารอก่อนลองใหม่ (2s, 5s, 10s) เพื่อให้ผ่านช่วงเน็ต/เซิร์ฟเวอร์สะดุดสั้นๆ
+func retryBackoff(attempt int) time.Duration {
+	delays := []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
+	if attempt-1 < len(delays) {
+		return delays[attempt-1]
+	}
+	return 10 * time.Second
+}
+
 func postWithRetry(url, token, idempotencyKey string, payload interface{}, maxRetries int) error {
 	jsonData, err := json.Marshal(payload)
 	if err != nil {
 		return err
-	}
-
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
 	}
 
 	var lastErr error
@@ -174,10 +202,12 @@ func postWithRetry(url, token, idempotencyKey string, payload interface{}, maxRe
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 
-		resp, err := client.Do(req)
+		resp, err := sharedHTTPClient.Do(req)
 		if err != nil {
 			lastErr = err
-			time.Sleep(time.Duration(attempt*500) * time.Millisecond)
+			if attempt < maxRetries {
+				time.Sleep(retryBackoff(attempt))
+			}
 			continue
 		}
 
@@ -194,7 +224,9 @@ func postWithRetry(url, token, idempotencyKey string, payload interface{}, maxRe
 			return lastErr
 		}
 
-		time.Sleep(time.Duration(attempt*500) * time.Millisecond)
+		if attempt < maxRetries {
+			time.Sleep(retryBackoff(attempt))
+		}
 	}
 
 	return lastErr
@@ -205,10 +237,8 @@ func TestApiConnection(serverURL, token, hospcode string) (map[string]interface{
 	cleanURL := stringsTrimRight(serverURL, "/") + "/api/agent/verify"
 
 	client := &http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
+		Timeout:   10 * time.Second,
+		Transport: sharedTransport,
 	}
 
 	payload := map[string]interface{}{

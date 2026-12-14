@@ -400,7 +400,10 @@
                             <i class="fa-solid fa-file-excel"></i>
                         </div>
                         <h6 class="fw-bold text-dark">อัปโหลดไฟล์ Excel (.xlsx, .xls)</h6>
-                        <p class="text-secondary small">กรุณาอัปโหลดไฟล์ข้อมูลการตายที่มีโครงสร้างข้อมูลตรงกับระบบ (อ่านข้อมูลจาก Sheet2)</p>
+                        <p class="text-secondary small mb-2">กรุณาอัปโหลดไฟล์ข้อมูลการตายที่มีโครงสร้างตรงกับระบบ (อ่านจาก Sheet2 หรือแผ่นงานแรกอัตโนมัติ)</p>
+                        <div class="alert alert-info py-2 px-3 small text-start mb-0 rounded-3">
+                            <i class="fa-solid fa-circle-info me-1"></i> ตรวจสอบตามเลขบัตรประชาชน (<strong>PID</strong>): หากมีอยู่แล้วจะอัปเดตข้อมูลล่าสุด หากยังไม่มีจะเพิ่มใหม่ (ไม่ลบข้อมูลเดือนอื่น)
+                        </div>
                     </div>
 
                     <div class="mb-3">

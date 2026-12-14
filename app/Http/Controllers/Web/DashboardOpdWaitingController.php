@@ -194,13 +194,27 @@ class DashboardOpdWaitingController extends Controller
                 ->groupBy('w.hospcode', 'c.clinic_code')
         );
 
-        // รพ. ที่ agent ยังไม่ส่งข้อมูลรายห้อง (หรือยังไม่จับคู่คลินิก) ใช้ OPD รวมจากตารางเดิมแทน
+        // รพ. ที่ยังไม่จับคู่คลินิก หรือวันก่อนหน้าที่ agent ยังไม่ส่งข้อมูลรายห้อง ใช้ OPD รวมจากตารางเดิมแทน
         // ให้ยังเห็นข้อมูลในมุมมอง "รวมทุกคลินิก" (clinic_code = null จึงไม่ถูกนับในคลินิกที่เลือก)
-        $withRooms = $mapped->pluck('hospcode')->unique()->all();
+        $mappedHospcodes = DB::table('clinic_department')
+            ->whereNotNull('clinic_code')
+            ->distinct()
+            ->pluck('hospcode')
+            ->all();
         $fallback = $finish(
             $this->ofDayType(DB::table($table)->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType)
                 ->where('dept_type', 'OPD')
-                ->when($withRooms, fn(Builder $q) => $q->whereNotIn('hospcode', $withRooms))
+                ->when($mappedHospcodes, function (Builder $q) use ($table, $roomTable, $mappedHospcodes) {
+                    $q->where(function (Builder $sub) use ($table, $roomTable, $mappedHospcodes) {
+                        $sub->whereNotIn("{$table}.hospcode", $mappedHospcodes)
+                            ->orWhereNotExists(function (Builder $exists) use ($table, $roomTable) {
+                                $exists->select(DB::raw(1))
+                                    ->from($roomTable)
+                                    ->whereColumn("{$roomTable}.hospcode", "{$table}.hospcode")
+                                    ->whereColumn("{$roomTable}.vstdate", "{$table}.vstdate");
+                            });
+                    });
+                })
                 ->select('hospcode', 'dept_type')
                 ->selectRaw('NULL AS clinic_code, ' . $this->sums($table))
                 ->groupBy('hospcode', 'dept_type')

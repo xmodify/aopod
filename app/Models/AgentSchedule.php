@@ -65,7 +65,7 @@ class AgentSchedule extends Model
         $default = new static([
             'hospcode'          => 'ALL',
             'interval_hours'    => 1,
-            'start_minute'      => 15,
+            'start_minute'      => 10,
             'opd_days_back'     => 5,
             'ipd_days_back'     => 30,
             'bed_interval_mins' => 15,

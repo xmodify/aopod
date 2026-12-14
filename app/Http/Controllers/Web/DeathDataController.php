@@ -175,68 +175,96 @@ class DeathDataController extends Controller
             }
 
             // Map headers to column indices
-            $headers = array_map('trim', array_map('strtoupper', $rows[0]));
-            
-            $mappedData = [];
+            $headers = array_map(fn($v) => strtoupper(trim((string) $v)), $rows[0]);
+
+            $now = now();
+            // ใช้ pid เป็นคีย์ป้องกันข้อมูลซ้ำภายในไฟล์เดียวกัน (รายการหลังทับรายการแรก)
+            $byPid = [];
             for ($i = 1; $i < count($rows); $i++) {
                 $row = $rows[$i];
-                if (empty($row) || !isset($row[0]) || $row[0] === null) {
+                if (empty($row) || trim((string) ($row[0] ?? '')) === '') {
                     continue;
                 }
 
                 $data = [];
                 foreach ($headers as $index => $headerName) {
-                    if (empty($headerName)) {
+                    if ($headerName === '') {
                         continue;
                     }
                     $data[strtolower($headerName)] = $row[$index] ?? null;
                 }
 
-                // If PID is empty, skip
-                if (empty($data['pid'])) {
+                $pid = isset($data['pid']) ? trim((string) $data['pid']) : '';
+                if ($pid === '') {
                     continue;
                 }
 
-                $mappedData[] = [
-                    'pid' => trim($data['pid']),
-                    'sex' => isset($data['sex']) ? trim($data['sex']) : null,
-                    'age' => isset($data['age']) && is_numeric($data['age']) ? (int)$data['age'] : null,
-                    'ddate' => isset($data['ddate']) && is_numeric($data['ddate']) ? (int)$data['ddate'] : null,
-                    'dmon' => isset($data['dmon']) && is_numeric($data['dmon']) ? (int)$data['dmon'] : null,
-                    'dyear' => isset($data['dyear']) && is_numeric($data['dyear']) ? (int)$data['dyear'] : null,
-                    'drcode' => isset($data['drcode']) ? trim($data['drcode']) : null,
-                    'hos_id' => isset($data['hos_id']) ? trim($data['hos_id']) : null,
-                    'lccaattmm' => isset($data['lccaattmm']) ? trim($data['lccaattmm']) : null,
-                    'ncause' => isset($data['ncause']) ? trim($data['ncause']) : null,
-                    'bdate' => isset($data['bdate']) && is_numeric($data['bdate']) ? (int)$data['bdate'] : null,
-                    'bmon' => isset($data['bmon']) && is_numeric($data['bmon']) ? (int)$data['bmon'] : null,
-                    'byear' => isset($data['byear']) && is_numeric($data['byear']) ? (int)$data['byear'] : null,
-                    'dplace' => isset($data['dplace']) ? trim($data['dplace']) : null,
-                    'ghos' => isset($data['ghos']) ? trim($data['ghos']) : null,
-                    'codepro' => isset($data['codepro']) ? trim($data['codepro']) : null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                $byPid[$pid] = [
+                    'pid' => $pid,
+                    'sex' => isset($data['sex']) ? trim((string) $data['sex']) : null,
+                    'age' => isset($data['age']) && is_numeric($data['age']) ? (int) $data['age'] : null,
+                    'ddate' => isset($data['ddate']) && is_numeric($data['ddate']) ? (int) $data['ddate'] : null,
+                    'dmon' => isset($data['dmon']) && is_numeric($data['dmon']) ? (int) $data['dmon'] : null,
+                    'dyear' => isset($data['dyear']) && is_numeric($data['dyear']) ? (int) $data['dyear'] : null,
+                    'drcode' => isset($data['drcode']) ? trim((string) $data['drcode']) : null,
+                    'hos_id' => isset($data['hos_id']) ? trim((string) $data['hos_id']) : null,
+                    'lccaattmm' => isset($data['lccaattmm']) ? trim((string) $data['lccaattmm']) : null,
+                    'ncause' => isset($data['ncause']) ? trim((string) $data['ncause']) : null,
+                    'bdate' => isset($data['bdate']) && is_numeric($data['bdate']) ? (int) $data['bdate'] : null,
+                    'bmon' => isset($data['bmon']) && is_numeric($data['bmon']) ? (int) $data['bmon'] : null,
+                    'byear' => isset($data['byear']) && is_numeric($data['byear']) ? (int) $data['byear'] : null,
+                    'dplace' => isset($data['dplace']) ? trim((string) $data['dplace']) : null,
+                    'ghos' => isset($data['ghos']) ? trim((string) $data['ghos']) : null,
+                    'codepro' => isset($data['codepro']) ? trim((string) $data['codepro']) : null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
                 ];
             }
 
-            if (empty($mappedData)) {
+            if (empty($byPid)) {
                 return response()->json(['success' => false, 'message' => 'ไม่พบแถวข้อมูลที่มีค่า PID ที่ถูกต้อง'], 400);
             }
 
-            DB::transaction(function () use ($mappedData) {
-                // Delete existing records matching imported PIDs to prevent duplicate entry issues
-                $pids = array_column($mappedData, 'pid');
-                Death::whereIn('pid', $pids)->delete();
+            $insertedCount = 0;
+            $updatedCount = 0;
 
-                // Chunk insert records
-                foreach (array_chunk($mappedData, 500) as $chunk) {
+            DB::transaction(function () use (&$byPid, &$insertedCount, &$updatedCount) {
+                $pids = array_keys($byPid);
+                // อ่าน created_at เดิมของ PID ที่มีอยู่แล้ว เพื่อคงเวลาสร้างเดิมและนับจำนวนอัปเดต/เพิ่มใหม่ได้แม่นยำ
+                $existing = [];
+                foreach (array_chunk($pids, 500) as $pidChunk) {
+                    foreach (Death::whereIn('pid', $pidChunk)->get(['pid', 'created_at']) as $row) {
+                        if (!isset($existing[$row->pid])) {
+                            $existing[$row->pid] = $row->created_at;
+                        }
+                    }
+                }
+
+                foreach ($byPid as $pid => &$record) {
+                    if (array_key_exists($pid, $existing)) {
+                        $updatedCount++;
+                        if ($existing[$pid] !== null) {
+                            $record['created_at'] = $existing[$pid];
+                        }
+                    } else {
+                        $insertedCount++;
+                    }
+                }
+                unset($record);
+
+                // Upsert แบบ chunk: ลบเฉพาะ PID ที่ตรงกัน (ล้างข้อมูลซ้ำเดิมด้วย) แล้วแทรกข้อมูลล่าสุด ไม่กระทบเดือนอื่น
+                foreach (array_chunk($pids, 500) as $pidChunk) {
+                    Death::whereIn('pid', $pidChunk)->delete();
+                }
+
+                foreach (array_chunk(array_values($byPid), 500) as $chunk) {
                     Death::insert($chunk);
                 }
             });
 
             return response()->json([
                 'success' => true,
-                'message' => 'นำเข้าข้อมูลเรียบร้อยแล้วทั้งหมด ' . count($mappedData) . ' รายการ'
+                'message' => 'นำเข้าข้อมูลการตายเรียบร้อยแล้วทั้งหมด ' . count($byPid) . " รายการ (เพิ่มใหม่ {$insertedCount}, อัปเดต {$updatedCount})",
             ]);
 
         } catch (\Throwable $e) {

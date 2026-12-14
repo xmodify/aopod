@@ -104,66 +104,83 @@ class BirthDataController extends Controller
             }
 
             // Map headers to column indices
-            $headers = array_map('trim', array_map('strtoupper', $rows[0]));
-            
+            $headers = array_map(fn($v) => strtoupper(trim((string) $v)), $rows[0]);
+
+            $now = now();
             $mappedData = [];
+            $yearMonths = [];
             for ($i = 1; $i < count($rows); $i++) {
                 $row = $rows[$i];
-                if (empty($row) || !isset($row[0]) || $row[0] === null) {
+                if (empty($row) || trim((string) ($row[0] ?? '')) === '') {
                     continue;
                 }
 
                 $data = [];
                 foreach ($headers as $index => $headerName) {
-                    if (empty($headerName)) {
+                    if ($headerName === '') {
                         continue;
                     }
                     $data[strtolower($headerName)] = $row[$index] ?? null;
                 }
 
+                $byear = isset($data['byear']) && is_numeric($data['byear']) ? (int) $data['byear'] : null;
+                $bmon = isset($data['bmon']) && is_numeric($data['bmon']) ? (int) $data['bmon'] : null;
+                if ($byear === null || $bmon === null || $bmon < 1 || $bmon > 12) {
+                    continue;
+                }
+
+                $yearMonths[sprintf('%04d-%02d', $byear, $bmon)] = [$byear, $bmon];
+
                 $mappedData[] = [
-                    'prov' => isset($data['prov']) ? trim($data['prov']) : null,
-                    'amp' => isset($data['amp']) ? trim($data['amp']) : null,
-                    'tb' => isset($data['tb']) ? trim($data['tb']) : null,
-                    'sex' => isset($data['sex']) ? trim($data['sex']) : null,
-                    'byear' => isset($data['byear']) && is_numeric($data['byear']) ? (int)$data['byear'] : null,
-                    'bmon' => isset($data['bmon']) && is_numeric($data['bmon']) ? (int)$data['bmon'] : null,
-                    'bdate' => isset($data['bdate']) && is_numeric($data['bdate']) ? (int)$data['bdate'] : null,
-                    'nat' => isset($data['nat']) ? trim($data['nat']) : null,
-                    'no' => isset($data['no']) && is_numeric($data['no']) ? (int)$data['no'] : null,
-                    'weight' => isset($data['weight']) && is_numeric($data['weight']) ? (int)$data['weight'] : null,
-                    'mage' => isset($data['mage']) && is_numeric($data['mage']) ? (int)$data['mage'] : null,
-                    'ket' => isset($data['ket']) ? trim($data['ket']) : null,
-                    'yptell' => isset($data['yptell']) && is_numeric($data['yptell']) ? (int)$data['yptell'] : null,
-                    'mptell' => isset($data['mptell']) && is_numeric($data['mptell']) ? (int)$data['mptell'] : null,
-                    'dptell' => isset($data['dptell']) && is_numeric($data['dptell']) ? (int)$data['dptell'] : null,
-                    'maddr' => isset($data['maddr']) ? trim($data['maddr']) : null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                    'prov' => isset($data['prov']) ? trim((string) $data['prov']) : null,
+                    'amp' => isset($data['amp']) ? trim((string) $data['amp']) : null,
+                    'tb' => isset($data['tb']) ? trim((string) $data['tb']) : null,
+                    'sex' => isset($data['sex']) ? trim((string) $data['sex']) : null,
+                    'byear' => $byear,
+                    'bmon' => $bmon,
+                    'bdate' => isset($data['bdate']) && is_numeric($data['bdate']) ? (int) $data['bdate'] : null,
+                    'nat' => isset($data['nat']) ? trim((string) $data['nat']) : null,
+                    'no' => isset($data['no']) && is_numeric($data['no']) ? (int) $data['no'] : null,
+                    'weight' => isset($data['weight']) && is_numeric($data['weight']) ? (int) $data['weight'] : null,
+                    'mage' => isset($data['mage']) && is_numeric($data['mage']) ? (int) $data['mage'] : null,
+                    'ket' => isset($data['ket']) ? trim((string) $data['ket']) : null,
+                    'yptell' => isset($data['yptell']) && is_numeric($data['yptell']) ? (int) $data['yptell'] : null,
+                    'mptell' => isset($data['mptell']) && is_numeric($data['mptell']) ? (int) $data['mptell'] : null,
+                    'dptell' => isset($data['dptell']) && is_numeric($data['dptell']) ? (int) $data['dptell'] : null,
+                    'maddr' => isset($data['maddr']) ? trim((string) $data['maddr']) : null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
                 ];
             }
 
             if (empty($mappedData)) {
-                return response()->json(['success' => false, 'message' => 'ไม่พบแถวข้อมูลที่ถูกต้อง'], 400);
+                return response()->json(['success' => false, 'message' => 'ไม่พบแถวข้อมูลที่มีปีและเดือนเกิดที่ถูกต้อง'], 400);
             }
 
-            DB::transaction(function () use ($mappedData) {
-                // Delete existing records matching imported no/byear to prevent duplicates
-                $nos = array_filter(array_column($mappedData, 'no'));
-                $years = array_filter(array_column($mappedData, 'byear'));
-                if (!empty($nos) && !empty($years)) {
-                    Birth::whereIn('no', $nos)->whereIn('byear', $years)->delete();
+            DB::transaction(function () use ($mappedData, $yearMonths) {
+                // แทนที่เฉพาะคู่ (byear, bmon) ที่มีอยู่ในไฟล์ที่อัปโหลด เพื่อไม่ลบข้อมูลเดือนอื่นหรือปีอื่น
+                foreach ($yearMonths as [$byear, $bmon]) {
+                    Birth::where('byear', $byear)->where('bmon', $bmon)->delete();
                 }
 
-                // Chunk insert records
                 foreach (array_chunk($mappedData, 500) as $chunk) {
                     Birth::insert($chunk);
                 }
             });
 
+            $thaiMonths = [1 => 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            ksort($yearMonths);
+            $monthLabels = array_map(
+                fn($ym) => ($thaiMonths[$ym[1]] ?? $ym[1]) . ' ' . $ym[0],
+                array_values($yearMonths)
+            );
+            $scopeText = count($monthLabels) <= 3
+                ? implode(', ', $monthLabels)
+                : $monthLabels[0] . ' – ' . end($monthLabels) . ' (' . count($monthLabels) . ' เดือน)';
+
             return response()->json([
                 'success' => true,
-                'message' => 'นำเข้าข้อมูลเรียบร้อยแล้วทั้งหมด ' . count($mappedData) . ' รายการ'
+                'message' => 'นำเข้าข้อมูลการเกิดเรียบร้อยแล้วทั้งหมด ' . count($mappedData) . ' รายการ (แทนที่เฉพาะ ' . $scopeText . ')',
             ]);
 
         } catch (\Throwable $e) {
