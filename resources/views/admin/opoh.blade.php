@@ -67,6 +67,11 @@
     color: #fff !important;
     border-color: #e11d48 !important;
   }
+  .nav-pills .nav-link#pills-admin-drugs-tab.active {
+    background: linear-gradient(135deg, #0d9488 0%, #059669 100%) !important;
+    color: #fff !important;
+    border-color: #059669 !important;
+  }
   #doctorIpdTable thead th {
     background: #fff1f2 !important;
     color: #be123c !important;
@@ -229,14 +234,24 @@
                     </span>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                    @if(Auth::user()->canManageOpohDrugs())
+                    <button type="button" class="btn btn-outline-success px-3 py-2 fw-bold shadow-sm d-flex align-items-center gap-2 btn-opoh-drug-setting" style="border-radius: 12px;">
+                        <i class="fa-solid fa-pills"></i>
+                        <span>บัญชียา OPOH</span>
+                    </button>
+                    @endif
+                    @if(Auth::user()->canManageOpohSpecialties())
                     <button type="button" class="btn btn-outline-primary px-3 py-2 fw-bold shadow-sm d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#specialtyManageModal" style="border-radius: 12px;">
                         <i class="fa-solid fa-layer-group"></i>
                         <span>จัดการสาขา</span>
                     </button>
+                    @endif
+                    @if(Auth::user()->canManageOpohDoctors())
                     <button type="button" class="btn btn-primary px-3 py-2 fw-bold text-white shadow-sm d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#doctorListManageModal" style="border-radius: 12px; background: linear-gradient(135deg, #0d6efd 0%, #0284c7 100%); border: none;">
                         <i class="fa-solid fa-users-gear"></i>
                         <span>จัดการรายชื่อแพทย์</span>
                     </button>
+                    @endif
                 </div>
             </div>
 
@@ -327,6 +342,12 @@
                             <i class="fa-solid fa-bed-pulse"></i>
                             <span>สถิติผู้ป่วยใน (IPD)</span>
                             <span class="badge bg-danger text-white rounded-pill ms-1" style="font-size: 0.75rem;">{{ number_format($colIpdTotals['cumulative']) }} ราย</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link px-3.5 py-2 rounded-pill fw-bold shadow-sm d-flex align-items-center gap-2 text-success border border-success border-opacity-25" id="pills-admin-drugs-tab" data-bs-toggle="pill" data-bs-target="#pills-admin-drugs" type="button" role="tab" aria-controls="pills-admin-drugs" aria-selected="false">
+                            <i class="fa-solid fa-pills"></i>
+                            <span>การใช้ยา OPOH</span>
                         </button>
                     </li>
                 </ul>
@@ -660,6 +681,17 @@
                             </tfoot>
                         </table>
                     </div>
+                </div>
+
+                {{-- TAB 3: การใช้ยา OPOH (คลิกดูรายเคสสดผ่าน Zero-Port ได้) --}}
+                <div class="tab-pane fade" id="pills-admin-drugs" role="tabpanel" aria-labelledby="pills-admin-drugs-tab">
+                    @include('partials.opoh_drug_usage_tab', [
+                        'isManageMode' => true,
+                        'startDate'    => $current_start,
+                        'endDate'      => $current_end,
+                        'budgetYear'   => $budget_year,
+                        'tabTriggerId' => 'pills-admin-drugs-tab',
+                    ])
                 </div>
             </div>
         </div>
@@ -1076,11 +1108,11 @@
                     <table id="opohSpecialtyTable" class="table table-hover align-middle mb-0" style="font-size: 0.88rem;">
                         <thead class="table-light">
                             <tr>
-                                <th class="text-center" style="width: 80px;">ลำดับ</th>
-                                <th class="text-center" style="width: 100px;">รหัสสาขา</th>
-                                <th>ชื่อสาขาเฉพาะทาง</th>
-                                <th class="text-center" style="width: 140px;">แท็บผ่าตัด</th>
-                                <th class="text-center" style="width: 120px;">จำนวนแพทย์</th>
+                                <th class="text-center js-sort-th" data-sort-type="num" style="width: 80px;">ลำดับ<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                <th class="text-center js-sort-th" style="width: 100px;">รหัสสาขา<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                <th class="js-sort-th">ชื่อสาขาเฉพาะทาง<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                <th class="text-center js-sort-th" style="width: 140px;">แท็บผ่าตัด<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                <th class="text-center js-sort-th" data-sort-type="num" style="width: 120px;">จำนวนแพทย์<i class="js-sort-icon fa-solid fa-sort"></i></th>
                                 <th class="text-center" style="width: 130px;">จัดการ</th>
                             </tr>
                         </thead>
@@ -1160,14 +1192,14 @@
                         <table class="table table-hover align-middle mb-0 w-100" id="doctorIncomeTable" style="font-size: 0.88rem;">
                             <thead class="table-light sticky-top">
                                 <tr class="text-center align-middle">
-                                    <th class="text-start" style="min-width: 260px;">กลุ่มหมวดค่ารักษา (drg_chrgitem)</th>
-                                    <th style="min-width: 120px;" class="text-end">UC ในจังหวัด</th>
-                                    <th style="min-width: 120px;" class="text-end">UC ต่างจังหวัด</th>
-                                    <th style="min-width: 120px;" class="text-end">ข้าราชการ</th>
-                                    <th style="min-width: 110px;" class="text-end">อปท.</th>
-                                    <th style="min-width: 120px;" class="text-end">ประกันสังคม</th>
-                                    <th style="min-width: 110px;" class="text-end">อื่นๆ/ชำระเงิน</th>
-                                    <th style="min-width: 155px;" class="text-end bg-success bg-opacity-10 text-success fw-bolder col-inc-total">ยอดรวม (บาท)</th>
+                                    <th class="text-start js-sort-th" style="min-width: 260px;">กลุ่มหมวดค่ารักษา (drg_chrgitem)<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th style="min-width: 120px;" class="text-end js-sort-th" data-sort-type="num">UC ในจังหวัด<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th style="min-width: 120px;" class="text-end js-sort-th" data-sort-type="num">UC ต่างจังหวัด<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th style="min-width: 120px;" class="text-end js-sort-th" data-sort-type="num">ข้าราชการ<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th style="min-width: 110px;" class="text-end js-sort-th" data-sort-type="num">อปท.<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th style="min-width: 120px;" class="text-end js-sort-th" data-sort-type="num">ประกันสังคม<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th style="min-width: 110px;" class="text-end js-sort-th" data-sort-type="num">อื่นๆ/ชำระเงิน<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th style="min-width: 155px;" class="text-end bg-success bg-opacity-10 text-success fw-bolder col-inc-total js-sort-th" data-sort-type="num">ยอดรวม (บาท)<i class="js-sort-icon fa-solid fa-sort"></i></th>
                                 </tr>
                             </thead>
                             <tbody id="docIncomeTableBody">
@@ -1275,6 +1307,10 @@
         </div>
     </div>
 </div>
+
+@if(Auth::user()->canManageOpohDrugs())
+@include('admin.agents_master')
+@endif
 @endsection
 
 @push('scripts')

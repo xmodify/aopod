@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\TmtGpuLookupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -127,6 +128,8 @@ class MasterDataApiController extends Controller
         }
 
         $now = now();
+        $hasGpuCols = Schema::hasColumn('master_drugitems', 'gpu_code') && Schema::hasColumn('master_drugitems', 'gpu_name');
+        $gpuService = $hasGpuCols ? app(TmtGpuLookupService::class) : null;
         $rows = [];
         $activeCodes = [];
         foreach ($items as $item) {
@@ -138,7 +141,9 @@ class MasterDataApiController extends Controller
                 continue;
             }
             $activeCodes[] = $icode;
-            $rows[$icode] = [
+            $tmtid = $this->str($item['tmtid'] ?? null, 50);
+            $sksCode = $this->str($item['sks_drug_code'] ?? null, 50);
+            $row = [
                 'hospcode'         => $hospcode,
                 'icode'            => $icode,
                 'name'             => $this->str($item['name'] ?? null, 255),
@@ -150,20 +155,35 @@ class MasterDataApiController extends Controller
                 'unitprice'        => $this->num($item['unitprice'] ?? null),
                 'unitcost'         => $this->num($item['unitcost'] ?? null),
                 'income'           => $this->str($item['income'] ?? null, 10),
-                'tmtid'            => $this->str($item['tmtid'] ?? null, 50),
+                'tmtid'            => $tmtid,
                 'did'              => $this->str($item['did'] ?? null, 30),
                 'ised'             => $this->str($item['ised'] ?? null, 20),
                 'provis_unit_code' => $this->str($item['provis_unit_code'] ?? null, 20),
-                'sks_drug_code'    => $this->str($item['sks_drug_code'] ?? null, 50),
+                'sks_drug_code'    => $sksCode,
                 'is_active'        => 'Y',
                 'created_at'       => $now,
                 'updated_at'       => $now,
             ];
+            if ($hasGpuCols && $gpuService) {
+                $gpu = $gpuService->resolve($sksCode, $tmtid);
+                $row['gpu_code'] = $gpu['gpu_code'];
+                $row['gpu_name'] = $gpu['gpu_name'];
+            }
+            $rows[$icode] = $row;
         }
 
         $isFullSync = $request->boolean('full_sync', true);
+        $updateCols = [
+            'name', 'genericname', 'dosageform', 'strength', 'units', 'packsize',
+            'unitprice', 'unitcost', 'income', 'tmtid', 'did', 'ised',
+            'provis_unit_code', 'sks_drug_code', 'is_active', 'updated_at',
+        ];
+        if ($hasGpuCols) {
+            $updateCols[] = 'gpu_code';
+            $updateCols[] = 'gpu_name';
+        }
 
-        DB::transaction(function () use ($hospcode, $rows, $activeCodes, $isFullSync, $now) {
+        DB::transaction(function () use ($hospcode, $rows, $activeCodes, $isFullSync, $now, $updateCols) {
             if ($isFullSync && count($activeCodes) > 0) {
                 DB::table('master_drugitems')
                     ->where('hospcode', $hospcode)
@@ -176,11 +196,7 @@ class MasterDataApiController extends Controller
                 DB::table('master_drugitems')->upsert(
                     $chunk,
                     ['hospcode', 'icode'],
-                    [
-                        'name', 'genericname', 'dosageform', 'strength', 'units', 'packsize',
-                        'unitprice', 'unitcost', 'income', 'tmtid', 'did', 'ised',
-                        'provis_unit_code', 'sks_drug_code', 'is_active', 'updated_at',
-                    ]
+                    $updateCols
                 );
             }
         });

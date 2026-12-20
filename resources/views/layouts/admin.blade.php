@@ -231,6 +231,26 @@
         display: block;
       }
     }
+
+    /* Universal clickable column sort header */
+    th.js-sort-th {
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    th.js-sort-th:hover {
+      background-color: rgba(13, 110, 253, 0.06) !important;
+      color: #0d6efd !important;
+    }
+    th.js-sort-th .js-sort-icon {
+      font-size: 0.72em;
+      margin-left: 4px;
+      opacity: 0.45;
+    }
+    th.js-sort-th.sort-active .js-sort-icon {
+      opacity: 1;
+      color: #0d6efd;
+    }
   </style>
   @stack('styles')
   @include('layouts.partials.desktop_font')
@@ -482,6 +502,83 @@
     if (sidebarClose) {
       sidebarClose.addEventListener('click', toggleSidebar);
     }
+
+    // Universal clickable column sorting for non-DataTables tables (th.js-sort-th)
+    document.addEventListener('click', function (e) {
+      const th = e.target.closest('th.js-sort-th');
+      if (!th) return;
+      const table = th.closest('table');
+      if (!table || table.classList.contains('dataTable')) return;
+      const tbody = table.tBodies && table.tBodies[0];
+      if (!tbody) return;
+
+      const allThs = Array.from(th.parentElement.children);
+      const colIdx = allThs.indexOf(th);
+      if (colIdx < 0) return;
+
+      const curDir = th.dataset.sortDir === 'asc' ? 'desc' : 'asc';
+      allThs.forEach(h => {
+        h.removeAttribute('data-sort-dir');
+        h.classList.remove('sort-active');
+        const ic = h.querySelector('.js-sort-icon');
+        if (ic) ic.className = 'js-sort-icon fa-solid fa-sort';
+      });
+      th.dataset.sortDir = curDir;
+      th.classList.add('sort-active');
+      let icon = th.querySelector('.js-sort-icon');
+      if (!icon) {
+        icon = document.createElement('i');
+        th.appendChild(icon);
+      }
+      icon.className = 'js-sort-icon fa-solid ' + (curDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down');
+
+      const sortKey = th.dataset.sortKey || '';
+      const isNum = th.dataset.sortType === 'num';
+      const rows = Array.from(tbody.querySelectorAll('tr')).filter(tr => {
+        const firstTd = tr.children[0];
+        return !(tr.children.length === 1 && firstTd && firstTd.hasAttribute('colspan'));
+      });
+      if (rows.length <= 1) return;
+
+      const getVal = tr => {
+        if (sortKey && tr.dataset[sortKey] !== undefined) return tr.dataset[sortKey];
+        const td = tr.children[colIdx];
+        if (!td) return '';
+        if (td.dataset.sortValue !== undefined) return td.dataset.sortValue;
+        const text = (td.textContent || '').trim();
+        if (text === '-' || text === '' || text === '- ยังไม่มีข้อมูล -') return '';
+        return text;
+      };
+
+      const parseNum = v => {
+        const cleaned = String(v).replace(/[^0-9.-]/g, '');
+        if (cleaned === '' || cleaned === '-' || cleaned === '.') return NaN;
+        return parseFloat(cleaned);
+      };
+
+      rows.sort((ra, rb) => {
+        const av = getVal(ra);
+        const bv = getVal(rb);
+        const aEmpty = av === '' || av === null || av === undefined;
+        const bEmpty = bv === '' || bv === null || bv === undefined;
+        if (aEmpty && bEmpty) return 0;
+        if (aEmpty) return 1;
+        if (bEmpty) return -1;
+
+        let cmp = 0;
+        if (isNum) {
+          const na = parseNum(av);
+          const nb = parseNum(bv);
+          if (!isNaN(na) && !isNaN(nb)) cmp = na - nb;
+          else cmp = String(av).localeCompare(String(bv), 'th', { numeric: true, sensitivity: 'base' });
+        } else {
+          cmp = String(av).localeCompare(String(bv), 'th', { numeric: true, sensitivity: 'base' });
+        }
+        return curDir === 'desc' ? -cmp : cmp;
+      });
+
+      rows.forEach(tr => tbody.appendChild(tr));
+    });
   </script>
   @stack('scripts')
 </body>

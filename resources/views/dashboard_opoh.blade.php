@@ -159,6 +159,12 @@
     border-color: transparent !important;
     box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28) !important;
   }
+  #opohServiceTabs #pills-drugs-tab.active {
+    background: linear-gradient(135deg, #0d9488 0%, #14b8a6 100%) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28) !important;
+  }
 </style>
 
 <div class="container-fluid px-3 px-xl-5 py-4">
@@ -195,6 +201,12 @@
               <i class="fa-solid fa-file-invoice-dollar"></i>
               <span>หมวดค่ารักษา</span>
               <span class="badge {{ $active_tab === 'income' ? 'bg-white text-success' : 'bg-success bg-opacity-25 text-success' }} rounded-pill ms-1" style="font-size: 0.72rem; font-weight: 700;">฿{{ number_format($incomeCumulativeGrandTotal) }}</span>
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link {{ $active_tab === 'drugs' ? 'active' : '' }} px-3 py-1.5 rounded-pill fw-bold d-flex align-items-center gap-1.5 text-nowrap" id="pills-drugs-tab" data-bs-toggle="pill" data-bs-target="#pills-drugs" type="button" role="tab" aria-controls="pills-drugs" aria-selected="{{ $active_tab === 'drugs' ? 'true' : 'false' }}">
+              <i class="fa-solid fa-pills"></i>
+              <span>การใช้ยา OPOH</span>
             </button>
           </li>
         </ul>
@@ -1573,6 +1585,17 @@
 
     </div>
 
+    {{-- ==================== 5. TAB DRUGS (การใช้ยา OPOH) ==================== --}}
+    <div class="tab-pane fade {{ $active_tab === 'drugs' ? 'show active' : '' }}" id="pills-drugs" role="tabpanel" aria-labelledby="pills-drugs-tab">
+      @include('partials.opoh_drug_usage_tab', [
+          'isManageMode' => false,
+          'startDate'    => $current_start,
+          'endDate'      => $current_end,
+          'budgetYear'   => $budget_year,
+          'tabTriggerId' => 'pills-drugs-tab',
+      ])
+    </div>
+
   </div>
 
 </div>
@@ -1736,6 +1759,8 @@
       } else if (target === '#pills-income') {
         $('#active_tab').val('income');
         initIncomeChart();
+      } else if (target === '#pills-drugs') {
+        $('#active_tab').val('drugs');
       }
     });
 

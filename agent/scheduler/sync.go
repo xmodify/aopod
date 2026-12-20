@@ -321,6 +321,17 @@ func PerformSyncSelectiveWithRanges(startDate, endDate string, modules []string,
 				AddLog("INFO", fmt.Sprintf("ส่งข้อมูล OPOH การผ่าตัด/หัตถการ (%s ถึง %s): %d รายการสำเร็จ (ล้มเหลว: %d)", sDate, eDate, opohOperResult.TotalSent, opohOperResult.TotalFailed))
 			}
 		}
+
+		// 8.4 การใช้ยา OPOH (สรุปรายวันจาก opitemrece เฉพาะ icode ที่จับคู่ไว้)
+		if opohDrugsCfg, drugCfgErr := collector.FetchOpohDrugs(cfg.Hospital.ServerURL, cfg.Hospital.Token); drugCfgErr == nil && opohDrugsCfg != nil && len(opohDrugsCfg.Data) > 0 {
+			drugUsageRows, duErr := collector.CollectOpohDrugUsage(db, opohDrugsCfg, doctors, sDate, eDate)
+			if duErr != nil {
+				AddLog("ERROR", fmt.Sprintf("เกิดข้อผิดพลาดในการ Query การใช้ยา OPOH (%s ถึง %s): %s", sDate, eDate, duErr.Error()))
+			} else if len(drugUsageRows) > 0 {
+				duRes, _ := sender.SendChunks(drugUsageRows, "/api/opoh/drug-usage", func(r collector.OpohDrugUsageRecord) string { return r.Rxdate }, "OPOH_DRUG")
+				AddLog("INFO", fmt.Sprintf("ส่งข้อมูลการใช้ยา OPOH (%s ถึง %s): %d รายการสำเร็จ (ล้มเหลว: %d)", sDate, eDate, duRes.TotalSent, duRes.TotalFailed))
+			}
+		}
 	}
 
 	// 9. ข้อมูลพื้นฐาน (Master Data - เฉพาะเมื่อถูกระบุใน modules หรือสั่ง Master Sync)
@@ -469,6 +480,14 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 			opohOperResult, _ := sender.SendChunks(opohOperRecords, "/api/opoh/operation", func(r collector.OpohOperationRecord) string { return r.OperationDate }, "OPOH_OPER")
 			summary.OpohOperation = opohOperResult
 			AddLog("INFO", fmt.Sprintf("ส่งข้อมูล OPOH การผ่าตัด/หัตถการ: %d รายการ สำเร็จ", len(opohOperRecords)))
+		}
+	}
+
+	// 7.4 การใช้ยา OPOH (opdStart to today)
+	if opohDrugsCfg, drugCfgErr := collector.FetchOpohDrugs(cfg.Hospital.ServerURL, cfg.Hospital.Token); drugCfgErr == nil && opohDrugsCfg != nil && len(opohDrugsCfg.Data) > 0 {
+		if drugUsageRows, duErr := collector.CollectOpohDrugUsage(db, opohDrugsCfg, doctors, opdStart, today); duErr == nil && len(drugUsageRows) > 0 {
+			duRes, _ := sender.SendChunks(drugUsageRows, "/api/opoh/drug-usage", func(r collector.OpohDrugUsageRecord) string { return r.Rxdate }, "OPOH_DRUG")
+			AddLog("INFO", fmt.Sprintf("ส่งข้อมูลการใช้ยา OPOH: %d รายการ สำเร็จ", duRes.TotalSent))
 		}
 	}
 

@@ -27,6 +27,9 @@ type AemrTask struct {
 
 	// Indiv ใช้กับ task "opoh_indiv_export" (รายเคสทุกแพทย์ + แยกหมวด drg_chrgitem)
 	Indiv *collector.IndivExportParams `json:"indiv,omitempty"`
+
+	// DrugParams ใช้กับ task "opoh_drug_records" (รายเคสการใช้ยา OPOH สดจาก opitemrece)
+	DrugParams *collector.OpohDrugRecordsParams `json:"drug_params,omitempty"`
 }
 
 type PollTaskResponse struct {
@@ -163,6 +166,21 @@ func handleAemrTask(task *AemrTask, cfg *config.Config) {
 		res, err := collector.CollectOpohIndivExport(db, *task.Indiv)
 		if err != nil {
 			AddLog("ERROR", fmt.Sprintf("[OPOH] ส่งออก Indiv ผิดพลาด: %v", err))
+			submitAemrResult(task.TaskID, false, false, err.Error(), nil, cfg)
+			return
+		}
+		submitAemrResult(task.TaskID, true, true, "", res, cfg)
+
+	case "opoh_drug_records":
+		if task.DrugParams == nil {
+			submitAemrResult(task.TaskID, false, false, "ไม่มีพารามิเตอร์ของงาน", nil, cfg)
+			return
+		}
+		AddLog("INFO", fmt.Sprintf("[OPOH] ได้รับคำร้องขอรายเคสการใช้ยา OPOH %s ถึง %s (Task: %s)",
+			task.DrugParams.StartDate, task.DrugParams.EndDate, task.TaskID))
+		res, err := collector.CollectOpohDrugRecords(db, *task.DrugParams)
+		if err != nil {
+			AddLog("ERROR", fmt.Sprintf("[OPOH] ดึงรายเคสการใช้ยาผิดพลาด: %v", err))
 			submitAemrResult(task.TaskID, false, false, err.Error(), nil, cfg)
 			return
 		}

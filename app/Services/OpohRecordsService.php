@@ -23,12 +23,16 @@ class OpohRecordsService
         $taskId = 'opoh_rec_' . time() . '_' . Str::random(8);
 
         // งานเก่าที่ยังไม่มีใครรับ (เช่น agent ออฟไลน์) หมดอายุเอง
-        // opoh_indiv_export ส่งพารามิเตอร์ใต้คีย์ 'indiv' (ตรงกับ AemrTask.Indiv ของ agent)
+        $payloadKey = match ($taskType) {
+            'opoh_indiv_export' => 'indiv',
+            'opoh_drug_records' => 'drug_params',
+            default             => 'params',
+        };
         Cache::put("agent_aemr_task_{$hospcode}", [
             'task_id'       => $taskId,
             'type'          => $taskType,
             'hospital_code' => $hospcode,
-            ($taskType === 'opoh_indiv_export' ? 'indiv' : 'params') => $params,
+            $payloadKey     => $params,
             'timestamp'     => microtime(true),
         ], 30);
 

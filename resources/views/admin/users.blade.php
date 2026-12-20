@@ -140,7 +140,13 @@
                                         <span class="badge bg-info bg-opacity-10 text-info px-2 py-1 rounded-2 me-1" style="font-size: 0.75rem;" title="แดชบอร์ดการเกิด"><i class="fa-solid fa-chart-line"></i> DB-เกิด</span>
                                     @endif
                                     @if($user->allow_opoh)
-                                        <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1 rounded-2 me-1" style="font-size: 0.75rem;" title="จัดการแพทย์ OPOH"><i class="fa-solid fa-user-doctor"></i> OPOH</span>
+                                        <span class="badge bg-primary bg-opacity-10 text-primary px-2 py-1 rounded-2 me-1" style="font-size: 0.75rem;" title="เข้าถึงบริการ OPOH"><i class="fa-solid fa-stethoscope"></i> OPOH</span>
+                                    @endif
+                                    @if($user->allow_opoh_doctor)
+                                        <span class="badge bg-indigo bg-opacity-10 text-primary border border-primary border-opacity-25 px-2 py-1 rounded-2 me-1" style="font-size: 0.75rem;" title="จัดการแพทย์ OPOH"><i class="fa-solid fa-user-doctor"></i> OPOH-แพทย์</span>
+                                    @endif
+                                    @if($user->allow_opoh_drug)
+                                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2 py-1 rounded-2 me-1" style="font-size: 0.75rem;" title="จัดการบัญชียา OPOH"><i class="fa-solid fa-pills"></i> OPOH-ยา</span>
                                     @endif
                                     
                                 </div>
@@ -177,6 +183,8 @@
                                             data-allow-birth="{{ $user->allow_birth }}"
                                             data-allow-birth-dashboard="{{ $user->allow_birth_dashboard }}"
                                             data-allow-opoh="{{ $user->allow_opoh }}"
+                                            data-allow-opoh-doctor="{{ $user->allow_opoh_doctor }}"
+                                            data-allow-opoh-drug="{{ $user->allow_opoh_drug }}"
                                             style="border-radius: 8px;"
                                             aria-label="Edit User">
                                         <i class="fa-solid fa-user-pen text-primary"></i>
@@ -295,10 +303,32 @@
                                 <label class="form-check-label fw-semibold text-secondary small" for="addUserAllowBirthDashboard">เข้าถึงแดชบอร์ดการเกิด (allow_birth_dashboard)</label>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" name="allow_opoh" id="addUserAllowOpoh" value="1">
-                                <label class="form-check-label fw-semibold text-secondary small" for="addUserAllowOpoh">จัดการแพทย์ AOPH (allow_opoh)</label>
+                        <div class="col-12 mt-2">
+                            <div class="p-3 rounded-3 border bg-light bg-opacity-50">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                                    <span class="fw-bold text-primary small"><i class="fa-solid fa-stethoscope me-1"></i> สิทธิ์บริการ OPOH</span>
+                                    <span class="text-muted" style="font-size: 0.74rem;"><i class="fa-solid fa-shield-halved me-1"></i>จัดการสาขา OPOH เฉพาะ Admin เท่านั้น</span>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" name="allow_opoh" id="addUserAllowOpoh" value="1">
+                                            <label class="form-check-label fw-semibold text-secondary small" for="addUserAllowOpoh">เข้าถึงบริการ OPOH</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input opoh-sub-perm" data-parent="#addUserAllowOpoh" type="checkbox" name="allow_opoh_doctor" id="addUserAllowOpohDoctor" value="1">
+                                            <label class="form-check-label fw-semibold text-secondary small" for="addUserAllowOpohDoctor">จัดการแพทย์ OPOH</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input opoh-sub-perm" data-parent="#addUserAllowOpoh" type="checkbox" name="allow_opoh_drug" id="addUserAllowOpohDrug" value="1">
+                                            <label class="form-check-label fw-semibold text-secondary small" for="addUserAllowOpohDrug">จัดการบัญชียา OPOH</label>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         
@@ -408,10 +438,32 @@
                                 <label class="form-check-label fw-semibold text-secondary small" for="editUserAllowBirthDashboard">เข้าถึงแดชบอร์ดการเกิด (allow_birth_dashboard)</label>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" name="allow_opoh" id="editUserAllowOpoh" value="1">
-                                <label class="form-check-label fw-semibold text-secondary small" for="editUserAllowOpoh">จัดการแพทย์ AOPH (allow_opoh)</label>
+                        <div class="col-12 mt-2">
+                            <div class="p-3 rounded-3 border bg-light bg-opacity-50">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                                    <span class="fw-bold text-primary small"><i class="fa-solid fa-stethoscope me-1"></i> สิทธิ์บริการ OPOH</span>
+                                    <span class="text-muted" style="font-size: 0.74rem;"><i class="fa-solid fa-shield-halved me-1"></i>จัดการสาขา OPOH เฉพาะ Admin เท่านั้น</span>
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" name="allow_opoh" id="editUserAllowOpoh" value="1">
+                                            <label class="form-check-label fw-semibold text-secondary small" for="editUserAllowOpoh">เข้าถึงบริการ OPOH</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input opoh-sub-perm" data-parent="#editUserAllowOpoh" type="checkbox" name="allow_opoh_doctor" id="editUserAllowOpohDoctor" value="1">
+                                            <label class="form-check-label fw-semibold text-secondary small" for="editUserAllowOpohDoctor">จัดการแพทย์ OPOH</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input opoh-sub-perm" data-parent="#editUserAllowOpoh" type="checkbox" name="allow_opoh_drug" id="editUserAllowOpohDrug" value="1">
+                                            <label class="form-check-label fw-semibold text-secondary small" for="editUserAllowOpohDrug">จัดการบัญชียา OPOH</label>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         
@@ -522,6 +574,8 @@
             const allowBirth = $(this).data('allow-birth');
             const allowBirthDashboard = $(this).data('allow-birth-dashboard');
             const allowOpoh = $(this).data('allow-opoh');
+            const allowOpohDoctor = $(this).data('allow-opoh-doctor');
+            const allowOpohDrug = $(this).data('allow-opoh-drug');
 
             $('#editUserId').val(id);
             $('#editUserName').val(name);
@@ -536,9 +590,23 @@
             $('#editUserAllowDeathDashboard').prop('checked', allowDeathDashboard == 1);
             $('#editUserAllowBirth').prop('checked', allowBirth == 1);
             $('#editUserAllowBirthDashboard').prop('checked', allowBirthDashboard == 1);
-            $('#editUserAllowOpoh').prop('checked', allowOpoh == 1);
+            $('#editUserAllowOpoh').prop('checked', allowOpoh == 1 || allowOpohDoctor == 1 || allowOpohDrug == 1);
+            $('#editUserAllowOpohDoctor').prop('checked', allowOpohDoctor == 1);
+            $('#editUserAllowOpohDrug').prop('checked', allowOpohDrug == 1);
             
             $('#editUserModal').modal('show');
+        });
+
+        // เปิดสิทธิ์ย่อย OPOH (แพทย์/ยา) -> เปิด "เข้าถึงบริการ OPOH" อัตโนมัติ และถ้าปิดตัวแม่ให้ปิดตัวลูกด้วย
+        $(document).on('change', '.opoh-sub-perm', function() {
+            if ($(this).is(':checked')) {
+                $($(this).data('parent')).prop('checked', true);
+            }
+        });
+        $('#addUserAllowOpoh, #editUserAllowOpoh').on('change', function() {
+            if (!$(this).is(':checked')) {
+                $(`.opoh-sub-perm[data-parent="#${this.id}"]`).prop('checked', false);
+            }
         });
 
         // Handle Edit User Form Submission

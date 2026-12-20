@@ -141,7 +141,7 @@
                         <p class="text-secondary small mb-0 mt-1">ตรวจสอบสถานะการเชื่อมต่อ ดาวน์โหลดโปรแกรมติดตั้ง ปรับแต่งคำสั่ง SQL ส่วนกลาง และสั่งการดึงข้อมูลย้อนหลัง</p>
                     </div>
                 </div>
-                <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap justify-content-lg-end">
                     <a href="{{ route('manage.agents.download-exe') }}" class="btn btn-primary fw-bold px-3 py-2 text-nowrap" style="border-radius: 10px; background: linear-gradient(135deg, #18a573 0%, #128259 100%); border: none;">
                         <i class="fa-solid fa-download me-1"></i> ดาวน์โหลด Agent.exe (v{{ $latestAgentVersion }})
                     </a>
@@ -153,6 +153,9 @@
                     </button>
                     <button type="button" class="btn btn-outline-info fw-bold px-3 py-2 text-nowrap btn-clinic-setting" style="border-radius: 10px;">
                         <i class="fa-solid fa-door-open me-1"></i> ตั้งค่าคลินิก
+                    </button>
+                    <button type="button" class="btn btn-outline-success fw-bold px-3 py-2 text-nowrap btn-opoh-drug-setting" style="border-radius: 10px;">
+                        <i class="fa-solid fa-pills me-1"></i> ตั้งค่ายา OPOH
                     </button>
                     <button type="button" class="btn btn-light border fw-bold px-3 py-2 text-nowrap" onclick="location.reload();" style="border-radius: 10px;">
                         <i class="fa-solid fa-rotate-right me-1"></i> รีเฟรช
@@ -213,17 +216,22 @@
                         <table id="agentHospitalsTable" class="table table-hover align-middle mb-0" style="border-collapse: separate; border-spacing: 0 8px;">
                             <thead class="table-light">
                                 <tr class="text-secondary small">
-                                    <th class="border-0 rounded-start">รหัส / โรงพยาบาล</th>
-                                    <th class="border-0 text-center">สถานะ Agent / A-EMR</th>
-                                    <th class="border-0">ข้อมูล OPD ล่าสุด</th>
-                                    <th class="border-0">ข้อมูล IPD ล่าสุด</th>
-                                    <th class="border-0">ข้อมูลพื้นฐาน (Master)</th>
+                                    <th class="border-0 rounded-start js-sort-th" data-sort-key="sortHcode">รหัส / โรงพยาบาล<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th class="border-0 text-center js-sort-th" data-sort-key="sortOnline" data-sort-type="num">สถานะ Agent / A-EMR<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th class="border-0 js-sort-th" data-sort-key="sortOpd">ข้อมูล OPD ล่าสุด<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th class="border-0 js-sort-th" data-sort-key="sortIpd">ข้อมูล IPD ล่าสุด<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                                    <th class="border-0 js-sort-th" data-sort-key="sortMaster" data-sort-type="num">ข้อมูลพื้นฐาน (Master)<i class="js-sort-icon fa-solid fa-sort"></i></th>
                                     <th class="border-0 text-center rounded-end" style="width: 120px;">จัดการ</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($agentList as $item)
                                 <tr class="bg-light bg-opacity-50 shadow-sm" style="border-radius: 12px;"
+                                    data-sort-hcode="{{ $item['hcode'] }} {{ $item['name'] }}"
+                                    data-sort-online="{{ $item['is_online'] ? 1 : 0 }}"
+                                    data-sort-opd="{{ $item['last_opd_date'] ? \Carbon\Carbon::parse($item['last_opd_date'])->format('Y-m-d') : '' }}"
+                                    data-sort-ipd="{{ $item['last_ipd_date'] ? \Carbon\Carbon::parse($item['last_ipd_date'])->format('Y-m-d') : '' }}"
+                                    data-sort-master="{{ (int)$item['clinic_dep_total'] + (int)$item['drug_total'] + (int)$item['lab_total'] + (int)$item['pttype_total'] + (int)$item['doctor_total'] }}"
                                     data-export-hcode="{{ $item['hcode'] }}"
                                     data-export-name="{{ $item['name'] }}"
                                     data-export-beds="{{ $item['hospital']->bed_qty ?? 30 }}"
@@ -2225,9 +2233,9 @@ function renderAgentStatusModal(res) {
                 <table id="agentStatusLogsTable" class="table table-hover table-striped mb-0 align-middle">
                     <thead class="table-light sticky-top" style="font-size: 0.72rem;">
                         <tr>
-                            <th style="width: 130px;">เวลา</th>
-                            <th style="width: 70px;">ระดับ</th>
-                            <th>ข้อความ Log</th>
+                            <th class="js-sort-th" style="width: 130px;">เวลา<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                            <th class="js-sort-th" style="width: 70px;">ระดับ<i class="js-sort-icon fa-solid fa-sort"></i></th>
+                            <th class="js-sort-th">ข้อความ Log<i class="js-sort-icon fa-solid fa-sort"></i></th>
                         </tr>
                     </thead>
                     <tbody>

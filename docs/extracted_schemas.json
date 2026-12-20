@@ -1962,6 +1962,20 @@
                 "default": null,
                 "extra": ""
             },
+            "gpu_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "gpu_name": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
             "did": {
                 "type": "varchar(30)",
                 "null": "YES",
@@ -2050,6 +2064,12 @@
                 "unique": false,
                 "columns": [
                     "opoh_drug_code"
+                ]
+            },
+            "idx_master_drug_gpu": {
+                "unique": false,
+                "columns": [
+                    "gpu_code"
                 ]
             }
         }
@@ -3839,6 +3859,235 @@
                 "unique": false,
                 "columns": [
                     "origin_hospcode"
+                ]
+            }
+        }
+    },
+    "opoh_drug_usage": {
+        "columns": {
+            "id": {
+                "type": "bigint(20) unsigned",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": "auto_increment"
+            },
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "rxdate": {
+                "type": "date",
+                "null": "NO",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "drug_code": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "service_type": {
+                "type": "varchar(5)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "pttype_group": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "is_opoh_doctor": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "",
+                "default": "N",
+                "extra": ""
+            },
+            "case_count": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "rx_count": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "qty": {
+                "type": "decimal(14,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "sum_price": {
+                "type": "decimal(14,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "sum_cost": {
+                "type": "decimal(14,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "id"
+                ]
+            },
+            "uq_opoh_drug_usage": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "rxdate",
+                    "drug_code",
+                    "service_type",
+                    "pttype_group",
+                    "is_opoh_doctor"
+                ]
+            },
+            "idx_odu_date_hosp": {
+                "unique": false,
+                "columns": [
+                    "rxdate",
+                    "hospcode"
+                ]
+            },
+            "idx_odu_drug_date": {
+                "unique": false,
+                "columns": [
+                    "drug_code",
+                    "rxdate"
+                ]
+            }
+        }
+    },
+    "opoh_drugs": {
+        "columns": {
+            "drug_code": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "drug_name": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "gpu_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "gpu_name": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "spclty_code": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "sort_order": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "is_active": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "MUL",
+                "default": "Y",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "drug_code"
+                ]
+            },
+            "idx_opoh_drugs_spclty": {
+                "unique": false,
+                "columns": [
+                    "spclty_code"
+                ]
+            },
+            "idx_opoh_drugs_active": {
+                "unique": false,
+                "columns": [
+                    "is_active",
+                    "sort_order"
+                ]
+            },
+            "idx_opoh_drugs_gpu": {
+                "unique": false,
+                "columns": [
+                    "gpu_code"
                 ]
             }
         }
@@ -5823,6 +6072,20 @@
                 "extra": ""
             },
             "allow_opoh": {
+                "type": "tinyint(1)",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "allow_opoh_doctor": {
+                "type": "tinyint(1)",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "allow_opoh_drug": {
                 "type": "tinyint(1)",
                 "null": "NO",
                 "key": "",

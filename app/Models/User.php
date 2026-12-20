@@ -36,6 +36,8 @@ class User extends Authenticatable
         'allow_birth_dashboard',
         'allow_aemr',
         'allow_opoh',
+        'allow_opoh_doctor',
+        'allow_opoh_drug',
     ];
 
     /**
@@ -123,13 +125,32 @@ class User extends Authenticatable
     }
 
     /**
-     * Check if the user has OPOH doctor management permission.
-     *
-     * @return bool
+     * เข้าถึงหน้าบริการ OPOH (เปิดสิทธิ์ย่อยแพทย์หรือยาก็เข้าหน้านี้ได้อัตโนมัติ)
      */
     public function canAccessOpoh(): bool
     {
-        return $this->isAdmin() || (bool)$this->allow_opoh;
+        return $this->isAdmin()
+            || (bool) $this->allow_opoh
+            || (bool) $this->allow_opoh_doctor
+            || (bool) $this->allow_opoh_drug;
+    }
+
+    /** จัดการรายชื่อแพทย์ OPOH (เพิ่ม/แก้ไข/ลบ/เปิด-ปิดแพทย์) */
+    public function canManageOpohDoctors(): bool
+    {
+        return $this->isAdmin() || (bool) $this->allow_opoh_doctor;
+    }
+
+    /** จัดการบัญชียา OPOH กลางและจับคู่รายการยา รพ. */
+    public function canManageOpohDrugs(): bool
+    {
+        return $this->isAdmin() || (bool) $this->allow_opoh_drug;
+    }
+
+    /** จัดการสาขาเฉพาะทาง OPOH (เฉพาะ Admin เท่านั้น) */
+    public function canManageOpohSpecialties(): bool
+    {
+        return $this->isAdmin();
     }
 
     /**
@@ -165,6 +186,8 @@ class User extends Authenticatable
             'moph_token_expire' => 'datetime',
             'password' => 'hashed',
             'allow_opoh' => 'boolean',
+            'allow_opoh_doctor' => 'boolean',
+            'allow_opoh_drug' => 'boolean',
         ];
     }
 }

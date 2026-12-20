@@ -31,6 +31,7 @@ Route::match(['get','post'],'web/claim', [DashboardClaimController::class, 'inde
 Route::match(['get','post'],'web/refer', [DashboardReferController::class, 'index']);
 Route::match(['get','post'],'web/operation', [DashboardOperationController::class, 'index']);
 Route::match(['get','post'],'web/opoh', [\App\Http\Controllers\Web\DashboardOpohController::class, 'index'])->name('web.opoh');
+Route::get('web/opoh/drug-usage', [\App\Http\Controllers\Web\OpohDrugReportController::class, 'publicReport'])->name('web.opoh.drug-usage');
 
 use App\Http\Controllers\Auth\ProviderIdAuthController;
 use App\Http\Controllers\Auth\MophAlert2FAController;
@@ -151,4 +152,16 @@ Route::middleware(['auth:web'])->group(function () {
     Route::get('/manage/opoh/doctor-records', [\App\Http\Controllers\Web\DashboardOpohController::class, 'getDoctorRecords'])->name('manage.opoh.doctor-records');
     Route::get('/manage/opoh/doctor-records/export', [\App\Http\Controllers\Web\DashboardOpohController::class, 'exportDoctorRecords'])->name('manage.opoh.doctor-records.export');
     Route::get('/manage/opoh/indiv-export', [\App\Http\Controllers\Web\DashboardOpohController::class, 'exportIndiv'])->name('manage.opoh.indiv-export');
+    Route::get('/manage/opoh/drug-records', [\App\Http\Controllers\Web\OpohDrugReportController::class, 'liveRecords'])->name('manage.opoh.drug-records');
+    Route::get('/manage/opoh/drug-records/export', [\App\Http\Controllers\Web\OpohDrugReportController::class, 'exportLiveRecords'])->name('manage.opoh.drug-records.export');
+
+    // จัดการบัญชียากลาง OPOH และจับคู่รายการยาแต่ละ รพ. (Admin หรือผู้มีสิทธิ์ OPOH)
+    Route::get('/manage/opoh-drugs', [\App\Http\Controllers\Web\OpohDrugController::class, 'index'])->name('manage.opoh-drugs.index');
+    Route::get('/manage/opoh-drugs/suggest', [\App\Http\Controllers\Web\OpohDrugController::class, 'suggestNames'])->name('manage.opoh-drugs.suggest');
+    Route::get('/manage/opoh-drugs/hospital-drugs', [\App\Http\Controllers\Web\OpohDrugController::class, 'hospitalDrugs'])->name('manage.opoh-drugs.hospital-drugs');
+    Route::post('/manage/opoh-drugs', [\App\Http\Controllers\Web\OpohDrugController::class, 'store'])->name('manage.opoh-drugs.store');
+    Route::put('/manage/opoh-drugs/map', [\App\Http\Controllers\Web\OpohDrugController::class, 'saveMappings'])->name('manage.opoh-drugs.map');
+    Route::post('/manage/opoh-drugs/{code}/auto-map-gpu', [\App\Http\Controllers\Web\OpohDrugController::class, 'autoMapByGpu'])->name('manage.opoh-drugs.auto-map-gpu');
+    Route::put('/manage/opoh-drugs/{code}', [\App\Http\Controllers\Web\OpohDrugController::class, 'update'])->name('manage.opoh-drugs.update');
+    Route::delete('/manage/opoh-drugs/{code}', [\App\Http\Controllers\Web\OpohDrugController::class, 'destroy'])->name('manage.opoh-drugs.destroy');
 });

@@ -728,4 +728,149 @@ class OpohApiController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * GET /api/agent/opoh-drugs
+     * ส่งรายการยา OPOH ที่จับคู่ไว้ (icode -> drug_code) ของโรงพยาบาลนี้ พร้อมรายชื่อ hospcode ในจังหวัด
+     */
+    public function getOpohDrugs(Request $request)
+    {
+        $hospital = Auth::user();
+        $hospcode = $hospital->hospcode ?? $request->query('hospcode');
+
+        if (empty($hospcode)) {
+            return response()->json(['status' => 'error', 'message' => 'Missing hospital code'], 400);
+        }
+
+        if (!Schema::hasTable('master_drugitems') || !Schema::hasTable('opoh_drugs')) {
+            return response()->json([
+                'status'             => 'success',
+                'hospcode'           => $hospcode,
+                'province_hospcodes' => [],
+                'count'              => 0,
+                'data'               => [],
+            ]);
+        }
+
+        $items = DB::table('master_drugitems as m')
+            ->join('opoh_drugs as od', 'od.drug_code', '=', 'm.opoh_drug_code')
+            ->where('m.hospcode', $hospcode)
+            ->where('od.is_active', 'Y')
+            ->whereNotNull('m.opoh_drug_code')
+            ->where('m.opoh_drug_code', '!=', '')
+            ->orderBy('od.sort_order')
+            ->orderBy('m.icode')
+            ->get([
+                'm.icode',
+                'od.drug_code',
+                'od.drug_name',
+                'm.unitcost',
+            ]);
+
+        $provinceHospcodes = DB::table('hospitals')
+            ->where('hospcode', 'not like', '00%')
+            ->pluck('hospcode')
+            ->map(fn($c) => trim((string) $c))
+            ->filter()
+            ->values()
+            ->all();
+
+        return response()->json([
+            'status'             => 'success',
+            'hospcode'           => $hospcode,
+            'province_hospcodes' => $provinceHospcodes,
+            'count'              => $items->count(),
+            'data'               => $items->map(fn($r) => [
+                'icode'     => (string) $r->icode,
+                'drug_code' => (string) $r->drug_code,
+                'drug_name' => (string) $r->drug_name,
+                'unitcost'  => (float) ($r->unitcost ?? 0),
+            ])->values(),
+        ]);
+    }
+
+    /**
+     * POST /api/opoh/drug-usage
+     * รับยอดสรุปการใช้ยา OPOH รายวันจาก Agent -> opoh_drug_usage
+     */
+    public function ingestDrugUsage(Request $request)
+    {
+        $hospital = Auth::user();
+        $hospcode = $hospital->hospcode ?? $request->input('hospcode');
+
+        if (empty($hospcode)) {
+            return response()->json(['status' => 'error', 'message' => 'Missing hospital code'], 400);
+        }
+
+        if (!Schema::hasTable('opoh_drug_usage')) {
+            return response()->json(['status' => 'skipped', 'message' => 'opoh_drug_usage table not migrated yet'], 200);
+        }
+
+        $validated = $request->validate([
+            'records'                  => ['required', 'array', 'min:1'],
+            'records.*.rxdate'         => ['required', 'date_format:Y-m-d'],
+            'records.*.drug_code'      => ['required', 'string', 'max:20'],
+            'records.*.service_type'   => ['required', 'string', 'in:OPD,IPD'],
+            'records.*.pttype_group'   => ['required', 'string', 'max:20'],
+            'records.*.is_opoh_doctor' => ['nullable', 'string', 'in:Y,N'],
+            'records.*.case_count'     => ['nullable', 'integer', 'min:0'],
+            'records.*.rx_count'       => ['nullable', 'integer', 'min:0'],
+            'records.*.qty'            => ['nullable', 'numeric'],
+            'records.*.sum_price'      => ['nullable', 'numeric'],
+            'records.*.sum_cost'       => ['nullable', 'numeric'],
+        ]);
+
+        $now = now();
+        $rows = [];
+        foreach ($validated['records'] as $r) {
+            $key = implode('|', [
+                $hospcode,
+                $r['rxdate'],
+                $r['drug_code'],
+                $r['service_type'],
+                $r['pttype_group'],
+                ($r['is_opoh_doctor'] ?? 'N') === 'Y' ? 'Y' : 'N',
+            ]);
+            $rows[$key] = [
+                'hospcode'       => $hospcode,
+                'rxdate'         => $r['rxdate'],
+                'drug_code'      => $r['drug_code'],
+                'service_type'   => $r['service_type'],
+                'pttype_group'   => $r['pttype_group'],
+                'is_opoh_doctor' => ($r['is_opoh_doctor'] ?? 'N') === 'Y' ? 'Y' : 'N',
+                'case_count'     => (int) ($r['case_count'] ?? 0),
+                'rx_count'       => (int) ($r['rx_count'] ?? 0),
+                'qty'            => round((float) ($r['qty'] ?? 0), 2),
+                'sum_price'      => round((float) ($r['sum_price'] ?? 0), 2),
+                'sum_cost'       => round((float) ($r['sum_cost'] ?? 0), 2),
+                'created_at'     => $now,
+                'updated_at'     => $now,
+            ];
+        }
+
+        try {
+            DB::transaction(function () use ($rows) {
+                foreach (array_chunk(array_values($rows), 500) as $chunk) {
+                    DB::table('opoh_drug_usage')->upsert(
+                        $chunk,
+                        ['hospcode', 'rxdate', 'drug_code', 'service_type', 'pttype_group', 'is_opoh_doctor'],
+                        ['case_count', 'rx_count', 'qty', 'sum_price', 'sum_cost', 'updated_at']
+                    );
+                }
+            });
+
+            return response()->json([
+                'status'   => 'success',
+                'hospcode' => $hospcode,
+                'count'    => count($rows),
+                'message'  => 'Synchronized ' . count($rows) . ' OPOH drug usage records successfully',
+            ]);
+        } catch (\Exception $e) {
+            Log::error('[OPOH Drug Usage Ingest Error] ' . $e->getMessage());
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Failed to save OPOH drug usage data: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
 }

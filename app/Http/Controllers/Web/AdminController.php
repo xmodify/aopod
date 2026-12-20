@@ -367,9 +367,13 @@ class AdminController extends Controller
             'allow_birth_dashboard' => ['nullable'],
             'allow_aemr' => ['nullable'],
             'allow_opoh' => ['nullable'],
+            'allow_opoh_doctor' => ['nullable'],
+            'allow_opoh_drug' => ['nullable'],
         ]);
 
         try {
+            $allowOpohDoctor = $request->has('allow_opoh_doctor') ? 1 : 0;
+            $allowOpohDrug = $request->has('allow_opoh_drug') ? 1 : 0;
             \App\Models\User::create([
                 'name' => $request->name,
                 'email' => $request->email,
@@ -384,7 +388,9 @@ class AdminController extends Controller
                 'allow_birth' => $request->has('allow_birth') ? 1 : 0,
                 'allow_birth_dashboard' => $request->has('allow_birth_dashboard') ? 1 : 0,
                 'allow_aemr' => $request->has('allow_aemr') ? 1 : 0,
-                'allow_opoh' => $request->has('allow_opoh') ? 1 : 0,
+                'allow_opoh' => ($request->has('allow_opoh') || $allowOpohDoctor || $allowOpohDrug) ? 1 : 0,
+                'allow_opoh_doctor' => $allowOpohDoctor,
+                'allow_opoh_drug' => $allowOpohDrug,
             ]);
 
             return response()->json(['success' => true, 'message' => 'เพิ่มสมาชิกเรียบร้อยแล้ว']);
@@ -416,6 +422,8 @@ class AdminController extends Controller
             'allow_birth_dashboard' => ['nullable'],
             'allow_aemr' => ['nullable'],
             'allow_opoh' => ['nullable'],
+            'allow_opoh_doctor' => ['nullable'],
+            'allow_opoh_drug' => ['nullable'],
         ]);
 
         try {
@@ -431,7 +439,11 @@ class AdminController extends Controller
             $user->allow_birth = $request->has('allow_birth') ? 1 : 0;
             $user->allow_birth_dashboard = $request->has('allow_birth_dashboard') ? 1 : 0;
             $user->allow_aemr = $request->has('allow_aemr') ? 1 : 0;
-            $user->allow_opoh = $request->has('allow_opoh') ? 1 : 0;
+            $allowOpohDoctor = $request->has('allow_opoh_doctor') ? 1 : 0;
+            $allowOpohDrug = $request->has('allow_opoh_drug') ? 1 : 0;
+            $user->allow_opoh = ($request->has('allow_opoh') || $allowOpohDoctor || $allowOpohDrug) ? 1 : 0;
+            $user->allow_opoh_doctor = $allowOpohDoctor;
+            $user->allow_opoh_drug = $allowOpohDrug;
             if ($request->password) {
                 $user->password = \Illuminate\Support\Facades\Hash::make($request->password);
             }

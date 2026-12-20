@@ -794,7 +794,7 @@ class DashboardOpohController extends Controller
 
         // 5.7 Operation / Surgery Service Aggregations (Tab 3: ผ่าตัดและหัตถการ)
         $active_tab = $request->input('active_tab', 'opd');
-        if (!in_array($active_tab, ['opd', 'ipd', 'operation', 'income'])) {
+        if (!in_array($active_tab, ['opd', 'ipd', 'operation', 'income', 'drugs'])) {
             $active_tab = 'opd';
         }
 
@@ -1551,7 +1551,7 @@ class DashboardOpohController extends Controller
         $doctors = OpohDoctor::orderBy('spclty_code')->orderBy('id')->get();
 
         // 7. Permission checks & Thai Date formatting
-        $canManageDoctors = Auth::check() && Auth::user()->canAccessOpoh();
+        $canManageDoctors = Auth::check() && Auth::user()->canManageOpohDoctors();
 
         $formatThaiDate = function($dateStr, $full = false) {
             if (!$dateStr) return '';
@@ -2383,8 +2383,8 @@ class DashboardOpohController extends Controller
      */
     public function storeDoctor(Request $request)
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohDoctors()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์จัดการรายชื่อแพทย์ OPOH'], 403);
         }
 
         $specMap = array_map(fn($s) => $s['name'], $this->resolveOpohSpecialties());
@@ -2434,8 +2434,8 @@ class DashboardOpohController extends Controller
      */
     public function updateDoctor(Request $request, $id)
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohDoctors()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์จัดการรายชื่อแพทย์ OPOH'], 403);
         }
 
         $doctor = OpohDoctor::findOrFail($id);
@@ -2486,8 +2486,8 @@ class DashboardOpohController extends Controller
      */
     public function deleteDoctor($id)
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohDoctors()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์จัดการรายชื่อแพทย์ OPOH'], 403);
         }
 
         $doctor = OpohDoctor::findOrFail($id);
@@ -2504,8 +2504,8 @@ class DashboardOpohController extends Controller
      */
     public function toggleDoctorStatus($id)
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohDoctors()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์จัดการรายชื่อแพทย์ OPOH'], 403);
         }
 
         $doctor = OpohDoctor::findOrFail($id);
@@ -2524,8 +2524,8 @@ class DashboardOpohController extends Controller
      */
     public function getDoctorsList()
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohDoctors()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์จัดการรายชื่อแพทย์ OPOH'], 403);
         }
 
         $specialties = $this->resolveOpohSpecialties();
@@ -2573,8 +2573,8 @@ class DashboardOpohController extends Controller
      */
     public function getSpecialties()
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohSpecialties()) {
+            return response()->json(['success' => false, 'message' => 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่จัดการสาขาได้'], 403);
         }
 
         $specialties = $this->resolveOpohSpecialties();
@@ -2608,8 +2608,8 @@ class DashboardOpohController extends Controller
      */
     public function storeSpecialty(Request $request)
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohSpecialties()) {
+            return response()->json(['success' => false, 'message' => 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่จัดการสาขาได้'], 403);
         }
         if (!Schema::hasTable('opoh_specialties')) {
             return response()->json(['success' => false, 'message' => 'ยังไม่มีตาราง opoh_specialties กรุณากด Upgrade Structure ที่หน้าตั้งค่าระบบก่อน'], 503);
@@ -2653,8 +2653,8 @@ class DashboardOpohController extends Controller
      */
     public function updateSpecialty(Request $request, string $code)
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohSpecialties()) {
+            return response()->json(['success' => false, 'message' => 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่จัดการสาขาได้'], 403);
         }
         if (!Schema::hasTable('opoh_specialties')) {
             return response()->json(['success' => false, 'message' => 'ยังไม่มีตาราง opoh_specialties กรุณากด Upgrade Structure ที่หน้าตั้งค่าระบบก่อน'], 503);
@@ -2699,8 +2699,8 @@ class DashboardOpohController extends Controller
      */
     public function deleteSpecialty(string $code)
     {
-        if (!Auth::check() || !Auth::user()->canAccessOpoh()) {
-            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        if (!Auth::check() || !Auth::user()->canManageOpohSpecialties()) {
+            return response()->json(['success' => false, 'message' => 'เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่จัดการสาขาได้'], 403);
         }
         if (!Schema::hasTable('opoh_specialties')) {
             return response()->json(['success' => false, 'message' => 'ยังไม่มีตาราง opoh_specialties กรุณากด Upgrade Structure ที่หน้าตั้งค่าระบบก่อน'], 503);

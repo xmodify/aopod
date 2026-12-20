@@ -46,12 +46,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/agent/task/complete', [\App\Http\Controllers\Api\AgentApiController::class, 'completeTask']);
     Route::post('/agent/aemr/poll-task', [\App\Http\Controllers\Api\AgentApiController::class, 'pollAemrTask']);
     Route::post('/agent/aemr/submit-result', [\App\Http\Controllers\Api\AgentApiController::class, 'submitAemrResult']);
-    // OPOH Ingest & Doctor Roster API (requires valid hospital token)
+    // OPOH Ingest & Doctor/Drug Roster API (requires valid hospital token)
     Route::get('/agent/opoh-doctors', [\App\Http\Controllers\Api\OpohApiController::class, 'getDoctors']);
+    Route::get('/agent/opoh-drugs', [\App\Http\Controllers\Api\OpohApiController::class, 'getOpohDrugs']);
     Route::post('/opoh/opd', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestOpd']);
     Route::post('/opoh/ipd', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestIpd']);
     Route::post('/opoh/operation', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestOperation']);
     Route::post('/opoh/income-categories', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestIncomeCategories']);
+    Route::post('/opoh/drug-usage', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestDrugUsage']);
 
     // Master Data Ingest APIs (Active records from HOSxP -> master_*)
     Route::post('/master/departments', [\App\Http\Controllers\Api\MasterDataApiController::class, 'ingestDepartments']);
