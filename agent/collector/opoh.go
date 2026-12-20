@@ -205,6 +205,18 @@ type OpohIpdHospitalSummaryRecord struct {
 	IncomeCategories  []OpohIncomeCategoryItem `json:"income_categories,omitempty"`
 }
 
+// OpohIpdDoctorRoundRecord ผลงานการขึ้นตรวจเยี่ยมผู้ป่วยในของแพทย์รายวัน (1 AN ต่อ 1 วัน ต่อ 1 แพทย์ = 1 ครั้ง)
+type OpohIpdDoctorRoundRecord struct {
+	RoundDate       string `json:"round_date"`
+	SpcltyCode      string `json:"spclty_code"`
+	SpecialtyName   string `json:"specialty_name"`
+	DoctorID        int64  `json:"doctor_id"`
+	Licenseno       string `json:"licenseno"`
+	RoundTotal      int    `json:"round_total"`
+	OrderSheetTotal int    `json:"order_sheet_total"`
+	SoapTotal       int    `json:"soap_total"`
+}
+
 type OpohOperationRecord struct {
 	OperationDate  string  `json:"operation_date"`
 	SpcltyCode     string  `json:"spclty_code"`
@@ -592,6 +604,24 @@ func ipdDoctorMatchCond(iptAlias, docAlias string) string {
 	))`, iptAlias, docAlias)
 }
 
+// ipdDoctorMatchCondForDB เพิ่มเงื่อนไขจับคู่แพทย์จากตาราง ipd_doctor_order (HOSxP IPD Paperless) อัตโนมัติเมื่อตารางนี้มีอยู่ในฐานข้อมูล
+func ipdDoctorMatchCondForDB(db *sql.DB, iptAlias, docAlias string) string {
+	cols, err := getTableColumns(db, "ipd_doctor_order")
+	if err == nil && cols["an"] && cols["doctor_code"] {
+		return fmt.Sprintf(`(%[2]s.code = %[1]s.admdoctor OR %[2]s.code = %[1]s.dch_doctor OR %[2]s.code = %[1]s.incharge_doctor OR EXISTS (
+		SELECT 1 FROM ipt_doctor_list idl
+		WHERE idl.an = %[1]s.an
+		  AND idl.doctor = %[2]s.code
+		  AND COALESCE(idl.active_doctor, '') != 'N'
+	) OR EXISTS (
+		SELECT 1 FROM ipd_doctor_order ido
+		WHERE ido.an = %[1]s.an
+		  AND ido.doctor_code = %[2]s.code
+	))`, iptAlias, docAlias)
+	}
+	return ipdDoctorMatchCond(iptAlias, docAlias)
+}
+
 // CollectOpohIPD queries HOSxP for inpatient admissions/discharges under OPOH specialist doctors
 func CollectOpohIPD(db *sql.DB, doctors []OpohDoctor, startDate, endDate string) ([]OpohIpdRecord, error) {
 	if len(doctors) == 0 {
@@ -599,7 +629,7 @@ func CollectOpohIPD(db *sql.DB, doctors []OpohDoctor, startDate, endDate string)
 	}
 
 	matchWhere, cidMap, licMap := buildDoctorMatchClause(doctors)
-	ipdDocCond := ipdDoctorMatchCond("i", "d")
+	ipdDocCond := ipdDoctorMatchCondForDB(db, "i", "d")
 
 	// 1. Collect IPD Diagnoses
 	diagQuery := fmt.Sprintf(`SELECT 
@@ -847,7 +877,7 @@ func CollectOpohIPDHospitalSummary(db *sql.DB, doctors []OpohDoctor, hospcode, s
 	}
 
 	matchWhere, _, _ := buildDoctorMatchClause(eligible)
-	ipdDocCond := ipdDoctorMatchCond("i", "d")
+	ipdDocCond := ipdDoctorMatchCondForDB(db, "i", "d")
 
 	// 1. ค่ารักษา 16 หมวดแบบไม่นับซ้ำราย AN
 	incCatQuery := fmt.Sprintf(`SELECT 
@@ -1100,4 +1130,125 @@ func CollectOpohOperations(db *sql.DB, doctors []OpohDoctor, startDate, endDate 
 	}
 
 	return records, nil
+}
+
+// CollectOpohIPDRounds นับจำนวนครั้งที่แพทย์ OPOH ขึ้นตรวจเยี่ยมผู้ป่วยในรายวัน (1 AN ต่อ 1 วัน ต่อ 1 แพทย์ = 1 ครั้ง)
+// ดึงจาก ipd_doctor_order (HOSxP IPD Paperless: Order Sheet + SOAP) รวมกับ ipt_order_no (Doctor Order เดิม)
+// ตรวจสอบคอลัมน์จาก INFORMATION_SCHEMA ก่อนทุกครั้ง จึงไม่ Error ใน รพ. ที่ไม่ได้เปิด IPD Paperless
+func CollectOpohIPDRounds(db *sql.DB, doctors []OpohDoctor, startDate, endDate string) ([]OpohIpdDoctorRoundRecord, error) {
+	if len(doctors) == 0 {
+		return nil, nil
+	}
+
+	matchWhere, cidMap, licMap := buildDoctorMatchClause(doctors)
+
+	var unionParts []string
+	var queryArgs []interface{}
+
+	// 1. HOSxP IPD Paperless: ipd_doctor_order (เก็บทั้ง Order Sheet และ SOAP pn_s/o/a/p/note)
+	if idoCols, err := getTableColumns(db, "ipd_doctor_order"); err == nil && idoCols["an"] && idoCols["order_date"] && idoCols["doctor_code"] {
+		var soapChecks []string
+		for _, c := range []string{"pn_s", "pn_o", "pn_a", "pn_p", "pn_note"} {
+			if idoCols[c] {
+				soapChecks = append(soapChecks, fmt.Sprintf("NULLIF(TRIM(COALESCE(ido.%s, '')), '') IS NOT NULL", c))
+			}
+		}
+		soapExpr := "0"
+		if len(soapChecks) > 0 {
+			soapExpr = fmt.Sprintf("CASE WHEN (%s) THEN 1 ELSE 0 END", strings.Join(soapChecks, " OR "))
+		}
+
+		unionParts = append(unionParts, fmt.Sprintf(`
+			SELECT
+				ido.an,
+				ido.order_date AS round_date,
+				ido.doctor_code AS doc_code,
+				1 AS is_order_sheet,
+				%s AS has_soap
+			FROM ipd_doctor_order ido
+			WHERE ido.order_date BETWEEN ? AND ?
+			  AND ido.an IS NOT NULL AND TRIM(ido.an) <> ''
+			  AND ido.doctor_code IS NOT NULL AND TRIM(ido.doctor_code) <> ''
+		`, soapExpr))
+		queryArgs = append(queryArgs, startDate, endDate)
+	}
+
+	// 2. Fallback / Legacy IPD Doctor Order: ipt_order_no
+	if ionCols, err := getTableColumns(db, "ipt_order_no"); err == nil && ionCols["an"] && ionCols["doctor"] {
+		dateCol := ""
+		if ionCols["rxdate"] {
+			dateCol = "rxdate"
+		} else if ionCols["order_date"] {
+			dateCol = "order_date"
+		}
+		if dateCol != "" {
+			unionParts = append(unionParts, fmt.Sprintf(`
+				SELECT
+					ion.an,
+					ion.%s AS round_date,
+					ion.doctor AS doc_code,
+					0 AS is_order_sheet,
+					0 AS has_soap
+				FROM ipt_order_no ion
+				WHERE ion.%s BETWEEN ? AND ?
+				  AND ion.an IS NOT NULL AND TRIM(ion.an) <> ''
+				  AND ion.doctor IS NOT NULL AND TRIM(ion.doctor) <> ''
+			`, dateCol, dateCol))
+			queryArgs = append(queryArgs, startDate, endDate)
+		}
+	}
+
+	if len(unionParts) == 0 {
+		return nil, nil
+	}
+
+	query := fmt.Sprintf(`
+		SELECT
+			src.round_date,
+			COALESCE(d.cid, '') AS cid,
+			COALESCE(d.licenseno, '') AS licenseno,
+			COUNT(DISTINCT src.an) AS round_total,
+			SUM(src.is_order_sheet) AS order_sheet_total,
+			SUM(src.has_soap) AS soap_total
+		FROM (%s) src
+		JOIN doctor d ON d.code = src.doc_code
+		WHERE (%s)
+		GROUP BY src.round_date, d.cid, d.licenseno
+		ORDER BY src.round_date ASC
+	`, strings.Join(unionParts, "\nUNION ALL\n"), matchWhere)
+
+	rows, err := db.Query(query, queryArgs...)
+	if err != nil {
+		return nil, fmt.Errorf("error querying OPOH IPD rounds: %w", err)
+	}
+	defer rows.Close()
+
+	var records []OpohIpdDoctorRoundRecord
+	for rows.Next() {
+		var r OpohIpdDoctorRoundRecord
+		var rDateRaw, cid, lic string
+		if err := rows.Scan(&rDateRaw, &cid, &lic, &r.RoundTotal, &r.OrderSheetTotal, &r.SoapTotal); err != nil {
+			return nil, fmt.Errorf("error scanning OPOH IPD rounds row: %w", err)
+		}
+		if len(rDateRaw) >= 10 {
+			r.RoundDate = rDateRaw[:10]
+		} else {
+			r.RoundDate = rDateRaw
+		}
+
+		matchedDoc, found := matchDoctor(cid, lic, cidMap, licMap)
+		if found {
+			r.DoctorID = matchedDoc.ID
+			r.SpcltyCode = matchedDoc.SpcltyCode
+			r.SpecialtyName = matchedDoc.SpecialtyName
+			r.Licenseno = matchedDoc.Licenseno
+		} else {
+			r.SpcltyCode = "01"
+			r.SpecialtyName = "ไม่ระบุสาขา"
+			r.Licenseno = strings.TrimSpace(lic)
+		}
+
+		records = append(records, r)
+	}
+	return records, rows.Err()
 }

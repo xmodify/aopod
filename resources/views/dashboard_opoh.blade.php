@@ -704,6 +704,9 @@
               <span class="badge bg-danger text-white px-2.5 py-1 rounded-pill fw-semibold">
                 รวมช่วงที่เลือก: <strong>{{ number_format($ipdSpecColTotals['period'] ?? 0) }}</strong> ราย (AN)
               </span>
+              <span class="badge bg-primary text-white px-2.5 py-1 rounded-pill fw-semibold" title="จำนวนครั้งที่แพทย์ขึ้นตรวจ IPD (1 AN ต่อ 1 วัน ต่อ 1 แพทย์)">
+                แพทย์ขึ้นตรวจ: <strong>{{ number_format($ipdSumRounds ?? 0) }}</strong> ครั้ง (Round)
+              </span>
               <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 px-2.5 py-1 rounded-pill fw-semibold">
                 สะสมทั้งโครงการ (ต.ค. 68 – ปัจจุบัน): <strong class="fs-6">{{ number_format($ipdSumCumulative) }}</strong> ราย (AN)
               </span>
@@ -727,7 +730,8 @@
               <tr>
                 <th class="text-start" style="min-width: 220px;">สาขาเฉพาะทาง ({{ count($specialties) }} สาขา)</th>
                 <th style="min-width: 90px;" class="text-end" title="นับตั้งแต่ ต.ค. 2568 ถึงปัจจุบัน">สะสมรวม<div class="fw-normal text-muted" style="font-size: 0.68rem;">ต.ค. 68 – ปัจจุบัน</div></th>
-                <th style="min-width: 90px;" class="text-end bg-danger bg-opacity-10 text-danger">ช่วงที่เลือก</th>
+                <th style="min-width: 90px;" class="text-end bg-danger bg-opacity-10 text-danger">ช่วงที่เลือก (AN)</th>
+                <th style="min-width: 100px;" class="text-end bg-primary bg-opacity-10 text-primary" title="จำนวนครั้งที่แพทย์ขึ้นตรวจ IPD (1 AN ต่อ 1 วัน ต่อ 1 แพทย์)">ครั้งตรวจ (Round)</th>
                 <th style="min-width: 85px;" class="text-end">วันนอน</th>
                 <th style="min-width: 95px;" class="text-end">AdjRW</th>
                 <th style="min-width: 80px;" class="text-end">CMI</th>
@@ -756,6 +760,7 @@
                 </td>
                 <td class="text-end fw-bold text-dark">{{ number_format($row['cumulative']) }}</td>
                 <td class="text-end fw-bold bg-danger bg-opacity-10 text-danger">{{ number_format($row['period']) }}</td>
+                <td class="text-end fw-bold bg-primary bg-opacity-10 text-primary">{{ number_format($row['rounds'] ?? 0) }}</td>
                 <td class="text-end fw-bold text-info">{{ number_format($row['los']) }}</td>
                 <td class="text-end fw-bold text-primary">{{ number_format($row['rw'], 4) }}</td>
                 <td class="text-end font-monospace small fw-bold text-secondary">{{ $row['period'] > 0 ? number_format($row['rw'] / $row['period'], 4) : '-' }}</td>
@@ -771,7 +776,7 @@
               </tr>
               @empty
               <tr>
-                <td colspan="{{ count($hospitalsList) + 8 }}" class="text-center py-4 text-muted">
+                <td colspan="{{ count($hospitalsList) + 9 }}" class="text-center py-4 text-muted">
                   ไม่พบข้อมูลผู้ป่วยในในช่วงเวลาที่เลือก
                 </td>
               </tr>
@@ -782,6 +787,7 @@
                 <td class="text-end fw-bold">ยอดรวม OPOH (รพช. {{ count($hospitalsList) }} แห่ง)</td>
                 <td class="text-end fw-bolder text-dark fs-5">{{ number_format($ipdSpecColTotals['cumulative']) }}</td>
                 <td class="text-end fw-bolder bg-danger bg-opacity-10 text-danger fs-6">{{ number_format($ipdSpecColTotals['period']) }}</td>
+                <td class="text-end fw-bolder bg-primary bg-opacity-10 text-primary fs-6">{{ number_format($ipdSpecColTotals['rounds'] ?? 0) }}</td>
                 <td class="text-end fw-bolder">{{ number_format($ipdSpecColTotals['los']) }}</td>
                 <td class="text-end fw-bolder text-primary">{{ number_format($ipdSpecColTotals['rw'], 4) }}</td>
                 <td class="text-end fw-bolder text-secondary font-monospace">

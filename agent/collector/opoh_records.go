@@ -27,9 +27,11 @@ type DoctorRecordsParams struct {
 type DoctorRecordRow struct {
 	Key         string  `json:"key"` // VN หรือ AN
 	HN          string  `json:"hn"`
-	Date        string  `json:"date"` // OPD: vstdate, IPD: dchdate
-	Time        string  `json:"time"` // OPD: vsttime, IPD: dchtime
+	Date        string  `json:"date"` // OPD: vstdate, IPD: dchdate, IPD_ROUND: round_date
+	Time        string  `json:"time"` // OPD: vsttime, IPD: dchtime, IPD_ROUND: order_time
 	AdmDate     string  `json:"adm_date,omitempty"`
+	DchDate     string  `json:"dch_date,omitempty"`
+	RoundDetail string  `json:"round_detail,omitempty"`
 	PatientName string  `json:"patient_name"`
 	Pttype      string  `json:"pttype"`
 	Pdx         string  `json:"pdx"`
@@ -116,7 +118,7 @@ func likeEscape(s string) string {
 
 // CollectOpohDoctorRecords ดึงรายเคส (server-side paging) ของแพทย์ 1 คน
 func CollectOpohDoctorRecords(db *sql.DB, p DoctorRecordsParams) (*DoctorRecordsResult, error) {
-	if p.Type != "opd" && p.Type != "ipd" {
+	if p.Type != "opd" && p.Type != "ipd" && p.Type != "ipd_round" {
 		return nil, fmt.Errorf("ประเภทบริการไม่ถูกต้อง")
 	}
 	if p.StartDate == "" || p.EndDate == "" {
@@ -128,10 +130,14 @@ func CollectOpohDoctorRecords(db *sql.DB, p DoctorRecordsParams) (*DoctorRecords
 	if p.Offset < 0 {
 		p.Offset = 0
 	}
-	if p.Type == "opd" {
+	switch p.Type {
+	case "opd":
 		return collectDoctorRecordsOPD(db, p)
+	case "ipd_round":
+		return collectDoctorRecordsIPDRound(db, p)
+	default:
+		return collectDoctorRecordsIPD(db, p)
 	}
-	return collectDoctorRecordsIPD(db, p)
 }
 
 // addSearch ต่อเงื่อนไขค้นหา (placeholder ทั้งหมด) แล้วคืน where/args ใหม่
@@ -260,7 +266,7 @@ func collectDoctorRecordsIPD(db *sql.DB, p DoctorRecordsParams) (*DoctorRecordsR
 		LEFT JOIN icd101 ic ON ic.code = a.pdx`
 	baseWhere := `WHERE i.dchdate BETWEEN ? AND ?
 		AND EXISTS (SELECT 1 FROM doctor d
-			WHERE ` + ipdDoctorMatchCond("i", "d") + `
+			WHERE ` + ipdDoctorMatchCondForDB(db, "i", "d") + `
 			  AND ` + docWhere + `)`
 	baseArgs := append([]interface{}{p.StartDate, p.EndDate}, docArgs...)
 
@@ -327,6 +333,203 @@ func collectDoctorRecordsIPD(db *sql.DB, p DoctorRecordsParams) (*DoctorRecordsR
 			PatientName: nullStr(pname), Pttype: nullStr(pttype), Pdx: nullStr(pdx), DiagName: nullStr(dname),
 			Dx0: nullStr(d0), Dx1: nullStr(d1), Dx2: nullStr(d2), Dx3: nullStr(d3), Dx4: nullStr(d4), Dx5: nullStr(d5),
 			Los: los, AdjRW: adjrw, Total: income,
+		})
+	}
+	return res, rows.Err()
+}
+
+// ---------------------------------------------------------------- IPD ROUND (ขึ้นตรวจเยี่ยม IPD รายครั้ง)
+
+func collectDoctorRecordsIPDRound(db *sql.DB, p DoctorRecordsParams) (*DoctorRecordsResult, error) {
+	docWhere, docArgs, err := doctorMatchSQL("d", p.CID, p.Licenseno)
+	if err != nil {
+		return nil, err
+	}
+
+	var unionParts []string
+	var unionArgs []interface{}
+
+	if idoCols, err := getTableColumns(db, "ipd_doctor_order"); err == nil && idoCols["an"] && idoCols["order_date"] && idoCols["doctor_code"] {
+		var soapChecks []string
+		for _, c := range []string{"pn_s", "pn_o", "pn_a", "pn_p", "pn_note"} {
+			if idoCols[c] {
+				soapChecks = append(soapChecks, fmt.Sprintf("NULLIF(TRIM(COALESCE(ido.%s, '')), '') IS NOT NULL", c))
+			}
+		}
+		soapExpr := "0"
+		if len(soapChecks) > 0 {
+			soapExpr = fmt.Sprintf("CASE WHEN (%s) THEN 1 ELSE 0 END", strings.Join(soapChecks, " OR "))
+		}
+		timeExpr := "''"
+		if idoCols["order_time"] {
+			timeExpr = "COALESCE(CAST(ido.order_time AS CHAR), '')"
+		}
+		unionParts = append(unionParts, fmt.Sprintf(`
+			SELECT
+				ido.an,
+				ido.order_date AS round_date,
+				%s AS round_time,
+				ido.doctor_code AS doc_code,
+				1 AS is_order_sheet,
+				%s AS has_soap
+			FROM ipd_doctor_order ido
+			WHERE ido.order_date BETWEEN ? AND ?
+			  AND ido.an IS NOT NULL AND TRIM(ido.an) <> ''
+			  AND ido.doctor_code IS NOT NULL AND TRIM(ido.doctor_code) <> ''
+		`, timeExpr, soapExpr))
+		unionArgs = append(unionArgs, p.StartDate, p.EndDate)
+	}
+
+	if ionCols, err := getTableColumns(db, "ipt_order_no"); err == nil && ionCols["an"] && ionCols["doctor"] {
+		dateCol := ""
+		if ionCols["rxdate"] {
+			dateCol = "rxdate"
+		} else if ionCols["order_date"] {
+			dateCol = "order_date"
+		}
+		timeExpr := "''"
+		if ionCols["rxtime"] {
+			timeExpr = "COALESCE(CAST(ion.rxtime AS CHAR), '')"
+		} else if ionCols["order_time"] {
+			timeExpr = "COALESCE(CAST(ion.order_time AS CHAR), '')"
+		}
+		if dateCol != "" {
+			unionParts = append(unionParts, fmt.Sprintf(`
+				SELECT
+					ion.an,
+					ion.%s AS round_date,
+					%s AS round_time,
+					ion.doctor AS doc_code,
+					0 AS is_order_sheet,
+					0 AS has_soap
+				FROM ipt_order_no ion
+				WHERE ion.%s BETWEEN ? AND ?
+				  AND ion.an IS NOT NULL AND TRIM(ion.an) <> ''
+				  AND ion.doctor IS NOT NULL AND TRIM(ion.doctor) <> ''
+			`, dateCol, timeExpr, dateCol))
+			unionArgs = append(unionArgs, p.StartDate, p.EndDate)
+		}
+	}
+
+	res := &DoctorRecordsResult{Type: "ipd_round", Rows: []DoctorRecordRow{}}
+	if len(unionParts) == 0 {
+		if p.Summary {
+			res.Summary = &DoctorRecordsSummary{Cases: 0, Total: 0}
+		}
+		return res, nil
+	}
+
+	roundSub := fmt.Sprintf(`(
+		SELECT
+			src.an,
+			src.round_date,
+			MIN(NULLIF(TRIM(src.round_time), '')) AS round_time,
+			SUM(src.is_order_sheet) AS order_cnt,
+			SUM(src.has_soap) AS soap_cnt
+		FROM (%s) src
+		JOIN doctor d ON d.code = src.doc_code
+		WHERE %s
+		GROUP BY src.an, src.round_date
+	) r`, strings.Join(unionParts, "\nUNION ALL\n"), docWhere)
+	baseArgs := append(append([]interface{}{}, unionArgs...), docArgs...)
+
+	baseFrom := `FROM ` + roundSub + `
+		LEFT JOIN ipt i ON i.an = r.an
+		LEFT JOIN an_stat a ON a.an = r.an
+		LEFT JOIN patient pt ON pt.hn = i.hn
+		LEFT JOIN pttype p ON p.pttype = i.pttype
+		LEFT JOIN icd101 ic ON ic.code = COALESCE(NULLIF(a.pdx, ''), i.prediag)`
+	baseWhere := "WHERE 1=1"
+
+	var total sql.NullFloat64
+	if err := db.QueryRow("SELECT COUNT(*), COALESCE(SUM(COALESCE(a.income, 0)), 0) "+baseFrom+" "+baseWhere, baseArgs...).Scan(&res.RecordsTotal, &total); err != nil {
+		return nil, fmt.Errorf("นับจำนวนครั้งขึ้นตรวจ IPD ไม่สำเร็จ: %w", err)
+	}
+	if p.Summary {
+		res.Summary = &DoctorRecordsSummary{Cases: res.RecordsTotal, Total: total.Float64}
+	}
+
+	pageWhere, pageArgs := addSearch(baseWhere, baseArgs, p.Search, "i.hn", "r.an", "a")
+	if strings.TrimSpace(p.Search) != "" {
+		if err := db.QueryRow("SELECT COUNT(*) "+baseFrom+" "+pageWhere, pageArgs...).Scan(&res.RecordsFiltered); err != nil {
+			return nil, fmt.Errorf("นับจำนวนครั้งขึ้นตรวจ IPD (ค้นหา) ไม่สำเร็จ: %w", err)
+		}
+	} else {
+		res.RecordsFiltered = res.RecordsTotal
+	}
+
+	orderCols := map[string]string{
+		"date":    "r.round_date %[1]s, r.round_time %[1]s",
+		"key":     "r.an %s",
+		"hn":      "i.hn %s",
+		"patient": "pt.fname %[1]s, pt.lname %[1]s",
+		"adm":     "i.regdate %s",
+		"dch":     "i.dchdate %s",
+		"pttype":  "p.name %s",
+		"pdx":     "COALESCE(NULLIF(a.pdx, ''), i.prediag) %s",
+		"total":   "COALESCE(a.income, 0) %s",
+	}
+	tpl, ok := orderCols[p.OrderCol]
+	if !ok {
+		tpl = orderCols["date"]
+	}
+	orderBy := fmt.Sprintf(tpl, orderDir(p.OrderDir)) + ", r.an ASC"
+
+	pageSQL := `SELECT
+			r.an,
+			COALESCE(i.hn, '') AS hn,
+			r.round_date,
+			COALESCE(r.round_time, '') AS round_time,
+			i.regdate,
+			i.dchdate,
+			TRIM(CONCAT(COALESCE(pt.pname,''), COALESCE(pt.fname,''), ' ', COALESCE(pt.lname,''))) AS patient_name,
+			p.name AS pttype_name,
+			COALESCE(NULLIF(a.pdx, ''), i.prediag, '') AS pdx,
+			ic.name AS diag_name,
+			r.order_cnt,
+			r.soap_cnt,
+			COALESCE(a.income, 0) ` +
+		baseFrom + " " + pageWhere + " ORDER BY " + orderBy + " LIMIT ? OFFSET ?"
+	args := append(append([]interface{}{}, pageArgs...), p.Limit, p.Offset)
+
+	rows, err := db.Query(pageSQL, args...)
+	if err != nil {
+		return nil, fmt.Errorf("ดึงรายการขึ้นตรวจ IPD ไม่สำเร็จ: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var an, hn, rDate, rTime, reg, dch, pname, pttype, pdx, dname sql.NullString
+		var orderCnt, soapCnt int
+		var income float64
+		if err := rows.Scan(&an, &hn, &rDate, &rTime, &reg, &dch, &pname, &pttype, &pdx, &dname, &orderCnt, &soapCnt, &income); err != nil {
+			return nil, err
+		}
+
+		var parts []string
+		if orderCnt > 0 {
+			parts = append(parts, fmt.Sprintf("Order Sheet %d ใบ", orderCnt))
+		}
+		if soapCnt > 0 {
+			parts = append(parts, fmt.Sprintf("SOAP %d", soapCnt))
+		}
+		if len(parts) == 0 {
+			parts = append(parts, "Doctor Order")
+		}
+
+		res.Rows = append(res.Rows, DoctorRecordRow{
+			Key:         nullStr(an),
+			HN:          nullStr(hn),
+			Date:        trimDate(nullStr(rDate)),
+			Time:        nullStr(rTime),
+			AdmDate:     trimDate(nullStr(reg)),
+			DchDate:     trimDate(nullStr(dch)),
+			RoundDetail: strings.Join(parts, " • "),
+			PatientName: nullStr(pname),
+			Pttype:      nullStr(pttype),
+			Pdx:         nullStr(pdx),
+			DiagName:    nullStr(dname),
+			Total:       income,
 		})
 	}
 	return res, rows.Err()

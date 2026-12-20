@@ -492,10 +492,14 @@
                                     <th class="text-start" style="min-width: 220px;">ชื่อแพทย์ (เลข ว.)</th>
                                     <th style="min-width: 90px;" class="text-end">สะสม (AN)</th>
                                     <th style="min-width: 100px;" class="text-end bg-danger bg-opacity-10 text-danger">ช่วงที่เลือก (AN)</th>
+                                    <th style="min-width: 105px;" class="text-end bg-primary bg-opacity-10 text-primary" title="จำนวนครั้งที่แพทย์ขึ้นตรวจ IPD (1 AN ต่อ 1 วัน ต่อ 1 แพทย์ = 1 ครั้ง)">ครั้งตรวจ (Round)</th>
                                     <th style="min-width: 90px;" class="text-end">วันนอน (LOS)</th>
                                     <th style="min-width: 90px;" class="text-end">AdjRW รวม</th>
                                     @foreach($hospitalsList as $hcode => $hname)
-                                        <th style="min-width: 100px;" class="text-end">{{ $hname }}</th>
+                                        <th style="min-width: 112px;" class="text-end">
+                                            {{ $hname }}
+                                            <div class="small fw-normal text-muted" style="font-size: 0.68rem;">(AN / ครั้ง)</div>
+                                        </th>
                                     @endforeach
                                     <th style="min-width: 120px;" class="text-end">ค่ารักษารวม (บาท)</th>
                                     <th style="min-width: 130px;" class="text-end bg-light border-start text-secondary">
@@ -540,6 +544,12 @@
                                     <td class="text-end fw-bold text-danger bg-danger bg-opacity-10">
                                         {{ number_format($row['period']) }}
                                     </td>
+                                    <td class="text-end fw-bold text-primary bg-primary bg-opacity-10" title="สะสมทั้งโครงการ: {{ number_format($row['rounds_cumulative'] ?? 0) }} ครั้ง">
+                                        {{ number_format($row['rounds'] ?? 0) }}
+                                        @if(($row['rounds_cumulative'] ?? 0) > 0)
+                                            <div class="fw-normal text-muted" style="font-size: 0.68rem;">สะสม {{ number_format($row['rounds_cumulative']) }}</div>
+                                        @endif
+                                    </td>
                                     <td class="text-end text-secondary">
                                         {{ number_format($row['los']) }}
                                     </td>
@@ -549,16 +559,29 @@
                                     @foreach($hospitalsList as $hcode => $hname)
                                         @php
                                             $ha = $row['hosp_ans'][$hcode] ?? 0;
+                                            $hr = $row['hosp_rounds'][$hcode] ?? 0;
                                             $isOriginCell = ((string)$doc->origin_hospcode === (string)$hcode);
                                         @endphp
-                                        <td class="text-end {{ (!$isOriginCell && $ha > 0) ? 'fw-bold text-danger' : 'text-muted opacity-75' }}">
+                                        <td class="text-end {{ (!$isOriginCell && ($ha > 0 || $hr > 0)) ? 'fw-bold text-danger' : 'text-muted opacity-75' }}">
                                             @if($isOriginCell)
                                                 <span class="small text-muted" title="รพ.ต้นสังกัดของแพทย์ (ไม่นับรวมยอด OPOH)">
                                                     {{ $ha > 0 ? number_format($ha) : '-' }}
                                                     <span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-25 ms-1" style="font-size: 0.62rem;">ต้นสังกัด</span>
                                                 </span>
-                                            @elseif($ha > 0)
-                                                <button type="button" class="btn-rec-cell btn-rec-cell-ipd" onclick="openDoctorRecordsModal({{ $doc->id }}, '{{ addslashes($doc->doctor_name) }}', 'ipd', '{{ $hcode }}', '{{ addslashes($hname) }}')" title="ดูรายเคสของแพทย์ท่านนี้ที่ {{ $hname }}">{{ number_format($ha) }}</button>
+                                            @elseif($ha > 0 || $hr > 0)
+                                                <span class="d-inline-flex align-items-center justify-content-end gap-1 text-nowrap">
+                                                    @if($ha > 0)
+                                                        <button type="button" class="btn-rec-cell btn-rec-cell-ipd" onclick="openDoctorRecordsModal({{ $doc->id }}, '{{ addslashes($doc->doctor_name) }}', 'ipd', '{{ $hcode }}', '{{ addslashes($hname) }}')" title="คลิกดูรายเคสผู้ป่วยใน (AN) ที่ {{ $hname }}">{{ number_format($ha) }}</button>
+                                                    @else
+                                                        <span class="text-muted fw-normal">0</span>
+                                                    @endif
+                                                    <span class="text-muted fw-normal">/</span>
+                                                    @if($hr > 0)
+                                                        <button type="button" class="btn-rec-cell text-primary" onclick="openDoctorRecordsModal({{ $doc->id }}, '{{ addslashes($doc->doctor_name) }}', 'ipd_round', '{{ $hcode }}', '{{ addslashes($hname) }}')" title="คลิกดูประวัติขึ้นตรวจเยี่ยม IPD (Order Sheet / SOAP) ที่ {{ $hname }}">{{ number_format($hr) }}</button>
+                                                    @else
+                                                        <span class="text-muted fw-normal">0</span>
+                                                    @endif
+                                                </span>
                                             @else
                                                 -
                                             @endif
@@ -576,7 +599,7 @@
                                 </tr>
                                 @empty
                                 <tr>
-                                    <td colspan="{{ 7 + count($hospitalsList) }}" class="text-center py-4 text-muted">
+                                    <td colspan="{{ 8 + count($hospitalsList) }}" class="text-center py-4 text-muted">
                                         <i class="fa-solid fa-inbox fs-2 mb-2 d-block"></i>
                                         ยังไม่มีข้อมูลการจำหน่ายผู้ป่วยใน (IPD) ในช่วงเวลาที่เลือก
                                     </td>
@@ -591,10 +614,13 @@
                                     </td>
                                     <td class="text-end fw-bolder">{{ number_format($colIpdTotals['cumulative']) }}</td>
                                     <td class="text-end fw-bolder bg-danger bg-opacity-10 text-danger">{{ number_format($colIpdTotals['period']) }}</td>
+                                    <td class="text-end fw-bolder bg-primary bg-opacity-10 text-primary">{{ number_format($colIpdTotals['rounds'] ?? 0) }}</td>
                                     <td class="text-end fw-bolder">{{ number_format($colIpdTotals['los']) }}</td>
                                     <td class="text-end fw-bolder">{{ number_format($colIpdTotals['rw'], 4) }}</td>
                                     @foreach($hospitalsList as $hcode => $hname)
-                                        <td class="text-end fw-bolder">{{ number_format($colIpdTotals[$hcode]) }}</td>
+                                        <td class="text-end fw-bolder text-nowrap">
+                                            {{ number_format($colIpdTotals[$hcode]) }} <span class="text-muted fw-normal">/</span> <span class="text-primary">{{ number_format($colIpdTotals[$hcode . '_rounds'] ?? 0) }}</span>
+                                        </td>
                                     @endforeach
                                     <td class="text-end">
                                         <div class="fw-bolder text-danger">฿{{ number_format($colIpdTotals['inc'] ?? 0, 2) }}</div>
@@ -613,10 +639,13 @@
                                     </td>
                                     <td class="text-end fw-bolder">{{ number_format($grandIpdTotals['cumulative']) }}</td>
                                     <td class="text-end fw-bolder bg-success bg-opacity-10 text-success">{{ number_format($grandIpdTotals['period']) }}</td>
+                                    <td class="text-end fw-bolder bg-primary bg-opacity-10 text-primary">{{ number_format($grandIpdTotals['rounds'] ?? 0) }}</td>
                                     <td class="text-end fw-bolder">{{ number_format($grandIpdTotals['los']) }}</td>
                                     <td class="text-end fw-bolder">{{ number_format($grandIpdTotals['rw'], 4) }}</td>
                                     @foreach($hospitalsList as $hcode => $hname)
-                                        <td class="text-end fw-bolder">{{ number_format($grandIpdTotals[$hcode] ?? 0) }}</td>
+                                        <td class="text-end fw-bolder text-nowrap">
+                                            {{ number_format($grandIpdTotals[$hcode] ?? 0) }} <span class="text-muted fw-normal">/</span> <span class="text-primary">{{ number_format($grandIpdTotals[$hcode . '_rounds'] ?? 0) }}</span>
+                                        </td>
                                     @endforeach
                                     <td class="text-end">
                                         <div class="fw-bolder text-success fs-6">฿{{ number_format($grandIpdTotals['inc'] ?? 0, 2) }}</div>
@@ -1739,6 +1768,7 @@ $(document).ready(function() {
 
     window.openDoctorRecordsModal = function(doctorId, doctorName, type, hcode, hname) {
         const isIpd = (type === 'ipd');
+        const isRound = (type === 'ipd_round');
         docRecCtx = { doctor_id: doctorId, type: type, hospcode: hcode,
                       start_date: '{{ $current_start }}', end_date: '{{ $current_end }}' };
 
@@ -1746,39 +1776,58 @@ $(document).ready(function() {
         $('#docRecHospBadge').html('<i class="fa-solid fa-hospital me-1"></i>' + docRecEsc(hname));
         $('#docRecRange').text(docRecThaiDate(docRecCtx.start_date) + ' ถึง ' + docRecThaiDate(docRecCtx.end_date));
         $('#docRecTypeBadge')
-            .attr('class', 'badge rounded-pill px-2.5 py-1 fw-bold ' + (isIpd ? 'bg-danger' : 'bg-primary'))
-            .text(isIpd ? 'ผู้ป่วยใน (IPD) รายเคส' : 'ผู้ป่วยนอก (OPD) รายเคส');
+            .attr('class', 'badge rounded-pill px-2.5 py-1 fw-bold ' + (isIpd ? 'bg-danger' : (isRound ? 'bg-info text-dark' : 'bg-primary')))
+            .text(isIpd ? 'ผู้ป่วยใน (IPD) รายเคส (AN)' : (isRound ? 'ขึ้นตรวจเยี่ยม IPD (รายครั้ง / Round)' : 'ผู้ป่วยนอก (OPD) รายเคส'));
         $('#docRecAlert, #docRecWarn').addClass('d-none').text('');
         $('#docRecKpis').html('<span class="text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>กำลังดึงข้อมูลจาก HOSxP ของ ' + docRecEsc(hname) + '...</span>');
 
-        // คอลัมน์ (ที่ agent เรียงได้: date, key, hn, patient, pttype, pdx, adm, los, adjrw)
+        // คอลัมน์ (ที่ agent เรียงได้: date, key, hn, patient, pttype, pdx, adm, dch, los, adjrw, total)
         const cols = [];
-        if (isIpd) {
+        if (isRound) {
+            cols.push({ data: 'date', name: 'date', title: 'วันที่ขึ้นตรวจ', render: function(v, t, r) { return docRecThaiDate(v) + (r.time ? ' ' + String(r.time).substr(0, 5) : ''); } });
             cols.push({ data: 'key', name: 'key', title: 'AN' });
             cols.push({ data: 'hn', name: 'hn', title: 'HN' });
             cols.push({ data: 'patient_name', name: 'patient', title: 'ชื่อ-สกุล' });
             cols.push({ data: 'adm_date', name: 'adm', title: 'วันที่รับ', render: function(v) { return docRecThaiDate(v); } });
-            cols.push({ data: 'date', name: 'date', title: 'วันที่จำหน่าย', render: function(v, t, r) { return docRecThaiDate(v) + (r.time ? ' ' + String(r.time).substr(0, 5) : ''); } });
-        } else {
-            cols.push({ data: 'date', name: 'date', title: 'วันที่-เวลา', render: function(v, t, r) { return docRecThaiDate(v) + (r.time ? ' ' + String(r.time).substr(0, 5) : ''); } });
-            cols.push({ data: 'key', name: 'key', title: 'VN' });
-            cols.push({ data: 'hn', name: 'hn', title: 'HN' });
-            cols.push({ data: 'patient_name', name: 'patient', title: 'ชื่อ-สกุล' });
-        }
-        cols.push({ data: 'pttype', name: 'pttype', title: 'สิทธิ' });
-        cols.push({ data: 'pdx', name: 'pdx', title: 'PDX', render: function(v, t, r) {
-            return '<span class="font-monospace fw-bold" title="' + docRecEsc(r.diag_name) + '">' + docRecEsc(v) + '</span>';
-        } });
-        ['dx0', 'dx1', 'dx2', 'dx3', 'dx4', 'dx5'].forEach(function(k) {
-            cols.push({ data: k, orderable: false, title: k.toUpperCase(), render: function(v) {
-                return v ? '<span class="font-monospace">' + docRecEsc(v) + '</span>' : '<span class="text-muted opacity-50">-</span>';
+            cols.push({ data: 'dch_date', name: 'dch', title: 'จำหน่าย/สถานะ', render: function(v) {
+                return v ? docRecThaiDate(v) : '<span class="badge bg-warning bg-opacity-25 text-dark">ยังนอน รพ.</span>';
             } });
-        });
-        if (isIpd) {
-            cols.push({ data: 'los', name: 'los', title: 'วันนอน', className: 'text-end' });
-            cols.push({ data: 'adjrw', name: 'adjrw', title: 'AdjRW', className: 'text-end', render: function(v) { return docRecFmt(v, 4); } });
+            cols.push({ data: 'pttype', name: 'pttype', title: 'สิทธิ' });
+            cols.push({ data: 'pdx', name: 'pdx', title: 'PDX', render: function(v, t, r) {
+                return v ? '<span class="font-monospace fw-bold" title="' + docRecEsc(r.diag_name) + '">' + docRecEsc(v) + '</span>' : '<span class="text-muted">-</span>';
+            } });
+            cols.push({ data: 'round_detail', orderable: false, title: 'รายการบันทึก', render: function(v) {
+                return '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25">' + docRecEsc(v || '-') + '</span>';
+            } });
+            cols.push({ data: 'total', name: 'total', className: 'text-end fw-bold text-success', title: 'ค่ารักษา (บาท)', render: function(v) { return docRecFmt(v, 2); } });
+        } else {
+            if (isIpd) {
+                cols.push({ data: 'key', name: 'key', title: 'AN' });
+                cols.push({ data: 'hn', name: 'hn', title: 'HN' });
+                cols.push({ data: 'patient_name', name: 'patient', title: 'ชื่อ-สกุล' });
+                cols.push({ data: 'adm_date', name: 'adm', title: 'วันที่รับ', render: function(v) { return docRecThaiDate(v); } });
+                cols.push({ data: 'date', name: 'date', title: 'วันที่จำหน่าย', render: function(v, t, r) { return docRecThaiDate(v) + (r.time ? ' ' + String(r.time).substr(0, 5) : ''); } });
+            } else {
+                cols.push({ data: 'date', name: 'date', title: 'วันที่-เวลา', render: function(v, t, r) { return docRecThaiDate(v) + (r.time ? ' ' + String(r.time).substr(0, 5) : ''); } });
+                cols.push({ data: 'key', name: 'key', title: 'VN' });
+                cols.push({ data: 'hn', name: 'hn', title: 'HN' });
+                cols.push({ data: 'patient_name', name: 'patient', title: 'ชื่อ-สกุล' });
+            }
+            cols.push({ data: 'pttype', name: 'pttype', title: 'สิทธิ' });
+            cols.push({ data: 'pdx', name: 'pdx', title: 'PDX', render: function(v, t, r) {
+                return '<span class="font-monospace fw-bold" title="' + docRecEsc(r.diag_name) + '">' + docRecEsc(v) + '</span>';
+            } });
+            ['dx0', 'dx1', 'dx2', 'dx3', 'dx4', 'dx5'].forEach(function(k) {
+                cols.push({ data: k, orderable: false, title: k.toUpperCase(), render: function(v) {
+                    return v ? '<span class="font-monospace">' + docRecEsc(v) + '</span>' : '<span class="text-muted opacity-50">-</span>';
+                } });
+            });
+            if (isIpd) {
+                cols.push({ data: 'los', name: 'los', title: 'วันนอน', className: 'text-end' });
+                cols.push({ data: 'adjrw', name: 'adjrw', title: 'AdjRW', className: 'text-end', render: function(v) { return docRecFmt(v, 4); } });
+            }
+            cols.push({ data: 'total', name: 'total', className: 'text-end fw-bold text-success', title: 'ค่ารักษาทั้งหมด (บาท)', render: function(v) { return docRecFmt(v, 2); } });
         }
-        cols.push({ data: 'total', name: 'total', className: 'text-end fw-bold text-success', title: 'ค่ารักษาทั้งหมด (บาท)', render: function(v) { return docRecFmt(v, 2); } });
         const totalColIdx = cols.length - 1;
 
         const dateColIdx = isIpd ? 4 : 0;
@@ -1836,9 +1885,10 @@ $(document).ready(function() {
 
     function docRecRenderSummary(json, totalColIdx) {
         const s = json.summary || { cases: 0, total: 0 };
+        const isRound = (docRecCtx.type === 'ipd_round');
         $('#docRecKpis').html(
-            '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-2">จำนวนเคส: <strong>' + docRecFmt(s.cases, 0) + '</strong></span>' +
-            '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-2">ค่ารักษารวม: <strong>฿' + docRecFmt(s.total, 2) + '</strong></span>'
+            '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-2">' + (isRound ? 'จำนวนครั้งตรวจ: ' : 'จำนวนเคส: ') + '<strong>' + docRecFmt(s.cases, 0) + '</strong>' + (isRound ? ' ครั้ง' : '') + '</span>' +
+            (isRound ? '' : '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-2">ค่ารักษารวม: <strong>฿' + docRecFmt(s.total, 2) + '</strong></span>')
         );
 
         // เทียบกระทบยอดกับตารางสรุปที่ agent ส่งมา

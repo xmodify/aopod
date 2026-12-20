@@ -29,7 +29,7 @@ func pickBusyDoctor(t *testing.T, db *sql.DB, ipd bool) (OpohDoctor, string, str
 		GROUP BY d.cid, d.licenseno ORDER BY COUNT(*) DESC LIMIT 1`
 	if ipd {
 		q = `SELECT d.cid, d.licenseno, MIN(i.dchdate), MAX(i.dchdate)
-		FROM ipt i JOIN doctor d ON ` + ipdDoctorMatchCond("i", "d") + `
+		FROM ipt i JOIN doctor d ON ` + ipdDoctorMatchCondForDB(db, "i", "d") + `
 		WHERE i.dchdate >= DATE_SUB(CURDATE(), INTERVAL 365 DAY) AND (d.cid IS NOT NULL AND d.cid != '')
 		GROUP BY d.cid, d.licenseno ORDER BY COUNT(DISTINCT i.an) DESC LIMIT 1`
 	}
@@ -220,7 +220,7 @@ func TestCollectOpohIPDHospitalSummary_OriginExclusionAndDedup(t *testing.T) {
 	matchWhere, _, _ := buildDoctorMatchClause([]OpohDoctor{doc})
 	var wantAn int
 	q := `SELECT COUNT(DISTINCT i.an) FROM ipt i JOIN an_stat a ON a.an = i.an
-		WHERE i.dchdate BETWEEN ? AND ? AND EXISTS (SELECT 1 FROM doctor d WHERE ` + ipdDoctorMatchCond("i", "d") + ` AND (` + matchWhere + `))`
+		WHERE i.dchdate BETWEEN ? AND ? AND EXISTS (SELECT 1 FROM doctor d WHERE ` + ipdDoctorMatchCondForDB(db, "i", "d") + ` AND (` + matchWhere + `))`
 	if err := db.QueryRow(q, start, end).Scan(&wantAn); err != nil {
 		t.Fatalf("count distinct AN: %v", err)
 	}

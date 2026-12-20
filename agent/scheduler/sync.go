@@ -302,6 +302,15 @@ func PerformSyncSelectiveWithRanges(startDate, endDate string, modules []string,
 				AddLog("INFO", fmt.Sprintf("ส่งสรุป OPOH IPD ระดับ รพ. (%s ถึง %s): %d วันสำเร็จ (ล้มเหลว: %d)", sDate, eDate, sumRes.TotalSent, sumRes.TotalFailed))
 			}
 
+			// 8.2.2 ผลงานแพทย์ขึ้นตรวจเยี่ยมผู้ป่วยใน (1 AN ต่อ 1 วัน ต่อ 1 แพทย์ = 1 ครั้ง)
+			opohIpdRounds, rndErr := collector.CollectOpohIPDRounds(db, doctors, sDate, eDate)
+			if rndErr != nil {
+				AddLog("ERROR", fmt.Sprintf("เกิดข้อผิดพลาดในการ Query ครั้งตรวจ IPD แพทย์ (%s ถึง %s): %s", sDate, eDate, rndErr.Error()))
+			} else if len(opohIpdRounds) > 0 {
+				rndRes, _ := sender.SendWrappedChunks(opohIpdRounds, "doctor_rounds", "/api/opoh/ipd", func(r collector.OpohIpdDoctorRoundRecord) string { return r.RoundDate }, "OPOH_IPD_ROUNDS")
+				AddLog("INFO", fmt.Sprintf("ส่งผลงานขึ้นตรวจ IPD แพทย์ (%s ถึง %s): %d รายการสำเร็จ (ล้มเหลว: %d)", sDate, eDate, rndRes.TotalSent, rndRes.TotalFailed))
+			}
+
 			// 8.3 Surgery & Operation OPOH (Tab 3: Surgery)
 			opohOperRecords, err := collector.CollectOpohOperations(db, doctors, sDate, eDate)
 			if err != nil {
@@ -447,6 +456,11 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 		// 7.2.1 สรุปผู้ป่วยในระดับโรงพยาบาลต่อวัน (ไม่นับซ้ำราย AN)
 		if opohIpdSummaries, sumErr := collector.CollectOpohIPDHospitalSummary(db, doctors, cfg.Hospital.Code, ipdStart, today); sumErr == nil && len(opohIpdSummaries) > 0 {
 			_, _ = sender.SendWrappedChunks(opohIpdSummaries, "hospital_summaries", "/api/opoh/ipd", func(r collector.OpohIpdHospitalSummaryRecord) string { return r.Dchdate }, "OPOH_IPD_SUM")
+		}
+
+		// 7.2.2 ผลงานแพทย์ขึ้นตรวจเยี่ยมผู้ป่วยใน (นับตาม order_date ย้อนหลัง opdStart ถึงวันนี้)
+		if opohIpdRounds, rndErr := collector.CollectOpohIPDRounds(db, doctors, opdStart, today); rndErr == nil && len(opohIpdRounds) > 0 {
+			_, _ = sender.SendWrappedChunks(opohIpdRounds, "doctor_rounds", "/api/opoh/ipd", func(r collector.OpohIpdDoctorRoundRecord) string { return r.RoundDate }, "OPOH_IPD_ROUNDS")
 		}
 
 		// 7.3 Surgery & Operation OPOH (opdStart to today)

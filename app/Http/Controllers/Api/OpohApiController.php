@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\OpohDoctor;
 use App\Models\OpohIpdService;
+use App\Models\OpohIpdDoctorRound;
 use App\Models\OpohIpdHospitalSummary;
 use App\Models\OpohIpdIncomeSummary;
 use App\Models\OpohOpdService;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class OpohApiController extends Controller
 {
@@ -297,11 +299,23 @@ class OpohApiController extends Controller
             'hospital_summaries.*.adjrw_sss'         => ['nullable', 'numeric', 'min:0'],
             'hospital_summaries.*.adjrw_other'       => ['nullable', 'numeric', 'min:0'],
             'hospital_summaries.*.income_categories' => ['nullable', 'array'],
+
+            // ผลงานขึ้นตรวจเยี่ยมผู้ป่วยในของแพทย์รายวัน (1 AN ต่อ 1 วัน ต่อ 1 แพทย์ = 1 ครั้ง)
+            'doctor_rounds'                      => ['nullable', 'array'],
+            'doctor_rounds.*.round_date'         => ['required_with:doctor_rounds', 'date_format:Y-m-d'],
+            'doctor_rounds.*.spclty_code'        => ['required_with:doctor_rounds', 'string'],
+            'doctor_rounds.*.doctor_id'          => ['nullable', 'integer'],
+            'doctor_rounds.*.licenseno'          => ['nullable', 'string'],
+            'doctor_rounds.*.specialty_name'     => ['nullable', 'string'],
+            'doctor_rounds.*.round_total'        => ['nullable', 'integer', 'min:0'],
+            'doctor_rounds.*.order_sheet_total'  => ['nullable', 'integer', 'min:0'],
+            'doctor_rounds.*.soap_total'         => ['nullable', 'integer', 'min:0'],
         ]);
 
         $records = $validated['records'] ?? [];
         $hospitalSummaries = $validated['hospital_summaries'] ?? [];
-        if (empty($records) && empty($hospitalSummaries)) {
+        $doctorRounds = $validated['doctor_rounds'] ?? [];
+        if (empty($records) && empty($hospitalSummaries) && empty($doctorRounds)) {
             return response()->json([
                 'status'  => 'error',
                 'message' => 'The records field is required.',
@@ -482,6 +496,38 @@ class OpohApiController extends Controller
                             ->whereNotIn('drg_chrgitem_id', $seenIds)
                             ->delete();
                     }
+                }
+            }
+
+            if (!empty($doctorRounds) && Schema::hasTable('opoh_ipd_doctor_rounds')) {
+                foreach ($doctorRounds as $rnd) {
+                    $docId = $rnd['doctor_id'] ?? null;
+                    $license = $rnd['licenseno'] ?? null;
+                    if (!$docId && $license) {
+                        $docId = DB::table('opoh_doctors')->where('licenseno', $license)->value('id');
+                    }
+
+                    $matchCriteria = [
+                        'hospcode'    => $hospcode,
+                        'round_date'  => $rnd['round_date'],
+                        'spclty_code' => $rnd['spclty_code'],
+                    ];
+                    if ($docId) {
+                        $matchCriteria['doctor_id'] = $docId;
+                    }
+
+                    OpohIpdDoctorRound::updateOrCreate(
+                        $matchCriteria,
+                        [
+                            'doctor_id'         => $docId,
+                            'licenseno'         => $license,
+                            'specialty_name'    => $rnd['specialty_name'] ?? 'ไม่ระบุสาขา',
+                            'round_total'       => (int)($rnd['round_total'] ?? 0),
+                            'order_sheet_total' => (int)($rnd['order_sheet_total'] ?? 0),
+                            'soap_total'        => (int)($rnd['soap_total'] ?? 0),
+                        ]
+                    );
+                    $inserted++;
                 }
             }
             DB::commit();

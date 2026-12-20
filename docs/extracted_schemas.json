@@ -4125,6 +4125,130 @@
             }
         }
     },
+    "opoh_ipd_doctor_rounds": {
+        "columns": {
+            "id": {
+                "type": "bigint(20) unsigned",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": "auto_increment"
+            },
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "round_date": {
+                "type": "date",
+                "null": "NO",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "spclty_code": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "doctor_id": {
+                "type": "bigint(20) unsigned",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "licenseno": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "specialty_name": {
+                "type": "varchar(100)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "round_total": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "order_sheet_total": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "soap_total": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "id"
+                ]
+            },
+            "uk_opoh_ipd_rounds": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "round_date",
+                    "spclty_code",
+                    "doctor_id"
+                ]
+            },
+            "idx_ipd_rounds_date": {
+                "unique": false,
+                "columns": [
+                    "round_date"
+                ]
+            },
+            "idx_ipd_rounds_hosp": {
+                "unique": false,
+                "columns": [
+                    "hospcode"
+                ]
+            },
+            "idx_ipd_rounds_doc": {
+                "unique": false,
+                "columns": [
+                    "doctor_id",
+                    "licenseno"
+                ]
+            }
+        }
+    },
     "opoh_ipd_hospital_summaries": {
         "columns": {
             "id": {

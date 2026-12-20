@@ -553,6 +553,19 @@ class DashboardOpohController extends Controller
             ->pluck('v', 'k')
             ->toArray();
 
+        $ipdPeriodRoundsBySpec = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('opoh_ipd_doctor_rounds')) {
+            $ipdRoundsSpecQ = DB::table('opoh_ipd_doctor_rounds as r')
+                ->whereBetween('r.round_date', [$current_start, $current_end])
+                ->whereIn('r.hospcode', $communityCodes);
+            $this->applyOriginExclusion($ipdRoundsSpecQ, 'r');
+            $ipdPeriodRoundsBySpec = $ipdRoundsSpecQ
+                ->groupBy('r.spclty_code')
+                ->selectRaw('r.spclty_code as k, COALESCE(SUM(r.round_total), 0) as v')
+                ->pluck('v', 'k')
+                ->toArray();
+        }
+
         $ipdSpecHospMatrixQ = DB::table('opoh_ipd_service as s')
             ->whereBetween('s.dchdate', [$current_start, $current_end])
             ->whereIn('s.hospcode', $allHospCodes);
@@ -571,6 +584,7 @@ class DashboardOpohController extends Controller
         $ipdSpecColTotals = [
             'cumulative' => 0,
             'period'     => 0,
+            'rounds'     => 0,
             'los'        => 0,
             'rw'         => 0.0,
             'inc'        => 0.0,
@@ -583,6 +597,7 @@ class DashboardOpohController extends Controller
         foreach ($specialties as $code => $spec) {
             $cumul = (int)($ipdSpecialtyStats[$code] ?? 0);
             $period = (int)($ipdPeriodStats[$code] ?? 0);
+            $rounds = (int)($ipdPeriodRoundsBySpec[$code] ?? 0);
             $los = (int)($ipdPeriodLos[$code] ?? 0);
             $rw = (float)($ipdPeriodRw[$code] ?? 0.0);
             $inc = (float)($ipdPeriodInc[$code] ?? 0.0);
@@ -590,6 +605,7 @@ class DashboardOpohController extends Controller
 
             $ipdSpecColTotals['cumulative'] += $cumul;
             $ipdSpecColTotals['period'] += $period;
+            $ipdSpecColTotals['rounds'] += $rounds;
             $ipdSpecColTotals['los'] += $los;
             $ipdSpecColTotals['rw'] += $rw;
             $ipdSpecColTotals['inc'] += $inc;
@@ -609,6 +625,7 @@ class DashboardOpohController extends Controller
                 'icon'        => $spec['icon'],
                 'cumulative'  => $cumul,
                 'period'      => $period,
+                'rounds'      => $rounds,
                 'los'         => $los,
                 'rw'          => $rw,
                 'inc'         => $inc,
@@ -634,6 +651,7 @@ class DashboardOpohController extends Controller
         $ipdSumLos        = (int)($ipdPeriodHospitalRow->los_total ?? 0);
         $ipdSumRw         = (float)($ipdPeriodHospitalRow->adjrw_total ?? 0.0);
         $ipdSumInc        = (float)($ipdPeriodHospitalIncRow->inc_total ?? 0.0);
+        $ipdSumRounds     = (int)($ipdSpecColTotals['rounds'] ?? 0);
 
         // 5.6 กราฟแท่งแนวโน้ม 12 เดือนของปีงบประมาณ (Monthly Trend Chart)
         $hospColors = [
@@ -1834,6 +1852,7 @@ class DashboardOpohController extends Controller
             'ipdSumLos',
             'ipdSumRw',
             'ipdSumInc',
+            'ipdSumRounds',
             'opdMonthlyChart',
             'ipdMonthlyChart',
             'opSummary',
@@ -2181,10 +2200,51 @@ class DashboardOpohController extends Controller
             $docHospIpdMatrix[$m->doctor_id][$m->hospcode] = (int)$m->ans;
         }
 
+        // จำนวนครั้งที่แพทย์ขึ้นตรวจ IPD (Round = 1 AN ต่อ 1 วัน ต่อ 1 แพทย์) จาก opoh_ipd_doctor_rounds
+        $docPeriodRounds = [];
+        $docCumRounds = [];
+        $docHospRoundsMatrix = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('opoh_ipd_doctor_rounds')) {
+            $docPeriodRoundsQ = DB::table('opoh_ipd_doctor_rounds as r')
+                ->whereBetween('r.round_date', [$current_start, $current_end])
+                ->whereIn('r.hospcode', $communityCodes)
+                ->whereNotNull('r.doctor_id');
+            $this->applyOriginExclusion($docPeriodRoundsQ, 'r');
+            $docPeriodRounds = $docPeriodRoundsQ
+                ->groupBy('r.doctor_id')
+                ->selectRaw('r.doctor_id as k, COALESCE(SUM(r.round_total), 0) as v')
+                ->pluck('v', 'k')
+                ->toArray();
+
+            $docCumRoundsQ = DB::table('opoh_ipd_doctor_rounds as r')
+                ->where('r.round_date', '>=', $cumulative_start)
+                ->where('r.round_date', '<=', $current_end)
+                ->whereIn('r.hospcode', $communityCodes)
+                ->whereNotNull('r.doctor_id');
+            $this->applyOriginExclusion($docCumRoundsQ, 'r');
+            $docCumRounds = $docCumRoundsQ
+                ->groupBy('r.doctor_id')
+                ->selectRaw('r.doctor_id as k, COALESCE(SUM(r.round_total), 0) as v')
+                ->pluck('v', 'k')
+                ->toArray();
+
+            $docHospRoundsRaw = DB::table('opoh_ipd_doctor_rounds')
+                ->whereBetween('round_date', [$current_start, $current_end])
+                ->whereIn('hospcode', $allHospCodes)
+                ->whereNotNull('doctor_id')
+                ->groupBy('doctor_id', 'hospcode')
+                ->selectRaw('doctor_id, hospcode, COALESCE(SUM(round_total), 0) as rounds')
+                ->get();
+            foreach ($docHospRoundsRaw as $mr) {
+                $docHospRoundsMatrix[$mr->doctor_id][$mr->hospcode] = (int)$mr->rounds;
+            }
+        }
+
         $docIpdStats = [];
         $colIpdTotals = [
             'cumulative' => 0,
             'period'     => 0,
+            'rounds'     => 0,
             'los'        => 0,
             'rw'         => 0.0,
             'inc'        => 0.0,
@@ -2192,11 +2252,14 @@ class DashboardOpohController extends Controller
         ];
         foreach ($hospitalsList as $hcode => $hname) {
             $colIpdTotals[$hcode] = 0;
+            $colIpdTotals[$hcode . '_rounds'] = 0;
         }
 
         foreach ($doctors as $doc) {
             $cumul = (int)($docCumulativeIpd[$doc->id] ?? 0);
             $period = (int)($docPeriodIpd[$doc->id] ?? 0);
+            $rounds = (int)($docPeriodRounds[$doc->id] ?? 0);
+            $roundsCum = (int)($docCumRounds[$doc->id] ?? 0);
             $los = (int)($docPeriodLos[$doc->id] ?? 0);
             $rw = (float)($docPeriodRw[$doc->id] ?? 0.0);
             $inc = (float)($docPeriodInc[$doc->id] ?? 0.0);
@@ -2204,29 +2267,37 @@ class DashboardOpohController extends Controller
 
             $colIpdTotals['cumulative'] += $cumul;
             $colIpdTotals['period'] += $period;
+            $colIpdTotals['rounds'] += $rounds;
             $colIpdTotals['los'] += $los;
             $colIpdTotals['rw'] += $rw;
             $colIpdTotals['inc'] += $inc;
             $colIpdTotals['amnat'] += $amnatAns;
 
             $hospAns = [];
+            $hospRounds = [];
             foreach ($hospitalsList as $hcode => $hname) {
                 $cnt = (int)($docHospIpdMatrix[$doc->id][$hcode] ?? 0);
+                $rcnt = (int)($docHospRoundsMatrix[$doc->id][$hcode] ?? 0);
                 $hospAns[$hcode] = $cnt;
+                $hospRounds[$hcode] = $rcnt;
                 if ((string)$doc->origin_hospcode !== (string)$hcode) {
                     $colIpdTotals[$hcode] += $cnt;
+                    $colIpdTotals[$hcode . '_rounds'] += $rcnt;
                 }
             }
 
             $docIpdStats[] = [
-                'doctor'       => $doc,
-                'cumulative'   => $cumul,
-                'period'       => $period,
-                'los'          => $los,
-                'rw'           => $rw,
-                'inc'          => $inc,
-                'hosp_ans'     => $hospAns,
-                'amnat_ans'    => $amnatAns,
+                'doctor'            => $doc,
+                'cumulative'        => $cumul,
+                'period'            => $period,
+                'rounds'            => $rounds,
+                'rounds_cumulative' => $roundsCum,
+                'los'               => $los,
+                'rw'                => $rw,
+                'inc'               => $inc,
+                'hosp_ans'          => $hospAns,
+                'hosp_rounds'       => $hospRounds,
+                'amnat_ans'         => $amnatAns,
             ];
         }
 
@@ -2259,6 +2330,7 @@ class DashboardOpohController extends Controller
         $grandIpdTotals = [
             'cumulative' => $grandIpdCumulative,
             'period'     => $grandIpdPeriod,
+            'rounds'     => (int)($colIpdTotals['rounds'] ?? 0),
             'los'        => $grandIpdLos,
             'rw'         => $grandIpdRw,
             'inc'        => $grandIpdInc,
@@ -2266,6 +2338,7 @@ class DashboardOpohController extends Controller
         ];
         foreach ($hospitalsList as $hcode => $hname) {
             $grandIpdTotals[$hcode] = (int)($grandIpdHospAnsRaw[$hcode] ?? 0);
+            $grandIpdTotals[$hcode . '_rounds'] = (int)($colIpdTotals[$hcode . '_rounds'] ?? 0);
         }
 
         $formatThaiDate = function($dateStr, $full = false) {
@@ -2666,7 +2739,7 @@ class DashboardOpohController extends Controller
         $start    = (string)$request->input('start_date');
         $end      = (string)$request->input('end_date');
 
-        if (!in_array($type, ['opd', 'ipd'], true)) {
+        if (!in_array($type, ['opd', 'ipd', 'ipd_round'], true)) {
             return [null, response()->json(['success' => false, 'message' => 'ประเภทบริการไม่ถูกต้อง'], 422)];
         }
         if (!in_array($hospcode, $communityCodes, true)) {
@@ -2753,6 +2826,16 @@ class DashboardOpohController extends Controller
                 ->where('hospcode', $ctx['hospcode'])
                 ->whereBetween('vstdate', [$ctx['start'], $ctx['end']])
                 ->sum('visit_total');
+        }
+        if ($ctx['type'] === 'ipd_round') {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('opoh_ipd_doctor_rounds')) {
+                return 0;
+            }
+            return (int)DB::table('opoh_ipd_doctor_rounds')
+                ->where('doctor_id', $ctx['doctor']->id)
+                ->where('hospcode', $ctx['hospcode'])
+                ->whereBetween('round_date', [$ctx['start'], $ctx['end']])
+                ->sum('round_total');
         }
         return (int)DB::table('opoh_ipd_service')
             ->where('doctor_id', $ctx['doctor']->id)
@@ -2854,16 +2937,19 @@ class DashboardOpohController extends Controller
         }
 
         $isIpd = $ctx['type'] === 'ipd';
+        $isRound = $ctx['type'] === 'ipd_round';
         $fileName = sprintf('opoh_%s_%s_%s_%s-%s.csv', $ctx['type'], $ctx['hospcode'], $ctx['doctor']->licenseno ?: $ctx['doctor']->id, $ctx['start'], $ctx['end']);
 
-        return response()->streamDownload(function () use ($svc, $ctx, $base, $first, $chunk, $isIpd, $request) {
+        return response()->streamDownload(function () use ($svc, $ctx, $base, $first, $chunk, $isIpd, $isRound, $request) {
             @set_time_limit(0);
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM สำหรับ Excel
 
-            $head = $isIpd
-                ? ['AN', 'HN', 'ชื่อ-สกุลผู้ป่วย', 'วันที่รับ', 'วันที่จำหน่าย', 'เวลาจำหน่าย', 'สิทธิ', 'PDX', 'โรคหลัก', 'DX0', 'DX1', 'DX2', 'DX3', 'DX4', 'DX5', 'วันนอน', 'AdjRW', 'ค่ารักษาทั้งหมด (บาท)']
-                : ['VN', 'HN', 'ชื่อ-สกุลผู้ป่วย', 'วันที่', 'เวลา', 'สิทธิ', 'PDX', 'โรคหลัก', 'DX0', 'DX1', 'DX2', 'DX3', 'DX4', 'DX5', 'ค่ารักษาทั้งหมด (บาท)'];
+            $head = $isRound
+                ? ['วันที่ขึ้นตรวจ', 'เวลา', 'AN', 'HN', 'ชื่อ-สกุลผู้ป่วย', 'วันที่รับ', 'วันที่จำหน่าย', 'สิทธิ', 'PDX', 'โรคหลัก', 'รายการบันทึก', 'ค่ารักษาทั้งหมด (บาท)']
+                : ($isIpd
+                    ? ['AN', 'HN', 'ชื่อ-สกุลผู้ป่วย', 'วันที่รับ', 'วันที่จำหน่าย', 'เวลาจำหน่าย', 'สิทธิ', 'PDX', 'โรคหลัก', 'DX0', 'DX1', 'DX2', 'DX3', 'DX4', 'DX5', 'วันนอน', 'AdjRW', 'ค่ารักษาทั้งหมด (บาท)']
+                    : ['VN', 'HN', 'ชื่อ-สกุลผู้ป่วย', 'วันที่', 'เวลา', 'สิทธิ', 'PDX', 'โรคหลัก', 'DX0', 'DX1', 'DX2', 'DX3', 'DX4', 'DX5', 'ค่ารักษาทั้งหมด (บาท)']);
             fputcsv($out, $head);
 
             $offset = 0;
@@ -2874,9 +2960,11 @@ class DashboardOpohController extends Controller
                 foreach ($rows as $r) {
                     $dx = [$r['dx0'] ?? '', $r['dx1'] ?? '', $r['dx2'] ?? '', $r['dx3'] ?? '', $r['dx4'] ?? '', $r['dx5'] ?? ''];
                     $total = number_format((float)($r['total'] ?? 0), 2, '.', '');
-                    $line = $isIpd
-                        ? array_merge([$r['key'] ?? '', $r['hn'] ?? '', $r['patient_name'] ?? '', $r['adm_date'] ?? '', $r['date'] ?? '', $r['time'] ?? '', $r['pttype'] ?? '', $r['pdx'] ?? '', $r['diag_name'] ?? ''], $dx, [$r['los'] ?? '', $r['adjrw'] ?? '', $total])
-                        : array_merge([$r['key'] ?? '', $r['hn'] ?? '', $r['patient_name'] ?? '', $r['date'] ?? '', $r['time'] ?? '', $r['pttype'] ?? '', $r['pdx'] ?? '', $r['diag_name'] ?? ''], $dx, [$total]);
+                    $line = $isRound
+                        ? [$r['date'] ?? '', $r['time'] ?? '', $r['key'] ?? '', $r['hn'] ?? '', $r['patient_name'] ?? '', $r['adm_date'] ?? '', !empty($r['dch_date']) ? $r['dch_date'] : 'ยังนอน รพ.', $r['pttype'] ?? '', $r['pdx'] ?? '', $r['diag_name'] ?? '', $r['round_detail'] ?? '', $total]
+                        : ($isIpd
+                            ? array_merge([$r['key'] ?? '', $r['hn'] ?? '', $r['patient_name'] ?? '', $r['adm_date'] ?? '', $r['date'] ?? '', $r['time'] ?? '', $r['pttype'] ?? '', $r['pdx'] ?? '', $r['diag_name'] ?? ''], $dx, [$r['los'] ?? '', $r['adjrw'] ?? '', $total])
+                            : array_merge([$r['key'] ?? '', $r['hn'] ?? '', $r['patient_name'] ?? '', $r['date'] ?? '', $r['time'] ?? '', $r['pttype'] ?? '', $r['pdx'] ?? '', $r['diag_name'] ?? ''], $dx, [$total]));
                     fputcsv($out, $line);
                     $exported++;
                 }

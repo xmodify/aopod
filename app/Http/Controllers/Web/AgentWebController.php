@@ -701,6 +701,12 @@ SQL,
             \App\Models\OpohOperationService::whereIn('hospcode', $targets)
                 ->whereBetween('operation_date', [$opohStart, $opohEnd])
                 ->delete();
+            if (Schema::hasTable('opoh_ipd_doctor_rounds')) {
+                DB::table('opoh_ipd_doctor_rounds')
+                    ->whereIn('hospcode', $targets)
+                    ->whereBetween('round_date', [$opohStart, $opohEnd])
+                    ->delete();
+            }
         }
 
         return response()->json([
