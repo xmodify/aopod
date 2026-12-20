@@ -84,6 +84,7 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
 
     // User Management Routes
     Route::get('/manage/users', [AdminController::class, 'users'])->name('manage.users');
+    Route::get('/manage/users/search-doctors', [AdminController::class, 'searchDoctors'])->name('manage.users.search-doctors');
     Route::post('/manage/users', [AdminController::class, 'createUser'])->name('manage.users.create');
     Route::put('/manage/users/{user}', [AdminController::class, 'updateUser'])->name('manage.users.update');
     Route::delete('/manage/users/{user}', [AdminController::class, 'deleteUser'])->name('manage.users.delete');

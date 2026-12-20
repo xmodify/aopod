@@ -220,6 +220,35 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4">
+                    {{-- ค้นหาบุคลากรจากตาราง master_doctor (HOSxP doctor) เพื่อเติมข้อมูลอัตโนมัติ --}}
+                    <div class="p-3 mb-3 rounded-4 border border-primary border-opacity-25 bg-primary bg-opacity-10 position-relative">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
+                            <label class="form-label fw-bold text-primary mb-0 small" for="addUserDoctorSearch">
+                                <i class="fa-solid fa-user-doctor me-1"></i> ค้นหาบุคลากรจากตาราง doctor (เติมข้อมูลอัตโนมัติ)
+                            </label>
+                            <span class="text-secondary" style="font-size: 0.75rem;">ค้นจากชื่อ-นามสกุล, CID 13 หลัก หรือเลข ว.</span>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-4">
+                                <select id="addUserDoctorHospFilter" class="form-select form-select-sm bg-white" style="border-radius: 10px;">
+                                    <option value="">ทุกหน่วยบริการ</option>
+                                    @foreach($hospitals as $hosp)
+                                        <option value="{{ $hosp->hospcode }}">{{ $hosp->hospcode }} - {{ $hosp->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white border-end-0 text-primary" style="border-radius: 10px 0 0 10px;"><i class="fa-solid fa-magnifying-glass"></i></span>
+                                    <input type="text" id="addUserDoctorSearch" class="form-control bg-white border-start-0 border-end-0" autocomplete="off" placeholder="พิมพ์อย่างน้อย 2 ตัวอักษร เช่น ชื่อ, เลขบัตร 13 หลัก หรือเลข ว....">
+                                    <button type="button" id="addUserDoctorClear" class="btn btn-outline-secondary bg-white border-start-0 d-none" title="ล้างคำค้นหา" style="border-radius: 0 10px 10px 0;"><i class="fa-solid fa-xmark"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="addUserDoctorResults" class="list-group shadow-sm mt-2 d-none" style="max-height: 230px; overflow-y: auto; border-radius: 12px;"></div>
+                        <div id="addUserDoctorPicked" class="small text-success fw-semibold mt-2 d-none"></div>
+                    </div>
+
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label fw-semibold text-secondary" style="font-size: 0.9rem;">ชื่อ-นามสกุล <span class="text-danger">*</span></label>
@@ -246,12 +275,14 @@
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold text-secondary" style="font-size: 0.9rem;">อีเมล / Username <span class="text-danger">*</span></label>
-                            <input type="email" name="email" class="form-control" required placeholder="example@email.com" oninput="this.value = this.value.replace(/\s/g, '')" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
+                            <label class="form-label fw-semibold text-secondary" style="font-size: 0.9rem;">อีเมล / Username</label>
+                            <input type="email" name="email" class="form-control" autocomplete="off" placeholder="เว้นว่างได้หากมี CID 13 หลัก (ใช้ Provider ID)" oninput="this.value = this.value.replace(/\s/g, '')" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
+                            <div class="form-text text-muted">หากเว้นว่าง ระบบจะสร้างอัตโนมัติเป็น <code>{cid}@aopod.local</code></div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-semibold text-secondary" style="font-size: 0.9rem;">รหัสผ่าน <span class="text-danger">*</span></label>
-                            <input type="password" name="password" class="form-control" required placeholder="อย่างน้อย 8 ตัวอักษร" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
+                            <label class="form-label fw-semibold text-secondary" style="font-size: 0.9rem;">รหัสผ่าน</label>
+                            <input type="password" name="password" class="form-control" autocomplete="new-password" placeholder="เว้นว่างได้หากเข้าด้วย Provider ID เท่านั้น" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
+                            <div class="form-text text-muted">หากเว้นว่าง ระบบจะสุ่มรหัสผ่านปลอดภัยให้อัตโนมัติ</div>
                         </div>
 
                         <div class="col-md-6">
@@ -516,6 +547,116 @@
             $('#hospitalFilter').val('');
             $('#roleFilter').val('');
             table.search('').columns().search('').draw();
+        });
+
+        // Search personnel/doctors from master_doctor to auto-fill Add User modal
+        const escapeHtmlUser = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let doctorSearchTimer = null;
+        let doctorSearchReq = null;
+        let doctorSearchCache = [];
+
+        function resetDoctorSearch() {
+            $('#addUserDoctorSearch').val('');
+            $('#addUserDoctorHospFilter').val('');
+            $('#addUserDoctorClear').addClass('d-none');
+            $('#addUserDoctorResults').addClass('d-none').empty();
+            $('#addUserDoctorPicked').addClass('d-none').text('');
+            doctorSearchCache = [];
+        }
+
+        function runDoctorSearch() {
+            const q = ($('#addUserDoctorSearch').val() || '').trim();
+            const hospcode = ($('#addUserDoctorHospFilter').val() || '').trim();
+            const $res = $('#addUserDoctorResults');
+
+            $('#addUserDoctorClear').toggleClass('d-none', q === '' && hospcode === '');
+            if (q.length < 2 && hospcode === '') {
+                $res.addClass('d-none').empty();
+                return;
+            }
+
+            if (doctorSearchReq) doctorSearchReq.abort();
+            $res.removeClass('d-none').html('<div class="list-group-item small text-muted py-2"><i class="fa-solid fa-spinner fa-spin me-1"></i> กำลังค้นหาจากตาราง doctor...</div>');
+
+            doctorSearchReq = $.ajax({
+                url: "{{ route('manage.users.search-doctors') }}",
+                method: 'GET',
+                data: { q, hospcode },
+                success: function(res) {
+                    if (res.table_ready === false) {
+                        $res.html('<div class="list-group-item small text-warning py-2"><i class="fa-solid fa-circle-info me-1"></i> ยังไม่มีตาราง master_doctor ในระบบ กรุณากด Upgrade Structure และซิงค์ข้อมูลพื้นฐานจาก Agent</div>');
+                        return;
+                    }
+                    doctorSearchCache = res.data || [];
+                    if (!doctorSearchCache.length) {
+                        $res.html('<div class="list-group-item small text-muted py-2">ไม่พบรายชื่อที่ตรงกับคำค้นหา</div>');
+                        return;
+                    }
+                    const html = doctorSearchCache.map((d, idx) => {
+                        const badges = [
+                            d.has_user ? '<span class="badge bg-warning text-dark ms-1">มีบัญชีแล้ว</span>' : '',
+                            d.is_active !== 'Y' ? '<span class="badge bg-secondary ms-1">ไม่ใช้งาน</span>' : '',
+                        ].join('');
+                        const meta = [
+                            d.position_name ? escapeHtmlUser(d.position_name) : '',
+                            `${escapeHtmlUser(d.hospcode)} - ${escapeHtmlUser(d.hospital_name)}`,
+                            d.cid ? `CID: ${escapeHtmlUser(d.cid)}` : '',
+                            d.licenseno ? `เลข ว.: ${escapeHtmlUser(d.licenseno)}` : '',
+                        ].filter(Boolean).join(' · ');
+                        return `<button type="button" class="list-group-item list-group-item-action py-2 px-3 doctor-pick-item" data-idx="${idx}">
+                            <div class="fw-bold text-dark small">${escapeHtmlUser(d.name)}${badges}</div>
+                            <div class="text-muted" style="font-size: 0.74rem;">${meta}</div>
+                        </button>`;
+                    }).join('');
+                    $res.html(html);
+                },
+                error: function(xhr, status) {
+                    if (status === 'abort') return;
+                    $res.html('<div class="list-group-item small text-danger py-2">ค้นหาข้อมูลไม่สำเร็จ กรุณาลองใหม่</div>');
+                }
+            });
+        }
+
+        $('#addUserDoctorSearch').on('input', function() {
+            clearTimeout(doctorSearchTimer);
+            doctorSearchTimer = setTimeout(runDoctorSearch, 250);
+        });
+        $('#addUserDoctorHospFilter').on('change', function() {
+            clearTimeout(doctorSearchTimer);
+            runDoctorSearch();
+        });
+        $('#addUserDoctorClear').on('click', function() {
+            resetDoctorSearch();
+            $('#addUserDoctorSearch').focus();
+        });
+
+        $(document).on('click', '.doctor-pick-item', function() {
+            const doc = doctorSearchCache[Number($(this).data('idx'))];
+            if (!doc) return;
+            const $form = $('#addUserForm');
+            $form.find('input[name="name"]').val(doc.name);
+            $form.find('input[name="position"]').val(doc.position_name || '');
+            $form.find('input[name="cid"]').val(doc.cid || '');
+            const $hospSelect = $form.find('select[name="hospcode"]');
+            if (doc.hospcode && $hospSelect.find(`option[value="${doc.hospcode}"]`).length) {
+                $hospSelect.val(doc.hospcode);
+            }
+            $('#addUserDoctorResults').addClass('d-none').empty();
+            const warn = doc.has_user ? ' (หมายเหตุ: CID นี้มีบัญชีผู้ใช้ในระบบแล้ว)' : '';
+            $('#addUserDoctorPicked')
+                .toggleClass('text-warning', !!doc.has_user)
+                .toggleClass('text-success', !doc.has_user)
+                .html(`<i class="fa-solid ${doc.has_user ? 'fa-triangle-exclamation' : 'fa-circle-check'} me-1"></i> ดึงข้อมูล "${escapeHtmlUser(doc.name)}" เรียบร้อยแล้ว${warn}`)
+                .removeClass('d-none');
+            if (!doc.cid || doc.cid.length !== 13) {
+                $form.find('input[name="email"]').focus();
+            }
+        });
+
+        $('#addUserModal').on('show.bs.modal', function() {
+            // ล้างค่า autofill ของเบราว์เซอร์ที่อาจเติมอีเมล/รหัสผ่านของ Admin ลงฟอร์มเพิ่มสมาชิก
+            $('#addUserForm')[0].reset();
+            resetDoctorSearch();
         });
 
         // Handle Add User Form Submission

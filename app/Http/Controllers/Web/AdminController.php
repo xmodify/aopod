@@ -346,20 +346,130 @@ class AdminController extends Controller
         return view('admin.users', compact('users', 'hospitals'));
     }
 
+    /**
+     * Search personnel/doctors from master_doctor (synced from HOSxP doctor table)
+     * for auto-filling the Add User modal.
+     */
+    public function searchDoctors(Request $request)
+    {
+        if (!auth()->check() || !auth()->user()->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('master_doctor')) {
+            return response()->json(['success' => true, 'table_ready' => false, 'data' => []]);
+        }
+
+        $q = trim((string) $request->query('q', ''));
+        $hospcode = trim((string) $request->query('hospcode', ''));
+
+        if ($q === '' && $hospcode === '') {
+            return response()->json(['success' => true, 'table_ready' => true, 'data' => []]);
+        }
+
+        $query = DB::table('master_doctor as md')
+            ->leftJoin('hospitals as h', 'h.hospcode', '=', 'md.hospcode')
+            ->select(
+                'md.hospcode',
+                'h.name as hospital_name',
+                'md.code',
+                'md.name',
+                'md.pname',
+                'md.fname',
+                'md.lname',
+                'md.cid',
+                'md.licenseno',
+                'md.position_name',
+                'md.is_active'
+            );
+
+        if ($hospcode !== '') {
+            $query->where('md.hospcode', $hospcode);
+        }
+
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $query->where(function ($sub) use ($like) {
+                $sub->where('md.name', 'like', $like)
+                    ->orWhere('md.fname', 'like', $like)
+                    ->orWhere('md.lname', 'like', $like)
+                    ->orWhere('md.cid', 'like', $like)
+                    ->orWhere('md.licenseno', 'like', $like)
+                    ->orWhere('md.code', 'like', $like)
+                    ->orWhere('md.position_name', 'like', $like);
+            });
+        }
+
+        $rows = $query
+            ->orderByRaw("CASE WHEN md.is_active = 'Y' THEN 0 ELSE 1 END")
+            ->orderBy('md.name')
+            ->limit(25)
+            ->get();
+
+        $cids = $rows->pluck('cid')
+            ->map(fn($c) => preg_replace('/[^0-9]/', '', (string) $c))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $existingCids = [];
+        if (!empty($cids)) {
+            $existingCids = \App\Models\User::whereIn('cid', $cids)
+                ->pluck('cid')
+                ->flip()
+                ->all();
+        }
+
+        $data = $rows->map(function ($r) use ($existingCids) {
+            $fullName = trim((string) $r->name);
+            if ($fullName === '') {
+                $fullName = trim(trim((string) $r->pname) . trim((string) $r->fname) . ' ' . trim((string) $r->lname));
+            }
+            $cleanCid = preg_replace('/[^0-9]/', '', (string) ($r->cid ?? ''));
+            return [
+                'hospcode' => (string) $r->hospcode,
+                'hospital_name' => (string) ($r->hospital_name ?? $r->hospcode),
+                'code' => (string) $r->code,
+                'name' => $fullName,
+                'position_name' => trim((string) ($r->position_name ?? '')),
+                'cid' => $cleanCid,
+                'licenseno' => trim((string) ($r->licenseno ?? '')),
+                'is_active' => (string) ($r->is_active ?? 'Y'),
+                'has_user' => $cleanCid !== '' && isset($existingCids[$cleanCid]),
+            ];
+        })->values();
+
+        return response()->json([
+            'success' => true,
+            'table_ready' => true,
+            'data' => $data,
+        ]);
+    }
+
     public function createUser(Request $request)
     {
         if (!auth()->check() || !auth()->user()->isAdmin()) {
             return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
         }
 
+        $rawCid = preg_replace('/[^0-9]/', '', (string) $request->input('cid', ''));
+        $request->merge([
+            'cid' => $rawCid !== '' ? $rawCid : null,
+            'email' => trim((string) $request->input('email', '')) ?: null,
+            'password' => (string) $request->input('password', '') !== '' ? $request->input('password') : null,
+        ]);
+
+        $hasCid = $rawCid !== '' && strlen($rawCid) === 13;
+
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
-            'password' => ['required', 'string', 'min:8'],
+            'email' => [$hasCid ? 'nullable' : 'required', 'string', 'email', 'max:255', 'unique:users'],
+            'password' => [$hasCid ? 'nullable' : 'required', 'string', 'min:8'],
             'role' => ['required', 'string', 'in:user,admin'],
             'hospcode' => ['nullable', 'string', 'max:10'],
             'position' => ['nullable', 'string', 'max:255'],
-            'cid' => ['nullable', 'string', 'max:13', 'unique:users,cid'],
+            'cid' => ['nullable', 'string', 'size:13', 'unique:users,cid'],
             'active' => ['nullable'],
             'allow_death' => ['nullable'],
             'allow_death_dashboard' => ['nullable'],
@@ -369,19 +479,29 @@ class AdminController extends Controller
             'allow_opoh' => ['nullable'],
             'allow_opoh_doctor' => ['nullable'],
             'allow_opoh_drug' => ['nullable'],
+        ], [
+            'email.required' => 'กรุณากรอกอีเมล หรือระบุเลขบัตรประชาชน 13 หลักสำหรับเข้าสู่ระบบด้วย Provider ID',
+            'password.required' => 'กรุณากรอกรหัสผ่าน หรือระบุเลขบัตรประชาชน 13 หลักสำหรับเข้าสู่ระบบด้วย Provider ID',
+            'cid.size' => 'เลขบัตรประจำตัวประชาชนต้องมีครบ 13 หลัก',
         ]);
+
+        $email = $request->email ?: "{$rawCid}@aopod.local";
+        if (!$request->email && \App\Models\User::where('email', $email)->exists()) {
+            return response()->json(['success' => false, 'message' => "อีเมล {$email} ถูกใช้งานแล้วในระบบ"], 422);
+        }
+        $plainPassword = $request->password ?: \Illuminate\Support\Str::random(32);
 
         try {
             $allowOpohDoctor = $request->has('allow_opoh_doctor') ? 1 : 0;
             $allowOpohDrug = $request->has('allow_opoh_drug') ? 1 : 0;
             \App\Models\User::create([
                 'name' => $request->name,
-                'email' => $request->email,
-                'password' => \Illuminate\Support\Facades\Hash::make($request->password),
+                'email' => $email,
+                'password' => \Illuminate\Support\Facades\Hash::make($plainPassword),
                 'role' => $request->role,
                 'hospcode' => $request->hospcode,
                 'position' => $request->position,
-                'cid' => $request->cid ? preg_replace('/[^0-9]/', '', $request->cid) : null,
+                'cid' => $rawCid !== '' ? $rawCid : null,
                 'active' => $request->has('active') ? 'Y' : 'N',
                 'allow_death' => $request->has('allow_death') ? 1 : 0,
                 'allow_death_dashboard' => $request->has('allow_death_dashboard') ? 1 : 0,

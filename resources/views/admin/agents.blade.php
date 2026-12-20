@@ -154,9 +154,6 @@
                     <button type="button" class="btn btn-outline-info fw-bold px-3 py-2 text-nowrap btn-clinic-setting" style="border-radius: 10px;">
                         <i class="fa-solid fa-door-open me-1"></i> ตั้งค่าคลินิก
                     </button>
-                    <button type="button" class="btn btn-outline-success fw-bold px-3 py-2 text-nowrap btn-opoh-drug-setting" style="border-radius: 10px;">
-                        <i class="fa-solid fa-pills me-1"></i> ตั้งค่ายา OPOH
-                    </button>
                     <button type="button" class="btn btn-light border fw-bold px-3 py-2 text-nowrap" onclick="location.reload();" style="border-radius: 10px;">
                         <i class="fa-solid fa-rotate-right me-1"></i> รีเฟรช
                     </button>

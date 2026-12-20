@@ -33,9 +33,6 @@
                     <div class="text-secondary small" id="masterDataModalSubtitle">-</div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-bold d-none btn-opoh-drug-setting" id="mdOpenOpohSettingBtn">
-                        <i class="fa-solid fa-pills me-1"></i> ตั้งค่าบัญชียา OPOH
-                    </button>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
             </div>
@@ -495,7 +492,6 @@ document.addEventListener('DOMContentLoaded', () => {
         async function loadMasterData() {
             const isDrug = state.type === 'drugitems';
             $id('mdOpohFilter').classList.toggle('d-none', !isDrug);
-            $id('mdOpenOpohSettingBtn').classList.toggle('d-none', !isDrug);
             $id('mdError').classList.add('d-none');
             $id('mdSummary').innerHTML = '';
             $id('mdTbody').innerHTML = '<tr><td colspan="12" class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังโหลดข้อมูล...</td></tr>';
