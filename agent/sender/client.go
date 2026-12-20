@@ -38,6 +38,7 @@ type SyncSummary struct {
 	OpohIPD       BatchResult `json:"opoh_ipd"`
 	OpohOperation BatchResult `json:"opoh_operation"`
 	Waiting       BatchResult `json:"waiting"`
+	Master        BatchResult `json:"master"`
 	Message    string      `json:"message"`
 }
 
@@ -145,6 +146,63 @@ func SendWrappedChunks[T any](records []T, payloadKey, endpoint string, dateGett
 		}
 	}
 
+	return result, nil
+}
+
+// SendMasterItems ส่งรายการข้อมูลพื้นฐาน (Master Data) ไปยัง endpoint (/api/master/*)
+// ถ้ารายการไม่เกิน 3,000 แถวจะส่งในคำขอเดียวพร้อม full_sync=true เพื่อให้เซิร์ฟเวอร์อัปเดตรายการที่ปิดใช้งานเป็น is_active='N' ได้แม่นยำ
+func SendMasterItems[T any](items []T, endpoint string, prefix string) (BatchResult, error) {
+	cfg := config.Get()
+	serverURL := stringsTrimRight(cfg.Hospital.ServerURL, "/")
+	fullURL := fmt.Sprintf("%s%s", serverURL, endpoint)
+	token := cfg.Hospital.Token
+	hospcode := cfg.Hospital.Code
+
+	result := BatchResult{Errors: []string{}}
+	if len(items) == 0 {
+		return result, nil
+	}
+
+	const maxSingleBatch = 3000
+	if len(items) <= maxSingleBatch {
+		result.Batches = 1
+		keySource := fmt.Sprintf("%s|%s|full|%d", hospcode, prefix, time.Now().Unix()/60)
+		hash := sha256.Sum256([]byte(keySource))
+		payload := map[string]interface{}{
+			"items":     items,
+			"full_sync": true,
+		}
+		if err := postWithRetry(fullURL, token, hex.EncodeToString(hash[:]), payload, 4); err != nil {
+			result.TotalFailed = len(items)
+			result.Errors = append(result.Errors, err.Error())
+			return result, err
+		}
+		result.TotalSent = len(items)
+		return result, nil
+	}
+
+	// กรณีมีมากกว่า 3,000 รายการ แบ่งส่งทีละ 1,000 รายการโดยไม่ปิดการใช้งานรายการใน batch อื่น
+	const chunkSize = 1000
+	for i := 0; i < len(items); i += chunkSize {
+		end := i + chunkSize
+		if end > len(items) {
+			end = len(items)
+		}
+		chunk := items[i:end]
+		result.Batches++
+		keySource := fmt.Sprintf("%s|%s|chunk|%d|%d", hospcode, prefix, i, time.Now().Unix()/60)
+		hash := sha256.Sum256([]byte(keySource))
+		payload := map[string]interface{}{
+			"items":     chunk,
+			"full_sync": false,
+		}
+		if err := postWithRetry(fullURL, token, hex.EncodeToString(hash[:]), payload, 4); err != nil {
+			result.TotalFailed += len(chunk)
+			result.Errors = append(result.Errors, fmt.Sprintf("Batch %d error: %v", result.Batches, err))
+		} else {
+			result.TotalSent += len(chunk)
+		}
+	}
 	return result, nil
 }
 

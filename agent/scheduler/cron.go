@@ -26,12 +26,15 @@ var (
 )
 
 type RemoteSchedule struct {
-	IntervalHours   int  `json:"interval_hours"`
-	StartMinute     int  `json:"start_minute"`
-	OpdDaysBack     int  `json:"opd_days_back"`
-	IpdDaysBack     int  `json:"ipd_days_back"`
-	BedIntervalMins int  `json:"bed_interval_mins"`
-	IsActive        bool `json:"is_active"`
+	IntervalHours    int   `json:"interval_hours"`
+	StartMinute      int   `json:"start_minute"`
+	OpdDaysBack      int   `json:"opd_days_back"`
+	IpdDaysBack      int   `json:"ipd_days_back"`
+	BedIntervalMins  int   `json:"bed_interval_mins"`
+	MasterSyncHour   int   `json:"master_sync_hour"`
+	MasterSyncMinute int   `json:"master_sync_minute"`
+	MasterSyncActive *bool `json:"master_sync_active"`
+	IsActive         bool  `json:"is_active"`
 }
 
 // ApplyRemoteSchedule updates scheduler timings from central server policy.
@@ -40,12 +43,24 @@ func ApplyRemoteSchedule(sched *RemoteSchedule) {
 		return
 	}
 
+	masterActive := true
+	if sched.MasterSyncActive != nil {
+		masterActive = *sched.MasterSyncActive
+	}
+	prevMasterActive := true
+	if currentRemoteSchedule != nil && currentRemoteSchedule.MasterSyncActive != nil {
+		prevMasterActive = *currentRemoteSchedule.MasterSyncActive
+	}
+
 	if currentRemoteSchedule != nil &&
 		currentRemoteSchedule.IntervalHours == sched.IntervalHours &&
 		currentRemoteSchedule.StartMinute == sched.StartMinute &&
 		currentRemoteSchedule.OpdDaysBack == sched.OpdDaysBack &&
 		currentRemoteSchedule.IpdDaysBack == sched.IpdDaysBack &&
 		currentRemoteSchedule.BedIntervalMins == sched.BedIntervalMins &&
+		currentRemoteSchedule.MasterSyncHour == sched.MasterSyncHour &&
+		currentRemoteSchedule.MasterSyncMinute == sched.MasterSyncMinute &&
+		prevMasterActive == masterActive &&
 		currentRemoteSchedule.IsActive == sched.IsActive {
 		return // No change
 	}
@@ -59,11 +74,14 @@ func ApplyRemoteSchedule(sched *RemoteSchedule) {
 	cfg.Schedule.OpdDaysBack = sched.OpdDaysBack
 	cfg.Schedule.IpdDaysBack = sched.IpdDaysBack
 	cfg.Schedule.BedIntervalMins = sched.BedIntervalMins
+	cfg.Schedule.MasterSyncHour = sched.MasterSyncHour
+	cfg.Schedule.MasterSyncMinute = sched.MasterSyncMinute
+	cfg.Schedule.MasterSyncActive = masterActive
 	cfg.Schedule.IsActive = sched.IsActive
 	_ = config.Update(cfg)
 
-	AddLog("INFO", fmt.Sprintf("[Schedule] 🔄 ซิงค์รอบเวลาส่งข้อมูลจากเซิร์ฟเวอร์: หมวด 1 ทุก %d ชม. (นาทีที่ %02d, OPD %d วัน, IPD %d วัน) | หมวด 2 เตียง ทุก %d นาที | Active: %v",
-		sched.IntervalHours, sched.StartMinute, sched.OpdDaysBack, sched.IpdDaysBack, sched.BedIntervalMins, sched.IsActive))
+	AddLog("INFO", fmt.Sprintf("[Schedule] 🔄 ซิงค์รอบเวลาจากเซิร์ฟเวอร์: หมวด 1 ทุก %d ชม. (นาที %02d) | หมวด 2 ทุก %d นาที | หมวด 3 Master เวลา %02d:%02d น. (%v) | Active: %v",
+		sched.IntervalHours, sched.StartMinute, sched.BedIntervalMins, sched.MasterSyncHour, sched.MasterSyncMinute, masterActive, sched.IsActive))
 	StartCronScheduler()
 }
 
@@ -133,6 +151,31 @@ func StartCronScheduler() {
 			AddLog("ERROR", fmt.Sprintf("[Schedule] ตั้งเวลารายนาที (เตียง) ล้มเหลว: %v", err))
 		} else {
 			AddLog("INFO", fmt.Sprintf("หมวดที่ 2 (รายนาที - เตียง/OPD/รอคอยวันนี้) เริ่มทำงาน: ทุกๆ %d นาที (Cron: %s)", bedMins, bedCron))
+		}
+
+		// 3. หมวดที่ 3: รอบส่งข้อมูลพื้นฐาน (Master Data - รายวัน)
+		if cfg.Schedule.MasterSyncActive {
+			mHour := cfg.Schedule.MasterSyncHour
+			if mHour < 0 || mHour > 23 {
+				mHour = 2
+			}
+			mMin := cfg.Schedule.MasterSyncMinute
+			if mMin < 0 || mMin > 59 {
+				mMin = 0
+			}
+			masterCron := fmt.Sprintf("%d %d * * *", mMin, mHour)
+			_, err = cronRunner.AddFunc(masterCron, func() {
+				if delay := hospitalStagger(config.Get().Hospital.Code, 55); delay > 0 {
+					time.Sleep(delay)
+				}
+				AddLog("INFO", fmt.Sprintf("[Schedule] เริ่มส่งข้อมูลพื้นฐาน Master Data ประจำวัน (%02d:%02d น.)...", mHour, mMin))
+				_, _ = PerformMasterSync(nil)
+			})
+			if err != nil {
+				AddLog("ERROR", fmt.Sprintf("[Schedule] ตั้งเวลารอบ Master Data ล้มเหลว: %v", err))
+			} else {
+				AddLog("INFO", fmt.Sprintf("หมวดที่ 3 (ข้อมูลพื้นฐาน Master Data รายวัน) เริ่มทำงาน: เวลา %02d:%02d น. (Cron: %s)", mHour, mMin, masterCron))
+			}
 		}
 	} else {
 		AddLog("WARNING", "ระบบส่งข้อมูลอัตโนมัติ (Schedule) ปิดใช้งานอยู่ (Disabled)")

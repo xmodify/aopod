@@ -77,6 +77,17 @@ class SchemaUpgradeService
             }
         }
 
+        // 0. Pre-migration data preservation: rename/copy clinic_department -> master_department before dropping obsolete tables
+        if (in_array('clinic_department', $dbTables, true)
+            && !in_array('master_department', $dbTables, true)
+            && isset($jsonSchema['master_department'])
+        ) {
+            DB::statement("RENAME TABLE `clinic_department` TO `master_department`");
+            $changes[] = "~ย้ายตาราง clinic_department -> master_department (คงข้อมูลจับคู่คลินิกเดิม)";
+            $dbTables = array_values(array_diff($dbTables, ['clinic_department']));
+            $dbTables[] = 'master_department';
+        }
+
         // 1. Tables to drop (exist in DB but not in JSON)
         $tablesToDrop = array_diff($dbTables, array_keys($jsonSchema));
         $tablesToDrop = array_diff($tablesToDrop, $excludeTables);

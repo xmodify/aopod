@@ -10,6 +10,7 @@ use App\Models\MainSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AgentWebController extends Controller
@@ -20,6 +21,43 @@ class AgentWebController extends Controller
     public function index()
     {
         $hospitals = Hospital::orderBy('hospcode')->get();
+
+        // Aggregated Master Data stats per hospital (avoid N+1)
+        $deptTable = Schema::hasTable('master_department') ? 'master_department' : 'clinic_department';
+        $clinicDepStats = [];
+        if (Schema::hasTable($deptTable)) {
+            $q = DB::table($deptTable)->select('hospcode');
+            if (Schema::hasColumn($deptTable, 'is_active')) {
+                $q->where('is_active', 'Y');
+            }
+            $clinicDepStats = $q
+                ->selectRaw('COUNT(*) AS total')
+                ->selectRaw("SUM(CASE WHEN clinic_code IS NOT NULL AND clinic_code != '' THEN 1 ELSE 0 END) AS mapped")
+                ->selectRaw('MAX(updated_at) AS last_sync')
+                ->groupBy('hospcode')
+                ->get()
+                ->keyBy('hospcode');
+        }
+
+        $masterCountByHosp = function (string $table): array {
+            if (!Schema::hasTable($table)) {
+                return [];
+            }
+            $q = DB::table($table)->select('hospcode');
+            if (Schema::hasColumn($table, 'is_active')) {
+                $q->where('is_active', 'Y');
+            }
+            return $q->selectRaw('COUNT(*) AS total, MAX(updated_at) AS last_sync')
+                ->groupBy('hospcode')
+                ->get()
+                ->keyBy('hospcode')
+                ->all();
+        };
+
+        $drugStats   = $masterCountByHosp('master_drugitems');
+        $labStats    = $masterCountByHosp('master_labitems');
+        $pttypeStats = $masterCountByHosp('master_pttype');
+        $doctorStats = $masterCountByHosp('master_doctor');
 
         $agentList = [];
         foreach ($hospitals as $hosp) {
@@ -54,22 +92,39 @@ class AgentWebController extends Controller
             $lastErrObj = Cache::get("agent_last_error_{$hcode}") ?? ($heartbeat['last_error'] ?? null);
             $lastErrMsg = is_array($lastErrObj) ? ($lastErrObj['error'] ?? null) : $lastErrObj;
 
+            $clinicStat = $clinicDepStats[$hcode] ?? null;
+            $drugStat   = $drugStats[$hcode] ?? null;
+            $labStat    = $labStats[$hcode] ?? null;
+            $pttypeStat = $pttypeStats[$hcode] ?? null;
+            $doctorStat = $doctorStats[$hcode] ?? null;
+
             $agentList[] = [
-                'hospital'      => $hosp,
-                'hcode'         => $hcode,
-                'name'          => $hosp->name ?? $hosp->hospname ?? $hcode,
-                'is_online'     => $isOnline,
-                'heartbeat'     => $heartbeat,
-                'agent_url'     => $agentUrl,
-                'last_error'    => $lastErrMsg,
-                'has_token'     => !empty($hosp->token_api) || ($tokenObj !== null),
-                'token_api'     => $hosp->token_api ?? ($tokenObj->token ?? ''),
-                'token_id'      => $tokenObj->id ?? null,
-                'last_opd_date' => $lastOpd->vstdate ?? null,
-                'last_opd_sync' => $lastOpd->updated_at ?? null,
-                'last_ipd_date' => $lastIpd->dchdate ?? null,
-                'last_ipd_sync' => $lastIpd->updated_at ?? null,
-                'pending_task'  => Cache::get("agent_remote_task_{$hcode}"),
+                'hospital'          => $hosp,
+                'hcode'             => $hcode,
+                'name'              => $hosp->name ?? $hosp->hospname ?? $hcode,
+                'is_online'         => $isOnline,
+                'heartbeat'         => $heartbeat,
+                'agent_url'         => $agentUrl,
+                'last_error'        => $lastErrMsg,
+                'has_token'         => !empty($hosp->token_api) || ($tokenObj !== null),
+                'token_api'         => $hosp->token_api ?? ($tokenObj->token ?? ''),
+                'token_id'          => $tokenObj->id ?? null,
+                'last_opd_date'     => $lastOpd->vstdate ?? null,
+                'last_opd_sync'     => $lastOpd->updated_at ?? null,
+                'last_ipd_date'     => $lastIpd->dchdate ?? null,
+                'last_ipd_sync'     => $lastIpd->updated_at ?? null,
+                'clinic_dep_total'  => (int) ($clinicStat->total ?? 0),
+                'clinic_dep_mapped' => (int) ($clinicStat->mapped ?? 0),
+                'clinic_dep_sync'   => $clinicStat->last_sync ?? null,
+                'drug_total'        => (int) ($drugStat->total ?? 0),
+                'drug_sync'         => $drugStat->last_sync ?? null,
+                'lab_total'         => (int) ($labStat->total ?? 0),
+                'lab_sync'          => $labStat->last_sync ?? null,
+                'pttype_total'      => (int) ($pttypeStat->total ?? 0),
+                'pttype_sync'       => $pttypeStat->last_sync ?? null,
+                'doctor_total'      => (int) ($doctorStat->total ?? 0),
+                'doctor_sync'       => $doctorStat->last_sync ?? null,
+                'pending_task'      => Cache::get("agent_remote_task_{$hcode}"),
             ];
         }
 
@@ -554,7 +609,7 @@ SQL,
             'start_date' => 'nullable|date_format:Y-m-d',
             'end_date'   => 'nullable|date_format:Y-m-d',
             'modules'    => 'nullable|array',
-            'modules.*'  => 'string|in:opd,ipd,refer,operation,bed,opoh,waiting',
+            'modules.*'  => 'string|in:opd,ipd,refer,operation,bed,opoh,waiting,master_department,master_drugitems,master_labitems,master_pttype,master_doctor',
             'ranges'     => 'nullable|array',
         ]);
 
@@ -592,8 +647,9 @@ SQL,
         $allStartDates = [];
         $allEndDates = [];
 
+        $noDateModules = ['bed', 'master_department', 'master_drugitems', 'master_labitems', 'master_pttype', 'master_doctor'];
         foreach ($modules as $mod) {
-            if ($mod === 'bed') continue;
+            if (in_array($mod, $noDateModules, true)) continue;
             if (!empty($ranges[$mod]['start_date']) && !empty($ranges[$mod]['end_date'])) {
                 $sDate = $ranges[$mod]['start_date'];
                 $eDate = $ranges[$mod]['end_date'];
@@ -684,27 +740,34 @@ SQL,
     public function updateSchedule(Request $request)
     {
         $request->validate([
-            'hospcode'          => 'nullable|string',
-            'interval_hours'    => 'required|integer|min:1|max:24',
-            'start_minute'      => 'required|integer|min:0|max:59',
-            'opd_days_back'     => 'required|integer|min:1|max:365',
-            'ipd_days_back'     => 'required|integer|min:1|max:365',
-            'bed_interval_mins' => 'required|integer|min:1|max:1440',
+            'hospcode'           => 'nullable|string',
+            'interval_hours'     => 'required|integer|min:1|max:24',
+            'start_minute'       => 'required|integer|min:0|max:59',
+            'opd_days_back'      => 'required|integer|min:1|max:365',
+            'ipd_days_back'      => 'required|integer|min:1|max:365',
+            'bed_interval_mins'  => 'required|integer|min:1|max:1440',
+            'master_sync_hour'   => 'nullable|integer|min:0|max:23',
+            'master_sync_minute' => 'nullable|integer|min:0|max:59',
         ]);
 
         $hospcode = $request->input('hospcode', 'ALL') ?: 'ALL';
 
-        \App\Models\AgentSchedule::updateOrCreate(
-            ['hospcode' => $hospcode],
-            [
-                'interval_hours'    => (int)$request->input('interval_hours', 1),
-                'start_minute'      => (int)$request->input('start_minute', 10),
-                'opd_days_back'     => (int)$request->input('opd_days_back', 5),
-                'ipd_days_back'     => (int)$request->input('ipd_days_back', 30),
-                'bed_interval_mins' => (int)$request->input('bed_interval_mins', 15),
-                'is_active'         => $request->boolean('is_active', false),
-            ]
-        );
+        $payload = [
+            'interval_hours'    => (int)$request->input('interval_hours', 1),
+            'start_minute'      => (int)$request->input('start_minute', 10),
+            'opd_days_back'     => (int)$request->input('opd_days_back', 5),
+            'ipd_days_back'     => (int)$request->input('ipd_days_back', 30),
+            'bed_interval_mins' => (int)$request->input('bed_interval_mins', 15),
+            'is_active'         => $request->boolean('is_active', false),
+        ];
+
+        if (Schema::hasColumn('agent_schedules', 'master_sync_hour')) {
+            $payload['master_sync_hour'] = (int)$request->input('master_sync_hour', 2);
+            $payload['master_sync_minute'] = (int)$request->input('master_sync_minute', 0);
+            $payload['master_sync_active'] = $request->boolean('master_sync_active', false);
+        }
+
+        \App\Models\AgentSchedule::updateOrCreate(['hospcode' => $hospcode], $payload);
 
         return response()->json([
             'status'  => 'success',
@@ -797,7 +860,28 @@ SQL,
 
         $lastOpd = Opd::where('hospcode', $hcode)->orderBy('vstdate', 'desc')->first(['vstdate', 'updated_at']);
         $lastIpd = Ipd::where('hospcode', $hcode)->orderBy('dchdate', 'desc')->first(['dchdate', 'updated_at']);
-        $lastOp = DB::table('operation')->where('hospcode', $hcode)->orderBy('updated_at', 'desc')->first(['updated_at']);
+        $lastOp = DB::table('operation')->where('hospcode', $hcode)->orderBy('vstdate', 'desc')->first(['vstdate', 'updated_at']);
+        $lastRefer = Schema::hasTable('refer') ? DB::table('refer')->where('hospcode', $hcode)->orderBy('vstdate', 'desc')->first(['vstdate', 'updated_at']) : null;
+        $lastWaiting = Schema::hasTable('opd_waiting_time') ? DB::table('opd_waiting_time')->where('hospcode', $hcode)->orderBy('vstdate', 'desc')->first(['vstdate', 'updated_at']) : null;
+        $lastBed = Schema::hasTable('ipd_bed_dep') ? DB::table('ipd_bed_dep')->where('hospcode', $hcode)->orderBy('updated_at', 'desc')->first(['updated_at']) : null;
+        $lastOpoh = Schema::hasTable('opoh_opd_service') ? DB::table('opoh_opd_service')->where('hospcode', $hcode)->orderBy('vstdate', 'desc')->first(['vstdate', 'updated_at']) : null;
+        $deptTable = Schema::hasTable('master_department') ? 'master_department' : 'clinic_department';
+        $countMaster = function (string $table) use ($hcode) {
+            if (!Schema::hasTable($table)) {
+                return null;
+            }
+            $q = DB::table($table)->where('hospcode', $hcode);
+            if (Schema::hasColumn($table, 'is_active')) {
+                $q->where('is_active', 'Y');
+            }
+            return $q->selectRaw('COUNT(*) AS total, MAX(updated_at) AS last_sync')->first();
+        };
+
+        $clinicStat = $countMaster($deptTable);
+        $drugStat   = $countMaster('master_drugitems');
+        $labStat    = $countMaster('master_labitems');
+        $pttypeStat = $countMaster('master_pttype');
+        $doctorStat = $countMaster('master_doctor');
 
         $isOnline = false;
         if ($heartbeat && !empty($heartbeat['updated_at'])) {
@@ -813,11 +897,22 @@ SQL,
             'last_error'  => $lastError,
             'recent_logs' => $recentLogs,
             'sync_info'   => [
-                'opd_date' => $lastOpd?->vstdate ? \Carbon\Carbon::parse($lastOpd->vstdate)->format('Y-m-d') : null,
-                'opd_sync' => $lastOpd?->updated_at ? \Carbon\Carbon::parse($lastOpd->updated_at)->format('Y-m-d H:i:s') : null,
-                'ipd_date' => $lastIpd?->dchdate ? \Carbon\Carbon::parse($lastIpd->dchdate)->format('Y-m-d') : null,
-                'ipd_sync' => $lastIpd?->updated_at ? \Carbon\Carbon::parse($lastIpd->updated_at)->format('Y-m-d H:i:s') : null,
-                'op_sync'  => $lastOp?->updated_at ? \Carbon\Carbon::parse($lastOp->updated_at)->format('Y-m-d H:i:s') : null,
+                'opd_date'     => $lastOpd?->vstdate ? \Carbon\Carbon::parse($lastOpd->vstdate)->format('Y-m-d') : null,
+                'opd_sync'     => $lastOpd?->updated_at ? \Carbon\Carbon::parse($lastOpd->updated_at)->format('Y-m-d H:i:s') : null,
+                'ipd_date'     => $lastIpd?->dchdate ? \Carbon\Carbon::parse($lastIpd->dchdate)->format('Y-m-d') : null,
+                'ipd_sync'     => $lastIpd?->updated_at ? \Carbon\Carbon::parse($lastIpd->updated_at)->format('Y-m-d H:i:s') : null,
+                'op_date'      => $lastOp?->vstdate ? \Carbon\Carbon::parse($lastOp->vstdate)->format('Y-m-d') : null,
+                'op_sync'      => $lastOp?->updated_at ? \Carbon\Carbon::parse($lastOp->updated_at)->format('Y-m-d H:i:s') : null,
+                'refer_date'   => $lastRefer?->vstdate ? \Carbon\Carbon::parse($lastRefer->vstdate)->format('Y-m-d') : null,
+                'waiting_date' => $lastWaiting?->vstdate ? \Carbon\Carbon::parse($lastWaiting->vstdate)->format('Y-m-d') : null,
+                'bed_sync'     => $lastBed?->updated_at ? \Carbon\Carbon::parse($lastBed->updated_at)->format('Y-m-d H:i:s') : null,
+                'opoh_date'    => $lastOpoh?->vstdate ? \Carbon\Carbon::parse($lastOpoh->vstdate)->format('Y-m-d') : null,
+                'clinic_total' => (int) ($clinicStat->total ?? 0),
+                'clinic_sync'  => $clinicStat?->last_sync ? \Carbon\Carbon::parse($clinicStat->last_sync)->format('Y-m-d H:i:s') : null,
+                'drug_total'   => (int) ($drugStat->total ?? 0),
+                'lab_total'    => (int) ($labStat->total ?? 0),
+                'pttype_total' => (int) ($pttypeStat->total ?? 0),
+                'doctor_total' => (int) ($doctorStat->total ?? 0),
             ],
             'pending_task' => Cache::get("agent_remote_task_{$hcode}"),
         ]);

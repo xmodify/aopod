@@ -98,8 +98,9 @@ class DashboardOpdWaitingController extends Controller
             ? $this->erLevels($a, $b, $periodExpr, $type)
             : collect();
 
+        $deptTable = Schema::hasTable('master_department') ? 'master_department' : 'clinic_department';
         $byClinic = ClinicController::reportEnabled()
-            && Schema::hasTable('clinic_group') && Schema::hasTable('clinic_department')
+            && Schema::hasTable('clinic_group') && Schema::hasTable($deptTable)
             && Schema::hasTable('opd_waiting_dep') && Schema::hasTable('opd_waiting_dep_hour');
 
         return response()->json([
@@ -109,7 +110,7 @@ class DashboardOpdWaitingController extends Controller
                 : [],
             // คลินิกที่แต่ละ รพ. จับคู่ห้องไว้ ใช้บอกว่าว่างเพราะอะไร
             'mapped' => $byClinic
-                ? DB::table('clinic_department')->whereNotNull('clinic_code')->distinct()->get(['hospcode', 'clinic_code'])
+                ? DB::table($deptTable)->whereNotNull('clinic_code')->distinct()->get(['hospcode', 'clinic_code'])
                     ->groupBy('hospcode')->map(fn($rows) => $rows->pluck('clinic_code'))
                 : [],
             'hospitals' => $hospitals,
@@ -218,7 +219,8 @@ class DashboardOpdWaitingController extends Controller
 
         // รพ. ที่ยังไม่จับคู่คลินิก หรือวันก่อนหน้าที่ agent ยังไม่ส่งข้อมูลรายห้อง ใช้ OPD รวมจากตารางเดิมแทน
         // ให้ยังเห็นข้อมูลในมุมมอง "รวมทุกคลินิก" (clinic_code = null จึงไม่ถูกนับในคลินิกที่เลือก)
-        $mappedHospcodes = DB::table('clinic_department')
+        $deptTable = Schema::hasTable('master_department') ? 'master_department' : 'clinic_department';
+        $mappedHospcodes = DB::table($deptTable)
             ->whereNotNull('clinic_code')
             ->distinct()
             ->pluck('hospcode')
@@ -258,8 +260,9 @@ class DashboardOpdWaitingController extends Controller
 
     private function mappedRooms(string $table, string $start, string $end, string $dayType): Builder
     {
+        $deptTable = Schema::hasTable('master_department') ? 'master_department' : 'clinic_department';
         $query = DB::table("$table as w")
-            ->join('clinic_department as c', fn($join) => $join->on('c.hospcode', '=', 'w.hospcode')->on('c.depcode', '=', 'w.depcode'))
+            ->join("{$deptTable} as c", fn($join) => $join->on('c.hospcode', '=', 'w.hospcode')->on('c.depcode', '=', 'w.depcode'))
             ->whereNotNull('c.clinic_code')
             ->whereBetween('vstdate', [$start, $end]);
 

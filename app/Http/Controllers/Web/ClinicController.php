@@ -17,10 +17,16 @@ class ClinicController extends Controller
     /** main_setting: 'Y' = หน้าระยะเวลารอคอยแสดงรายงาน OPD แยกคลินิก */
     public const REPORT_SETTING = 'opd_waiting_by_clinic';
 
+    private function departmentTable(): string
+    {
+        return Schema::hasTable('master_department') ? 'master_department' : 'clinic_department';
+    }
+
     private function ensureTables(): void
     {
+        $hasDept = Schema::hasTable('master_department') || Schema::hasTable('clinic_department');
         abort_unless(
-            Schema::hasTable('clinic_group') && Schema::hasTable('clinic_department') && Schema::hasTable('opd_waiting_dep'),
+            Schema::hasTable('clinic_group') && $hasDept && Schema::hasTable('opd_waiting_dep'),
             503,
             'ยังไม่มีตารางคลินิก กรุณากด Upgrade Structure'
         );
@@ -51,8 +57,16 @@ class ClinicController extends Controller
             ->groupBy('depcode')
             ->pluck('visits', 'depcode');
 
-        $departments = DB::table('clinic_department')
-            ->where('hospcode', $hospcode)
+        $deptTable = $this->departmentTable();
+        $deptQuery = DB::table($deptTable)->where('hospcode', $hospcode);
+        if (Schema::hasColumn($deptTable, 'is_active')) {
+            // แสดงห้องที่ active หรือห้องที่เคยจับคู่คลินิกไว้แล้ว
+            $deptQuery->where(function ($q) {
+                $q->where('is_active', 'Y')->orWhereNotNull('clinic_code');
+            });
+        }
+
+        $departments = $deptQuery
             ->get(['depcode', 'depname', 'clinic_code'])
             ->map(fn($d) => [
                 'depcode' => $d->depcode,
@@ -80,9 +94,10 @@ class ClinicController extends Controller
             'departments.*.clinic_code' => ['nullable', 'string', Rule::in($this->groups()->pluck('clinic_code')->all())],
         ]);
 
-        DB::transaction(function () use ($data) {
+        $deptTable = $this->departmentTable();
+        DB::transaction(function () use ($data, $deptTable) {
             foreach ($data['departments'] as $row) {
-                DB::table('clinic_department')
+                DB::table($deptTable)
                     ->where('hospcode', $data['hospcode'])
                     ->where('depcode', $row['depcode'])
                     ->update(['clinic_code' => $row['clinic_code'] ?? null, 'updated_at' => now()]);
@@ -125,8 +140,9 @@ class ClinicController extends Controller
     public function destroyGroup(string $code)
     {
         $this->ensureTables();
-        DB::transaction(function () use ($code) {
-            DB::table('clinic_department')->where('clinic_code', $code)->update(['clinic_code' => null, 'updated_at' => now()]);
+        $deptTable = $this->departmentTable();
+        DB::transaction(function () use ($code, $deptTable) {
+            DB::table($deptTable)->where('clinic_code', $code)->update(['clinic_code' => null, 'updated_at' => now()]);
             DB::table('clinic_group')->where('clinic_code', $code)->delete();
         });
 

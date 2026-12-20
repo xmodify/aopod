@@ -52,6 +52,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/opoh/ipd', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestIpd']);
     Route::post('/opoh/operation', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestOperation']);
     Route::post('/opoh/income-categories', [\App\Http\Controllers\Api\OpohApiController::class, 'ingestIncomeCategories']);
+
+    // Master Data Ingest APIs (Active records from HOSxP -> master_*)
+    Route::post('/master/departments', [\App\Http\Controllers\Api\MasterDataApiController::class, 'ingestDepartments']);
+    Route::post('/master/drugitems', [\App\Http\Controllers\Api\MasterDataApiController::class, 'ingestDrugitems']);
+    Route::post('/master/labitems', [\App\Http\Controllers\Api\MasterDataApiController::class, 'ingestLabitems']);
+    Route::post('/master/pttypes', [\App\Http\Controllers\Api\MasterDataApiController::class, 'ingestPttypes']);
+    Route::post('/master/doctors', [\App\Http\Controllers\Api\MasterDataApiController::class, 'ingestDoctors']);
 });
 
 // Public / Token-less Lookup & Download Route for Agent (rate-limited)

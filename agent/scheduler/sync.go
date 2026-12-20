@@ -59,6 +59,7 @@ func collectSummaryError(s *sender.SyncSummary) string {
 	add("OPOH OPD", s.OpohOPD)
 	add("OPOH IPD", s.OpohIPD)
 	add("OPOH ผ่าตัด", s.OpohOperation)
+	add("ข้อมูลพื้นฐาน", s.Master)
 	return strings.Join(errs, " | ")
 }
 
@@ -313,8 +314,16 @@ func PerformSyncSelectiveWithRanges(startDate, endDate string, modules []string,
 		}
 	}
 
+	// 9. ข้อมูลพื้นฐาน (Master Data - เฉพาะเมื่อถูกระบุใน modules หรือสั่ง Master Sync)
+	if len(modules) > 0 {
+		masterMods := filterMasterModules(modules)
+		if len(masterMods) > 0 {
+			summary.Master = syncMasterModules(db, masterMods)
+		}
+	}
+
 	summary.DurationMs = time.Since(startTime).Milliseconds()
-	if summary.OPD.TotalFailed > 0 || summary.IPD.TotalFailed > 0 || summary.Refer.TotalFailed > 0 || summary.Operation.TotalFailed > 0 || summary.OpohOPD.TotalFailed > 0 || summary.OpohIPD.TotalFailed > 0 || summary.OpohOperation.TotalFailed > 0 || len(summary.Waiting.Errors) > 0 {
+	if summary.OPD.TotalFailed > 0 || summary.IPD.TotalFailed > 0 || summary.Refer.TotalFailed > 0 || summary.Operation.TotalFailed > 0 || summary.OpohOPD.TotalFailed > 0 || summary.OpohIPD.TotalFailed > 0 || summary.OpohOperation.TotalFailed > 0 || len(summary.Waiting.Errors) > 0 || summary.Master.TotalFailed > 0 || len(summary.Master.Errors) > 0 {
 		summary.Success = false
 		summary.Message = "ส่งข้อมูลสำเร็จบางส่วน มีบาง Batch ล้มเหลว"
 	} else {
@@ -462,6 +471,130 @@ func PerformHourlySync(opdDaysBack, ipdDaysBack int) (*sender.SyncSummary, error
 	go SendHeartbeat(summary)
 
 	return summary, nil
+}
+
+// PerformMasterSync รันหมวดที่ 3: ดึงและส่งข้อมูลพื้นฐาน Active (5 ตาราง master_*)
+// ถ้า modules ว่าง จะดึงครบทั้ง 5 ตาราง
+func PerformMasterSync(modules []string) (*sender.SyncSummary, error) {
+	syncMutex.Lock()
+	defer syncMutex.Unlock()
+
+	startTime := time.Now()
+	summary := &sender.SyncSummary{
+		Success:   true,
+		StartTime: startTime,
+	}
+
+	db, err := database.GetDB()
+	if err != nil {
+		summary.Success = false
+		summary.Message = "ไม่สามารถเชื่อมต่อฐานข้อมูล HOSxP ได้: " + err.Error()
+		AddLog("ERROR", summary.Message)
+		return summary, err
+	}
+
+	if len(modules) == 0 {
+		modules = []string{"master_department", "master_drugitems", "master_labitems", "master_pttype", "master_doctor"}
+	}
+
+	AddLog("INFO", fmt.Sprintf("[หมวดที่ 3: ข้อมูลพื้นฐาน] เริ่มดึงข้อมูล Active (%s)...", strings.Join(modules, ", ")))
+	summary.Master = syncMasterModules(db, modules)
+	summary.DurationMs = time.Since(startTime).Milliseconds()
+
+	if summary.Master.TotalFailed > 0 || len(summary.Master.Errors) > 0 {
+		summary.Success = false
+		summary.Message = collectSummaryError(summary)
+	} else {
+		summary.Message = fmt.Sprintf("ส่งข้อมูลพื้นฐาน Master Data เสร็จสิ้น (%d รายการ) ใช้เวลา %.2f วินาที", summary.Master.TotalSent, float64(summary.DurationMs)/1000.0)
+	}
+
+	lastSyncSummary = summary
+	AddLog("INFO", summary.Message)
+	go SendHeartbeat(summary)
+	return summary, nil
+}
+
+func filterMasterModules(modules []string) []string {
+	var out []string
+	for _, m := range modules {
+		switch strings.ToLower(strings.TrimSpace(m)) {
+		case "master_department", "master_drugitems", "master_labitems", "master_pttype", "master_doctor":
+			out = append(out, strings.ToLower(strings.TrimSpace(m)))
+		}
+	}
+	return out
+}
+
+func syncMasterModules(db *sql.DB, modules []string) sender.BatchResult {
+	total := sender.BatchResult{Errors: []string{}}
+	mergeRes := func(label string, r sender.BatchResult) {
+		total.TotalSent += r.TotalSent
+		total.TotalFailed += r.TotalFailed
+		total.Batches += r.Batches
+		for _, e := range r.Errors {
+			total.Errors = append(total.Errors, label+": "+e)
+		}
+	}
+
+	for _, mod := range modules {
+		switch mod {
+		case "master_department":
+			rows, err := collector.CollectMasterDepartments(db)
+			if err != nil {
+				AddLog("ERROR", "Query ห้องตรวจ (kskdepartment) ล้มเหลว: "+err.Error())
+				total.Errors = append(total.Errors, "ห้องตรวจ: "+err.Error())
+				continue
+			}
+			res, _ := sender.SendMasterItems(rows, "/api/master/departments", "MASTER_DEPT")
+			mergeRes("ห้องตรวจ", res)
+			AddLog("INFO", fmt.Sprintf("ส่งข้อมูลพื้นฐานห้องตรวจ (master_department): %d รายการสำเร็จ (ล้มเหลว: %d)", res.TotalSent, res.TotalFailed))
+
+		case "master_drugitems":
+			rows, err := collector.CollectMasterDrugitems(db)
+			if err != nil {
+				AddLog("ERROR", "Query รายการยา (drugitems) ล้มเหลว: "+err.Error())
+				total.Errors = append(total.Errors, "รายการยา: "+err.Error())
+				continue
+			}
+			res, _ := sender.SendMasterItems(rows, "/api/master/drugitems", "MASTER_DRUG")
+			mergeRes("รายการยา", res)
+			AddLog("INFO", fmt.Sprintf("ส่งข้อมูลพื้นฐานรายการยา (master_drugitems): %d รายการสำเร็จ (ล้มเหลว: %d)", res.TotalSent, res.TotalFailed))
+
+		case "master_labitems":
+			rows, err := collector.CollectMasterLabitems(db)
+			if err != nil {
+				AddLog("ERROR", "Query รายการ Lab (lab_items/profile) ล้มเหลว: "+err.Error())
+				total.Errors = append(total.Errors, "รายการ Lab: "+err.Error())
+				continue
+			}
+			res, _ := sender.SendMasterItems(rows, "/api/master/labitems", "MASTER_LAB")
+			mergeRes("รายการ Lab", res)
+			AddLog("INFO", fmt.Sprintf("ส่งข้อมูลพื้นฐานรายการ Lab & Profile (master_labitems): %d รายการสำเร็จ (ล้มเหลว: %d)", res.TotalSent, res.TotalFailed))
+
+		case "master_pttype":
+			rows, err := collector.CollectMasterPttypes(db)
+			if err != nil {
+				AddLog("ERROR", "Query สิทธิการรักษา (pttype) ล้มเหลว: "+err.Error())
+				total.Errors = append(total.Errors, "สิทธิการรักษา: "+err.Error())
+				continue
+			}
+			res, _ := sender.SendMasterItems(rows, "/api/master/pttypes", "MASTER_PTTYPE")
+			mergeRes("สิทธิการรักษา", res)
+			AddLog("INFO", fmt.Sprintf("ส่งข้อมูลพื้นฐานสิทธิการรักษา (master_pttype): %d รายการสำเร็จ (ล้มเหลว: %d)", res.TotalSent, res.TotalFailed))
+
+		case "master_doctor":
+			rows, err := collector.CollectMasterDoctors(db)
+			if err != nil {
+				AddLog("ERROR", "Query แพทย์/ผู้ให้บริการ (doctor) ล้มเหลว: "+err.Error())
+				total.Errors = append(total.Errors, "แพทย์/ผู้ให้บริการ: "+err.Error())
+				continue
+			}
+			res, _ := sender.SendMasterItems(rows, "/api/master/doctors", "MASTER_DOCTOR")
+			mergeRes("แพทย์/ผู้ให้บริการ", res)
+			AddLog("INFO", fmt.Sprintf("ส่งข้อมูลพื้นฐานแพทย์/ผู้ให้บริการ (master_doctor): %d รายการสำเร็จ (ล้มเหลว: %d)", res.TotalSent, res.TotalFailed))
+		}
+	}
+	return total
 }
 
 // PerformBedSync runs Category 2 (realtime): bed snapshot, plus today's OPD and waiting time.

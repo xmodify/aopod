@@ -306,8 +306,9 @@ class OpdWaitingTimeController extends Controller
             }
 
             // เพิ่มห้องใหม่ / อัปเดตชื่อ โดยไม่แตะการจับคู่คลินิก (clinic_code)
-            if ($rooms && Schema::hasTable('clinic_department')) {
-                DB::table('clinic_department')->upsert(array_values($rooms), ['hospcode', 'depcode'], ['depname', 'updated_at']);
+            $deptTable = Schema::hasTable('master_department') ? 'master_department' : 'clinic_department';
+            if ($rooms && Schema::hasTable($deptTable)) {
+                DB::table($deptTable)->upsert(array_values($rooms), ['hospcode', 'depcode'], ['depname', 'updated_at']);
             }
         });
 

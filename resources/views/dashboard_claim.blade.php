@@ -782,34 +782,70 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('monthlyTableBody').innerHTML = html;
     lastMonthExport = { title, headers, rows: exportRows };
 
+    const fmtBarVal = v => {
+      if (!v || v <= 0) return '';
+      if (v >= 1000000) return (v / 1000000).toFixed(2) + 'M';
+      if (v >= 1000) return (v / 1000).toFixed(1) + 'K';
+      return Math.round(v).toLocaleString('th-TH');
+    };
+
+    const barValuePlugin = {
+      id: 'claimBarValues',
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        chart.data.datasets.forEach((ds, dsIdx) => {
+          const meta = chart.getDatasetMeta(dsIdx);
+          if (meta.hidden) return;
+          ctx.fillStyle = dsIdx === 0 ? '#1d4ed8' : '#15803d';
+          meta.data.forEach((bar, i) => {
+            const val = Number(ds.data[i] || 0);
+            if (val <= 0) return;
+            const txt = fmtBarVal(val);
+            ctx.fillText(txt, bar.x, bar.y - 4);
+          });
+        });
+        ctx.restore();
+      },
+    };
+
     const ctx = document.getElementById('claimMonthlyChart').getContext('2d');
     if (monthlyChart) {
       monthlyChart.destroy();
     }
     monthlyChart = new Chart(ctx, {
       type: 'bar',
+      plugins: [barValuePlugin],
       data: {
         labels,
         datasets: [
           {
             label: 'ยอดเรียกเก็บ (บาท)',
             data: seriesClaim,
-            backgroundColor: 'rgba(37, 99, 235, 0.78)',
+            backgroundColor: 'rgba(37, 99, 235, 0.82)',
             borderRadius: 5,
-            maxBarThickness: 28,
+            categoryPercentage: 0.72,
+            barPercentage: 0.90,
+            maxBarThickness: 54,
           },
           {
             label: 'รับชดเชยจริง STM (บาท)',
             data: seriesRec,
-            backgroundColor: 'rgba(22, 163, 74, 0.82)',
+            backgroundColor: 'rgba(22, 163, 74, 0.85)',
             borderRadius: 5,
-            maxBarThickness: 28,
+            categoryPercentage: 0.72,
+            barPercentage: 0.90,
+            maxBarThickness: 54,
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
+        layout: { padding: { top: 22 } },
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: { position: 'top', align: 'end', labels: { usePointStyle: true, boxWidth: 10 } },
@@ -823,6 +859,7 @@ document.addEventListener('DOMContentLoaded', () => {
           x: { grid: { display: false } },
           y: {
             beginAtZero: true,
+            grace: '12%',
             suggestedMax: Math.max(...seriesClaim, ...seriesRec, 0) > 0 ? undefined : 10000,
             grid: { color: '#f1f5f9' },
             ticks: {

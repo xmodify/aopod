@@ -247,6 +247,27 @@
                 "default": "15",
                 "extra": ""
             },
+            "master_sync_hour": {
+                "type": "tinyint(3) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "2",
+                "extra": ""
+            },
+            "master_sync_minute": {
+                "type": "tinyint(3) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "master_sync_active": {
+                "type": "tinyint(1)",
+                "null": "NO",
+                "key": "",
+                "default": "1",
+                "extra": ""
+            },
             "sync_days_back": {
                 "type": "int(11)",
                 "null": "NO",
@@ -764,61 +785,6 @@
                 "unique": false,
                 "columns": [
                     "claim_group"
-                ]
-            }
-        }
-    },
-    "clinic_department": {
-        "columns": {
-            "hospcode": {
-                "type": "varchar(10)",
-                "null": "NO",
-                "key": "PRI",
-                "default": null,
-                "extra": ""
-            },
-            "depcode": {
-                "type": "varchar(20)",
-                "null": "NO",
-                "key": "PRI",
-                "default": null,
-                "extra": ""
-            },
-            "depname": {
-                "type": "varchar(255)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "clinic_code": {
-                "type": "varchar(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "created_at": {
-                "type": "timestamp",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "updated_at": {
-                "type": "timestamp",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            }
-        },
-        "indexes": {
-            "PRIMARY": {
-                "unique": true,
-                "columns": [
-                    "hospcode",
-                    "depcode"
                 ]
             }
         }
@@ -1679,6 +1645,712 @@
                 "unique": true,
                 "columns": [
                     "name"
+                ]
+            }
+        }
+    },
+    "master_department": {
+        "columns": {
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "depcode": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "depname": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "spclty": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "provis_code": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "clinic_code": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "is_active": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "",
+                "default": "Y",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "depcode"
+                ]
+            },
+            "idx_master_dept_active": {
+                "unique": false,
+                "columns": [
+                    "hospcode",
+                    "is_active"
+                ]
+            },
+            "idx_master_dept_clinic": {
+                "unique": false,
+                "columns": [
+                    "hospcode",
+                    "clinic_code"
+                ]
+            }
+        }
+    },
+    "master_doctor": {
+        "columns": {
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "code": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "name": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "pname": {
+                "type": "varchar(50)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "fname": {
+                "type": "varchar(100)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "lname": {
+                "type": "varchar(100)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "cid": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "licenseno": {
+                "type": "varchar(50)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "spclty": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "position_id": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "position_name": {
+                "type": "varchar(150)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "provider_type_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "is_active": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "",
+                "default": "Y",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "code"
+                ]
+            },
+            "idx_master_doc_active": {
+                "unique": false,
+                "columns": [
+                    "hospcode",
+                    "is_active"
+                ]
+            },
+            "idx_master_doc_cid": {
+                "unique": false,
+                "columns": [
+                    "cid"
+                ]
+            },
+            "idx_master_doc_license": {
+                "unique": false,
+                "columns": [
+                    "licenseno"
+                ]
+            }
+        }
+    },
+    "master_drugitems": {
+        "columns": {
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "icode": {
+                "type": "varchar(25)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "name": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "genericname": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "dosageform": {
+                "type": "varchar(100)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "strength": {
+                "type": "varchar(150)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "units": {
+                "type": "varchar(60)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "packsize": {
+                "type": "varchar(50)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "unitprice": {
+                "type": "decimal(14,2)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "unitcost": {
+                "type": "decimal(14,2)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "income": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "tmtid": {
+                "type": "varchar(50)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "did": {
+                "type": "varchar(30)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "ised": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "provis_unit_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "sks_drug_code": {
+                "type": "varchar(50)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "opoh_drug_code": {
+                "type": "varchar(30)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "is_active": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "",
+                "default": "Y",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "icode"
+                ]
+            },
+            "idx_master_drug_active": {
+                "unique": false,
+                "columns": [
+                    "hospcode",
+                    "is_active"
+                ]
+            },
+            "idx_master_drug_tmtid": {
+                "unique": false,
+                "columns": [
+                    "tmtid"
+                ]
+            },
+            "idx_master_drug_did": {
+                "unique": false,
+                "columns": [
+                    "did"
+                ]
+            },
+            "idx_master_drug_opoh": {
+                "unique": false,
+                "columns": [
+                    "opoh_drug_code"
+                ]
+            }
+        }
+    },
+    "master_labitems": {
+        "columns": {
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "item_type": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": "ITEM",
+                "extra": ""
+            },
+            "lccode": {
+                "type": "varchar(30)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "icode": {
+                "type": "varchar(25)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "name": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "unit": {
+                "type": "varchar(60)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "unitprice": {
+                "type": "decimal(14,2)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "lab_group_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "lab_group_name": {
+                "type": "varchar(150)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "specimen": {
+                "type": "varchar(100)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "panel": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "",
+                "default": "N",
+                "extra": ""
+            },
+            "tmlt": {
+                "type": "varchar(30)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "loinc": {
+                "type": "varchar(30)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "cscode": {
+                "type": "varchar(30)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "provis_labcode": {
+                "type": "varchar(30)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "billgroup": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "std_lab_group": {
+                "type": "varchar(30)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "is_active": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "",
+                "default": "Y",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "item_type",
+                    "lccode"
+                ]
+            },
+            "idx_master_lab_active": {
+                "unique": false,
+                "columns": [
+                    "hospcode",
+                    "is_active"
+                ]
+            },
+            "idx_master_lab_tmlt": {
+                "unique": false,
+                "columns": [
+                    "tmlt"
+                ]
+            },
+            "idx_master_lab_loinc": {
+                "unique": false,
+                "columns": [
+                    "loinc"
+                ]
+            },
+            "idx_master_lab_provis": {
+                "unique": false,
+                "columns": [
+                    "provis_labcode"
+                ]
+            },
+            "idx_master_lab_stdgrp": {
+                "unique": false,
+                "columns": [
+                    "std_lab_group"
+                ]
+            }
+        }
+    },
+    "master_pttype": {
+        "columns": {
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "pttype": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "name": {
+                "type": "varchar(255)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "pcode": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "hipdata_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "nhso_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "pttype_std_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "MUL",
+                "default": null,
+                "extra": ""
+            },
+            "provis_code": {
+                "type": "varchar(20)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "paidst": {
+                "type": "varchar(10)",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "is_active": {
+                "type": "char(1)",
+                "null": "NO",
+                "key": "",
+                "default": "Y",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "pttype"
+                ]
+            },
+            "idx_master_pttype_active": {
+                "unique": false,
+                "columns": [
+                    "hospcode",
+                    "is_active"
+                ]
+            },
+            "idx_master_pttype_hipdata": {
+                "unique": false,
+                "columns": [
+                    "hipdata_code"
+                ]
+            },
+            "idx_master_pttype_std": {
+                "unique": false,
+                "columns": [
+                    "pttype_std_code"
                 ]
             }
         }

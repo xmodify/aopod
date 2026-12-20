@@ -81,6 +81,32 @@
     transform: translateY(-2px);
     box-shadow: 0 4px 8px rgba(0,0,0,0.1);
 }
+.master-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+    cursor: pointer;
+    text-decoration: none;
+}
+.master-chip:hover {
+    filter: brightness(0.95);
+    transform: translateY(-1px);
+}
+.agent-action-menu .dropdown-item {
+    font-size: 0.84rem;
+    border-radius: 8px;
+    margin: 0 6px;
+    width: auto;
+}
+.agent-action-menu .dropdown-item:hover {
+    background-color: #f1f5f9;
+}
 </style>
 @endpush
 
@@ -169,30 +195,43 @@
             <!-- TAB 1: HOSPITAL AGENTS LIST -->
             <div class="tab-pane fade show active" id="tab-hospitals" role="tabpanel" aria-labelledby="tab-hospitals-link">
                 <div class="glass-card bg-white p-4 rounded-4 border shadow-sm">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <h6 class="fw-bold text-dark mb-0">
                             <i class="fa-solid fa-hospital text-success me-2"></i> รายชื่อโรงพยาบาลและสถานะ Agent ({{ count($agentList) }} แห่ง)
                         </h6>
-                        <span class="badge bg-secondary bg-opacity-10 text-secondary px-3 py-1.5 rounded-pill">
-                            ออนไลน์: {{ count(array_filter($agentList, fn($a) => $a['is_online'])) }} แห่ง
-                        </span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-secondary bg-opacity-10 text-secondary px-3 py-1.5 rounded-pill">
+                                ออนไลน์: {{ count(array_filter($agentList, fn($a) => $a['is_online'])) }} แห่ง
+                            </span>
+                            <button type="button" class="btn btn-success btn-sm rounded-pill px-3" onclick="exportAgentsTableToExcel()">
+                                <i class="bi bi-file-earmark-excel"></i> Excel
+                            </button>
+                        </div>
                     </div>
 
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0" style="border-collapse: separate; border-spacing: 0 8px;">
+                        <table id="agentHospitalsTable" class="table table-hover align-middle mb-0" style="border-collapse: separate; border-spacing: 0 8px;">
                             <thead class="table-light">
                                 <tr class="text-secondary small">
                                     <th class="border-0 rounded-start">รหัส / โรงพยาบาล</th>
-                                    <th class="border-0 text-center">สถานะ Agent</th>
-                                    <th class="border-0">ช่องทาง A-EMR (Zero-Port)</th>
+                                    <th class="border-0 text-center">สถานะ Agent / A-EMR</th>
                                     <th class="border-0">ข้อมูล OPD ล่าสุด</th>
                                     <th class="border-0">ข้อมูล IPD ล่าสุด</th>
-                                    <th class="border-0 text-center rounded-end">จัดการ</th>
+                                    <th class="border-0">ข้อมูลพื้นฐาน (Master)</th>
+                                    <th class="border-0 text-center rounded-end" style="width: 120px;">จัดการ</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($agentList as $item)
-                                <tr class="bg-light bg-opacity-50 shadow-sm" style="border-radius: 12px;">
+                                <tr class="bg-light bg-opacity-50 shadow-sm" style="border-radius: 12px;"
+                                    data-export-hcode="{{ $item['hcode'] }}"
+                                    data-export-name="{{ $item['name'] }}"
+                                    data-export-beds="{{ $item['hospital']->bed_qty ?? 30 }}"
+                                    data-export-status="{{ $item['is_online'] ? 'ออนไลน์ (v' . ($item['heartbeat']['version'] ?? '1.0.0') . ')' : 'ยังไม่เชื่อมต่อ' }}"
+                                    data-export-aemr="{{ $item['is_online'] ? 'Zero-Port Active (' . ($item['heartbeat']['ip'] ?? '127.0.0.1') . ')' : 'รอ Heartbeat' . (!empty($item['heartbeat']['ip']) ? ' (IP ล่าสุด: ' . $item['heartbeat']['ip'] . ')' : '') }}"
+                                    data-export-opd="{{ $item['last_opd_date'] ? $fmtThaiDate($item['last_opd_date']) : '-' }}"
+                                    data-export-ipd="{{ $item['last_ipd_date'] ? $fmtThaiDate($item['last_ipd_date']) : '-' }}"
+                                    data-export-master="ห้องตรวจ {{ $item['clinic_dep_total'] }} (จับคู่ {{ $item['clinic_dep_mapped'] }}) | ยา {{ $item['drug_total'] }} | Lab {{ $item['lab_total'] }} | สิทธิ {{ $item['pttype_total'] }} | แพทย์ {{ $item['doctor_total'] }}">
                                     <td class="py-3 px-3">
                                         <div class="d-flex align-items-center gap-2.5">
                                             <div class="p-2 bg-white rounded-3 border text-primary fw-bold" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 0.9rem;">
@@ -205,19 +244,35 @@
                                         </div>
                                     </td>
 
-                                    <!-- Live Status -->
+                                    <!-- Live Status + A-EMR Zero-Port (combined Heartbeat) -->
                                     <td class="text-center py-3">
                                         @if($item['is_online'])
                                             <span class="badge bg-success bg-opacity-10 text-success px-2.5 py-1.5 rounded-pill fw-semibold">
                                                 <i class="fa-solid fa-circle" style="font-size: 0.5rem;"></i> ออนไลน์ (v{{ $item['heartbeat']['version'] ?? '1.0.0' }})
                                             </span>
-                                            <div class="text-muted" style="font-size: 0.72rem; margin-top: 2px;">
-                                                {{ $item['heartbeat']['hostname'] ?? '' }}
+                                            <div class="d-flex align-items-center justify-content-center gap-1.5 flex-wrap mt-1">
+                                                <span class="badge bg-white border text-success fw-semibold px-2 py-0.5 shadow-xs" style="font-size: 0.7rem;">
+                                                    <i class="fa-solid fa-bolt text-warning me-0.5"></i> Zero-Port
+                                                </span>
+                                                <span class="text-secondary" style="font-size: 0.71rem;">
+                                                    <i class="fa-solid fa-network-wired text-muted me-0.5"></i> {{ $item['heartbeat']['ip'] ?? '127.0.0.1' }}
+                                                </span>
                                             </div>
+                                            @if(!empty($item['heartbeat']['hostname']))
+                                                <div class="text-muted" style="font-size: 0.7rem; margin-top: 1px;">
+                                                    {{ $item['heartbeat']['hostname'] }}
+                                                </div>
+                                            @endif
                                         @else
                                             <span class="badge bg-secondary bg-opacity-10 text-secondary px-2.5 py-1.5 rounded-pill fw-semibold">
                                                 <i class="fa-solid fa-circle text-muted" style="font-size: 0.5rem;"></i> ยังไม่เชื่อมต่อ
                                             </span>
+                                            <div class="text-muted mt-1" style="font-size: 0.71rem;">
+                                                <i class="fa-solid fa-clock me-0.5"></i> รอ Heartbeat
+                                                @if(!empty($item['heartbeat']['ip']))
+                                                    &bull; IP: {{ $item['heartbeat']['ip'] }}
+                                                @endif
+                                            </div>
                                         @endif
 
                                         @if($item['pending_task'])
@@ -241,29 +296,6 @@
                                         @endif
                                     </td>
 
-                                    <!-- Zero-Port Reverse EMR Channel -->
-                                    <td class="py-3">
-                                        @if($item['is_online'])
-                                            <div class="d-flex align-items-center gap-1.5">
-                                                <span class="badge bg-white border text-success fw-semibold px-2.5 py-1 shadow-sm" style="font-size: 0.78rem;">
-                                                    <i class="fa-solid fa-bolt text-warning me-1"></i> Zero-Port Active
-                                                </span>
-                                            </div>
-                                            <div class="text-secondary small mt-0.5" style="font-size: 0.72rem;">
-                                                <i class="fa-solid fa-network-wired text-muted me-1"></i> IP: {{ $item['heartbeat']['ip'] ?? '127.0.0.1' }}
-                                            </div>
-                                        @else
-                                            <span class="badge bg-secondary bg-opacity-10 text-muted px-2.5 py-1" style="font-size: 0.75rem;">
-                                                <i class="fa-solid fa-clock me-1"></i> รอ Heartbeat (ทุก 1 นาที)
-                                            </span>
-                                            @if(!empty($item['heartbeat']['ip']))
-                                                <div class="text-muted small mt-0.5" style="font-size: 0.7rem;">
-                                                    IP ล่าสุด: {{ $item['heartbeat']['ip'] }}
-                                                </div>
-                                            @endif
-                                        @endif
-                                    </td>
-
                                     <!-- OPD Sync (Thai Date) -->
                                     <td class="py-3">
                                         @if($item['last_opd_date'])
@@ -284,21 +316,151 @@
                                         @endif
                                     </td>
 
-                                    <!-- Actions -->
+                                    <!-- Master Data Summary (clickable chips for all 5 master_* tables) -->
+                                    <td class="py-3">
+                                        <div class="d-flex flex-wrap align-items-center gap-1" style="max-width: 280px;">
+                                            <button type="button"
+                                                class="master-chip {{ $item['clinic_dep_total'] > 0 ? 'bg-info bg-opacity-10 text-info border-info border-opacity-25' : 'bg-secondary bg-opacity-10 text-secondary border-secondary border-opacity-25' }} btn-clinic-rooms"
+                                                data-hcode="{{ $item['hcode'] }}"
+                                                data-name="{{ $item['name'] }}"
+                                                title="master_department: ห้องตรวจ Active {{ $item['clinic_dep_total'] }} ห้อง (จับคู่คลินิก {{ $item['clinic_dep_mapped'] }})">
+                                                <i class="fa-solid fa-door-open"></i>
+                                                <span>ห้อง {{ $item['clinic_dep_total'] > 0 ? number_format($item['clinic_dep_total']) : '-' }}</span>
+                                                @if($item['clinic_dep_total'] > 0)
+                                                    <span class="text-secondary fw-normal">({{ $item['clinic_dep_mapped'] }})</span>
+                                                @endif
+                                            </button>
+                                            <button type="button"
+                                                class="master-chip {{ $item['drug_total'] > 0 ? 'bg-success bg-opacity-10 text-success border-success border-opacity-25' : 'bg-secondary bg-opacity-10 text-secondary border-secondary border-opacity-25' }} btn-view-master"
+                                                data-master-type="drugitems"
+                                                data-hcode="{{ $item['hcode'] }}"
+                                                data-name="{{ $item['name'] }}"
+                                                title="master_drugitems: รายการยา Active {{ number_format($item['drug_total']) }} รายการ">
+                                                <i class="fa-solid fa-pills"></i>
+                                                <span>ยา {{ $item['drug_total'] > 0 ? number_format($item['drug_total']) : '-' }}</span>
+                                            </button>
+                                            <button type="button"
+                                                class="master-chip {{ $item['lab_total'] > 0 ? 'bg-primary bg-opacity-10 text-primary border-primary border-opacity-25' : 'bg-secondary bg-opacity-10 text-secondary border-secondary border-opacity-25' }} btn-view-master"
+                                                data-master-type="labitems"
+                                                data-hcode="{{ $item['hcode'] }}"
+                                                data-name="{{ $item['name'] }}"
+                                                title="master_labitems: รายการ Lab & Profile Active {{ number_format($item['lab_total']) }} รายการ">
+                                                <i class="fa-solid fa-flask"></i>
+                                                <span>Lab {{ $item['lab_total'] > 0 ? number_format($item['lab_total']) : '-' }}</span>
+                                            </button>
+                                            <button type="button"
+                                                class="master-chip {{ $item['pttype_total'] > 0 ? 'bg-warning bg-opacity-10 text-warning border-warning border-opacity-25' : 'bg-secondary bg-opacity-10 text-secondary border-secondary border-opacity-25' }} btn-view-master"
+                                                data-master-type="pttype"
+                                                data-hcode="{{ $item['hcode'] }}"
+                                                data-name="{{ $item['name'] }}"
+                                                title="master_pttype: สิทธิการรักษา Active {{ number_format($item['pttype_total']) }} รายการ">
+                                                <i class="fa-solid fa-id-card"></i>
+                                                <span>สิทธิ {{ $item['pttype_total'] > 0 ? number_format($item['pttype_total']) : '-' }}</span>
+                                            </button>
+                                            <button type="button"
+                                                class="master-chip {{ $item['doctor_total'] > 0 ? 'bg-danger bg-opacity-10 text-danger border-danger border-opacity-25' : 'bg-secondary bg-opacity-10 text-secondary border-secondary border-opacity-25' }} btn-view-master"
+                                                data-master-type="doctor"
+                                                data-hcode="{{ $item['hcode'] }}"
+                                                data-name="{{ $item['name'] }}"
+                                                title="master_doctor: แพทย์/ผู้ให้บริการ Active {{ number_format($item['doctor_total']) }} รายการ">
+                                                <i class="fa-solid fa-user-doctor"></i>
+                                                <span>แพทย์ {{ $item['doctor_total'] > 0 ? number_format($item['doctor_total']) : '-' }}</span>
+                                            </button>
+                                        </div>
+                                    </td>
+
+                                    <!-- Actions (Dropdown Type B) -->
                                     <td class="text-center py-3 px-3">
-                                        <div class="btn-group shadow-sm" style="border-radius: 10px;">
-                                            <button type="button" class="btn btn-sm btn-light border text-primary fw-semibold btn-view-agent-status" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" title="ตรวจสอบสถานะ, Error และ Log ล่าสุด">
-                                                <i class="fa-solid fa-file-waveform text-primary"></i> เช็ค Log
+                                        <div class="dropdown d-inline-block">
+                                            <button type="button" class="btn btn-sm btn-light border fw-semibold dropdown-toggle agent-action-dropdown px-3 shadow-xs" data-bs-toggle="dropdown" aria-expanded="false" style="border-radius: 10px;">
+                                                <i class="fa-solid fa-sliders text-secondary me-1"></i> จัดการ
                                             </button>
-                                            <button type="button" class="btn btn-sm btn-light border text-warning" onclick="handleRemoteUpdate('{{ $item['hcode'] }}', '{{ $item['name'] }}')" title="สั่งให้อัปเดต Client เป็นเวอร์ชั่นล่าสุดจากเซิร์ฟเวอร์">
-                                                <i class="fa-solid fa-cloud-arrow-up text-warning"></i> อัปเดต
-                                            </button>
-                                            <button type="button" class="btn btn-sm btn-light border text-success fw-semibold btn-view-token" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" data-token="{{ $item['token_api'] }}" title="ดูและคัดลอก Token">
-                                                <i class="fa-solid fa-key text-success"></i> ดู Token
-                                            </button>
-                                            <button type="button" class="btn btn-sm btn-light border text-info fw-semibold btn-clinic-rooms" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" title="จับคู่ห้องตรวจกับคลินิก">
-                                                <i class="fa-solid fa-door-open text-info"></i> ห้องตรวจ
-                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 py-2 agent-action-menu" style="min-width: 245px;">
+                                                <li>
+                                                    <h6 class="dropdown-header text-uppercase fw-bold text-secondary" style="font-size: 0.68rem; letter-spacing: 0.04em;">
+                                                        จัดการ Agent
+                                                    </h6>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2 btn-view-agent-status" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}">
+                                                        <i class="fa-solid fa-file-waveform text-primary fa-fw"></i>
+                                                        <span>เช็ค Log & สถานะ</span>
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" onclick="handleRemoteUpdate('{{ $item['hcode'] }}', '{{ $item['name'] }}')">
+                                                        <i class="fa-solid fa-cloud-arrow-up text-warning fa-fw"></i>
+                                                        <span>อัปเดต Client</span>
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2 btn-view-token" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" data-token="{{ $item['token_api'] }}">
+                                                        <i class="fa-solid fa-key text-success fa-fw"></i>
+                                                        <span>ดู / คัดลอก Token</span>
+                                                    </button>
+                                                </li>
+                                                <li><hr class="dropdown-divider my-1.5"></li>
+                                                <li>
+                                                    <h6 class="dropdown-header text-uppercase fw-bold text-secondary" style="font-size: 0.68rem; letter-spacing: 0.04em;">
+                                                        ข้อมูลพื้นฐาน (Master Data)
+                                                    </h6>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center justify-content-between py-2 btn-clinic-rooms" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}">
+                                                        <span class="d-flex align-items-center gap-2">
+                                                            <i class="fa-solid fa-door-open text-info fa-fw"></i>
+                                                            <span>ห้องตรวจ (คลินิก)</span>
+                                                        </span>
+                                                        @if($item['clinic_dep_total'] > 0)
+                                                            <span class="badge bg-info bg-opacity-10 text-info rounded-pill" style="font-size: 0.7rem;">{{ number_format($item['clinic_dep_total']) }}</span>
+                                                        @endif
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center justify-content-between py-2 btn-view-master" data-master-type="drugitems" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}">
+                                                        <span class="d-flex align-items-center gap-2">
+                                                            <i class="fa-solid fa-pills text-success fa-fw"></i>
+                                                            <span>รายการยา (DrugItems)</span>
+                                                        </span>
+                                                        @if($item['drug_total'] > 0)
+                                                            <span class="badge bg-success bg-opacity-10 text-success rounded-pill" style="font-size: 0.7rem;">{{ number_format($item['drug_total']) }}</span>
+                                                        @endif
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center justify-content-between py-2 btn-view-master" data-master-type="labitems" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}">
+                                                        <span class="d-flex align-items-center gap-2">
+                                                            <i class="fa-solid fa-flask text-primary fa-fw"></i>
+                                                            <span>รายการ Lab & Profile</span>
+                                                        </span>
+                                                        @if($item['lab_total'] > 0)
+                                                            <span class="badge bg-primary bg-opacity-10 text-primary rounded-pill" style="font-size: 0.7rem;">{{ number_format($item['lab_total']) }}</span>
+                                                        @endif
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center justify-content-between py-2 btn-view-master" data-master-type="pttype" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}">
+                                                        <span class="d-flex align-items-center gap-2">
+                                                            <i class="fa-solid fa-id-card text-warning fa-fw"></i>
+                                                            <span>สิทธิการรักษา (Pttype)</span>
+                                                        </span>
+                                                        @if($item['pttype_total'] > 0)
+                                                            <span class="badge bg-warning bg-opacity-10 text-warning rounded-pill" style="font-size: 0.7rem;">{{ number_format($item['pttype_total']) }}</span>
+                                                        @endif
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item d-flex align-items-center justify-content-between py-2 btn-view-master" data-master-type="doctor" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}">
+                                                        <span class="d-flex align-items-center gap-2">
+                                                            <i class="fa-solid fa-user-doctor text-danger fa-fw"></i>
+                                                            <span>แพทย์ / ผู้ให้บริการ</span>
+                                                        </span>
+                                                        @if($item['doctor_total'] > 0)
+                                                            <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill" style="font-size: 0.7rem;">{{ number_format($item['doctor_total']) }}</span>
+                                                        @endif
+                                                    </button>
+                                                </li>
+                                            </ul>
                                         </div>
                                     </td>
                                 </tr>
@@ -672,6 +834,53 @@
                                     </div>
                                 </div>
 
+                                <!-- หมวดที่ 3: รอบส่งข้อมูลพื้นฐาน (Master Data - รายวัน) -->
+                                <div class="p-4 rounded-4 border mb-4" style="background: #f8fafc;">
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-info text-dark px-3 py-1.5 rounded-pill fs-6 fw-bold">หมวดที่ 3</span>
+                                            <h6 class="fw-bold text-dark mb-0 fs-5">รอบส่งข้อมูลพื้นฐาน (Master Data - รายวัน)</h6>
+                                        </div>
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" role="switch" name="master_sync_active" id="switchMasterSyncActive" value="1" {{ ($globalSchedule->master_sync_active ?? true) ? 'checked' : '' }}>
+                                            <label class="form-check-label small fw-bold text-dark" for="switchMasterSyncActive">เปิดส่งอัตโนมัติรายวัน</label>
+                                        </div>
+                                    </div>
+
+                                    <div class="row g-3">
+                                        <div class="col-12 col-md-5">
+                                            <label class="form-label fw-bold text-dark small">เวลาส่งข้อมูลพื้นฐานประจำวัน:</label>
+                                            <div class="input-group">
+                                                <span class="input-group-text bg-white"><i class="fa-solid fa-database text-info"></i></span>
+                                                <select class="form-select fw-bold text-center" name="master_sync_hour" id="selectMasterSyncHour">
+                                                    @for($h = 0; $h <= 23; $h++)
+                                                        <option value="{{ $h }}" {{ ($globalSchedule->master_sync_hour ?? 2) == $h ? 'selected' : '' }}>{{ sprintf('%02d', $h) }}</option>
+                                                    @endfor
+                                                </select>
+                                                <span class="input-group-text bg-light fw-bold">:</span>
+                                                <select class="form-select fw-bold text-center" name="master_sync_minute" id="selectMasterSyncMinute">
+                                                    @foreach([0, 15, 30, 45] as $m)
+                                                        <option value="{{ $m }}" {{ ($globalSchedule->master_sync_minute ?? 0) == $m ? 'selected' : '' }}>{{ sprintf('%02d', $m) }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <span class="input-group-text bg-light text-secondary">น.</span>
+                                            </div>
+                                            <div class="form-text text-muted small mt-1">
+                                                แนะนำช่วงเวลากลางคืน (เช่น 02:00 น.) เพื่อไม่รบกวน HOSxP ช่วงบริการ และดึงเฉพาะรายการที่มีสถานะ Active เท่านั้น
+                                            </div>
+                                        </div>
+                                        <div class="col-12 col-md-7">
+                                            <div class="p-2.5 px-3 bg-white rounded-3 border w-100 d-flex flex-column gap-1.5 small">
+                                                <div><i class="fa-solid fa-door-open text-info fa-fw me-1"></i> <b>1. ห้องตรวจ (`master_department`)</b> — จาก <code>kskdepartment</code> (Active)</div>
+                                                <div><i class="fa-solid fa-pills text-success fa-fw me-1"></i> <b>2. รายการยา (`master_drugitems`)</b> — จาก <code>drugitems</code> (TMT, รหัส 24 หลัก, OPOH)</div>
+                                                <div><i class="fa-solid fa-flask text-primary fa-fw me-1"></i> <b>3. รายการ Lab & Profile (`master_labitems`)</b> — จาก <code>lab_items</code> + <code>lab_items_sub_group</code> (TMLT, LOINC)</div>
+                                                <div><i class="fa-solid fa-id-card text-warning fa-fw me-1"></i> <b>4. สิทธิการรักษา (`master_pttype`)</b> — จาก <code>pttype</code> (รหัสมาตรฐาน 43/16 แฟ้ม)</div>
+                                                <div><i class="fa-solid fa-user-doctor text-danger fa-fw me-1"></i> <b>5. แพทย์ / ผู้ให้บริการ (`master_doctor`)</b> — จาก <code>doctor</code> (CID, เลข ว., Provider Type)</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <!-- สวิตช์: เปิด / ปิด (Master Switch) -->
                                 <div class="mb-4 p-3.5 bg-light rounded-4 d-flex align-items-center justify-content-between border">
                                     <div class="d-flex align-items-center gap-3">
@@ -761,14 +970,14 @@
                         </div>
                     </div>
 
-                    <!-- 2. เลือกประเภทข้อมูลที่ต้องการดึง (1 คิวรี่ต่อ 1 แถว) -->
+                    <!-- 2. เลือกประเภทข้อมูลบริการที่ต้องการดึง (แยก Real-time / ข้อมูลย้อนหลัง / ข้อมูลพื้นฐาน Master Data) -->
                     <div class="mb-3">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <label class="form-label fw-bold text-dark small mb-0">
-                                <i class="fa-solid fa-layer-group text-primary me-1"></i> เลือกประเภทข้อมูลที่ต้องการดึง (กำหนดช่วงวันที่แยกรายหมวด):
+                                <i class="fa-solid fa-layer-group text-primary me-1"></i> กลุ่มที่ 1: ข้อมูลบริการและ Real-time (กำหนดช่วงวันที่แยกรายหมวด):
                             </label>
                             <button type="button" class="btn btn-xs btn-link text-decoration-none p-0 fw-bold" id="btnToggleAllModules" style="font-size: 0.78rem;">
-                                <i class="fa-solid fa-check-double me-1"></i> เลือกทุกหมวด / ยกเลิก
+                                <i class="fa-solid fa-check-double me-1"></i> เลือกหมวดบริการทั้งหมด / ยกเลิก
                             </button>
                         </div>
 
@@ -778,7 +987,7 @@
                                 <div class="row align-items-center g-2">
                                     <div class="col-12 col-md-5">
                                         <label class="form-check d-flex align-items-center gap-2 m-0 cursor-pointer user-select-none">
-                                            <input class="form-check-input mt-0 module-checkbox" type="checkbox" name="modules[]" value="bed" id="modBed" data-mod="bed" checked>
+                                            <input class="form-check-input mt-0 module-checkbox service-module-checkbox" type="checkbox" name="modules[]" value="bed" id="modBed" data-mod="bed" checked>
                                             <span class="fw-bold text-dark small">
                                                 <i class="fa-solid fa-bed text-success me-1.5"></i> สถานะเตียง (Bed Real-time)
                                             </span>
@@ -798,7 +1007,7 @@
                                 <div class="row align-items-center g-2">
                                     <div class="col-12 col-md-5">
                                         <label class="form-check d-flex align-items-center gap-2 m-0 cursor-pointer user-select-none">
-                                            <input class="form-check-input mt-0 module-checkbox" type="checkbox" name="modules[]" value="ipd" id="modIpd" data-mod="ipd" checked>
+                                            <input class="form-check-input mt-0 module-checkbox service-module-checkbox" type="checkbox" name="modules[]" value="ipd" id="modIpd" data-mod="ipd" checked>
                                             <span class="fw-bold text-dark small">
                                                 <i class="fa-solid fa-bed-pulse text-info me-1.5"></i> ข้อมูลผู้ป่วยใน (IPD)
                                             </span>
@@ -825,7 +1034,7 @@
                                 <div class="row align-items-center g-2">
                                     <div class="col-12 col-md-5">
                                         <label class="form-check d-flex align-items-center gap-2 m-0 cursor-pointer user-select-none">
-                                            <input class="form-check-input mt-0 module-checkbox" type="checkbox" name="modules[]" value="opd" id="modOpd" data-mod="opd" checked>
+                                            <input class="form-check-input mt-0 module-checkbox service-module-checkbox" type="checkbox" name="modules[]" value="opd" id="modOpd" data-mod="opd" checked>
                                             <span class="fw-bold text-dark small">
                                                 <i class="fa-solid fa-stethoscope text-primary me-1.5"></i> ข้อมูลผู้ป่วยนอก (OPD)
                                             </span>
@@ -852,7 +1061,7 @@
                                 <div class="row align-items-center g-2">
                                     <div class="col-12 col-md-5">
                                         <label class="form-check d-flex align-items-center gap-2 m-0 cursor-pointer user-select-none">
-                                            <input class="form-check-input mt-0 module-checkbox" type="checkbox" name="modules[]" value="waiting" id="modWaiting" data-mod="waiting" checked>
+                                            <input class="form-check-input mt-0 module-checkbox service-module-checkbox" type="checkbox" name="modules[]" value="waiting" id="modWaiting" data-mod="waiting" checked>
                                             <span class="fw-bold text-dark small">
                                                 <i class="fa-solid fa-clock text-warning me-1.5"></i> ระยะเวลารอคอย (OPD/ER)
                                             </span>
@@ -879,7 +1088,7 @@
                                 <div class="row align-items-center g-2">
                                     <div class="col-12 col-md-5">
                                         <label class="form-check d-flex align-items-center gap-2 m-0 cursor-pointer user-select-none">
-                                            <input class="form-check-input mt-0 module-checkbox" type="checkbox" name="modules[]" value="refer" id="modRefer" data-mod="refer" checked>
+                                            <input class="form-check-input mt-0 module-checkbox service-module-checkbox" type="checkbox" name="modules[]" value="refer" id="modRefer" data-mod="refer" checked>
                                             <span class="fw-bold text-dark small">
                                                 <i class="fa-solid fa-truck-medical text-warning me-1.5"></i> ข้อมูลส่งต่อ (Refer)
                                             </span>
@@ -906,7 +1115,7 @@
                                 <div class="row align-items-center g-2">
                                     <div class="col-12 col-md-5">
                                         <label class="form-check d-flex align-items-center gap-2 m-0 cursor-pointer user-select-none">
-                                            <input class="form-check-input mt-0 module-checkbox" type="checkbox" name="modules[]" value="operation" id="modOperation" data-mod="operation" checked>
+                                            <input class="form-check-input mt-0 module-checkbox service-module-checkbox" type="checkbox" name="modules[]" value="operation" id="modOperation" data-mod="operation" checked>
                                             <span class="fw-bold text-dark small">
                                                 <i class="fa-solid fa-syringe text-danger me-1.5"></i> ข้อมูลผ่าตัด (Operation)
                                             </span>
@@ -933,7 +1142,7 @@
                                 <div class="row align-items-center g-2">
                                     <div class="col-12 col-md-5">
                                         <label class="form-check d-flex align-items-center gap-2 m-0 cursor-pointer user-select-none">
-                                            <input class="form-check-input mt-0 module-checkbox" type="checkbox" name="modules[]" value="opoh" id="modOpoh" data-mod="opoh" checked>
+                                            <input class="form-check-input mt-0 module-checkbox service-module-checkbox" type="checkbox" name="modules[]" value="opoh" id="modOpoh" data-mod="opoh" checked>
                                             <span class="fw-bold text-dark small">
                                                 <i class="fa-solid fa-user-doctor text-primary me-1.5"></i> ข้อมูลบริการ OPOH (หมุนเวียนออกตรวจ)
                                             </span>
@@ -967,6 +1176,50 @@
                                 <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-1 btn-quick-all" data-days="15" style="font-size: 0.75rem;">ย้อนหลัง 15 วัน</button>
                                 <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-1 btn-quick-all" data-days="30" style="font-size: 0.75rem;">ย้อนหลัง 30 วัน</button>
                                 <button type="button" class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-1 btn-quick-all" data-days="month" style="font-size: 0.75rem;">เดือนนี้</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. กลุ่มข้อมูลพื้นฐาน (Master Data - เฉพาะรายการ Active, ไม่ต้องมีช่วงวันที่) -->
+                    <div class="mb-2 p-3 rounded-3 border bg-info bg-opacity-10 border-info border-opacity-25">
+                        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-1">
+                            <label class="form-label fw-bold text-dark small mb-0">
+                                <i class="fa-solid fa-database text-info me-1"></i> กลุ่มที่ 2: ข้อมูลพื้นฐาน Master Data (เฉพาะสถานะ Active — ไม่ต้องมีช่วงวันที่):
+                            </label>
+                            <button type="button" class="btn btn-xs btn-link text-decoration-none p-0 fw-bold text-info" id="btnToggleMasterModules" style="font-size: 0.78rem;">
+                                <i class="fa-solid fa-check-double me-1"></i> เลือก Master ทั้งหมด / ยกเลิก
+                            </button>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <label class="d-flex align-items-center gap-2 p-2 rounded-3 border bg-white cursor-pointer user-select-none module-card m-0" id="card_master_department">
+                                    <input class="form-check-input mt-0 module-checkbox master-module-checkbox" type="checkbox" name="modules[]" value="master_department" id="modMasterDept" data-mod="master_department">
+                                    <span class="small fw-semibold text-dark"><i class="fa-solid fa-door-open text-info me-1"></i> ห้องตรวจ <span class="text-muted fw-normal">(kskdepartment)</span></span>
+                                </label>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <label class="d-flex align-items-center gap-2 p-2 rounded-3 border bg-white cursor-pointer user-select-none module-card m-0" id="card_master_drugitems">
+                                    <input class="form-check-input mt-0 module-checkbox master-module-checkbox" type="checkbox" name="modules[]" value="master_drugitems" id="modMasterDrug" data-mod="master_drugitems">
+                                    <span class="small fw-semibold text-dark"><i class="fa-solid fa-pills text-success me-1"></i> รายการยา <span class="text-muted fw-normal">(drugitems)</span></span>
+                                </label>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <label class="d-flex align-items-center gap-2 p-2 rounded-3 border bg-white cursor-pointer user-select-none module-card m-0" id="card_master_labitems">
+                                    <input class="form-check-input mt-0 module-checkbox master-module-checkbox" type="checkbox" name="modules[]" value="master_labitems" id="modMasterLab" data-mod="master_labitems">
+                                    <span class="small fw-semibold text-dark"><i class="fa-solid fa-flask text-primary me-1"></i> รายการ Lab <span class="text-muted fw-normal">(Item/Profile)</span></span>
+                                </label>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <label class="d-flex align-items-center gap-2 p-2 rounded-3 border bg-white cursor-pointer user-select-none module-card m-0" id="card_master_pttype">
+                                    <input class="form-check-input mt-0 module-checkbox master-module-checkbox" type="checkbox" name="modules[]" value="master_pttype" id="modMasterPttype" data-mod="master_pttype">
+                                    <span class="small fw-semibold text-dark"><i class="fa-solid fa-id-card text-warning me-1"></i> สิทธิการรักษา <span class="text-muted fw-normal">(pttype)</span></span>
+                                </label>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <label class="d-flex align-items-center gap-2 p-2 rounded-3 border bg-white cursor-pointer user-select-none module-card m-0" id="card_master_doctor">
+                                    <input class="form-check-input mt-0 module-checkbox master-module-checkbox" type="checkbox" name="modules[]" value="master_doctor" id="modMasterDoctor" data-mod="master_doctor">
+                                    <span class="small fw-semibold text-dark"><i class="fa-solid fa-user-doctor text-danger me-1"></i> แพทย์/ผู้ให้บริการ <span class="text-muted fw-normal">(doctor)</span></span>
+                                </label>
                             </div>
                         </div>
                     </div>
@@ -1144,6 +1397,7 @@
     </div>
 </div>
 @include('admin.agents_clinic')
+@include('admin.agents_master')
 @endsection
 
 @push('scripts')
@@ -1197,13 +1451,27 @@ $(document).ready(function() {
         updateModuleCardState($(this));
     });
 
-    // Toggle All Modules
+    // Toggle All Service Modules
     $('#btnToggleAllModules').on('click', function(e) {
         e.preventDefault();
-        const anyUnchecked = $('.module-checkbox:not(:checked)').length > 0;
-        $('.module-checkbox').prop('checked', anyUnchecked).each(function() {
+        const anyUnchecked = $('.service-module-checkbox:not(:checked)').length > 0;
+        $('.service-module-checkbox').prop('checked', anyUnchecked).each(function() {
             updateModuleCardState($(this));
         });
+    });
+
+    // Toggle All Master Data Modules
+    $('#btnToggleMasterModules').on('click', function(e) {
+        e.preventDefault();
+        const anyUnchecked = $('.master-module-checkbox:not(:checked)').length > 0;
+        $('.master-module-checkbox').prop('checked', anyUnchecked).each(function() {
+            updateModuleCardState($(this));
+        });
+    });
+
+    // Initialize visual state for master checkboxes (unchecked by default)
+    $('.master-module-checkbox').each(function() {
+        updateModuleCardState($(this));
     });
 
     // 4. Quick Date Range Presets for All Modules
@@ -1906,16 +2174,55 @@ function renderAgentStatusModal(res) {
             </div>
         </div>
 
+        <!-- Module Sync Summary Strip -->
+        <div class="d-flex flex-wrap gap-1.5 mb-3">
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-bed text-success me-1"></i> เตียง: <b>${sync.bed_sync ? sync.bed_sync.substring(0, 16) : '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-clock text-warning me-1"></i> รอคอย: <b>${sync.waiting_date || '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-truck-medical text-warning me-1"></i> Refer: <b>${sync.refer_date || '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-syringe text-danger me-1"></i> ผ่าตัด: <b>${sync.op_date || '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-user-doctor text-primary me-1"></i> OPOH: <b>${sync.opoh_date || '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-door-open text-info me-1"></i> ห้องตรวจ: <b>${sync.clinic_total ? sync.clinic_total : '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-pills text-success me-1"></i> ยา: <b>${sync.drug_total ? sync.drug_total : '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-flask text-primary me-1"></i> Lab: <b>${sync.lab_total ? sync.lab_total : '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-id-card text-warning me-1"></i> สิทธิ: <b>${sync.pttype_total ? sync.pttype_total : '-'}</b>
+            </span>
+            <span class="badge bg-light text-dark border fw-normal px-2.5 py-1.5" style="font-size: 0.72rem;">
+                <i class="fa-solid fa-user-doctor text-danger me-1"></i> แพทย์: <b>${sync.doctor_total ? sync.doctor_total : '-'}</b>
+            </span>
+        </div>
+
         ${errHtml}
 
         <!-- Logs Table -->
         <div class="card border rounded-3 overflow-hidden shadow-sm">
-            <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+            <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center gap-2">
                 <span class="fw-bold small text-dark"><i class="fa-solid fa-terminal me-1 text-primary"></i> บันทึกเหตุการณ์ล่าสุด (Live Agent Logs)</span>
-                <span class="badge bg-secondary bg-opacity-25 text-dark font-monospace" style="font-size: 0.7rem;">${logs.length} รายการ</span>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-secondary bg-opacity-25 text-dark font-monospace" style="font-size: 0.7rem;">${logs.length} รายการ</span>
+                    <button type="button" class="btn btn-success btn-sm rounded-pill px-3" onclick="exportAgentLogsToExcel('${res.hcode}')">
+                        <i class="bi bi-file-earmark-excel"></i> Excel
+                    </button>
+                </div>
             </div>
             <div class="table-responsive" style="max-height: 250px;">
-                <table class="table table-hover table-striped mb-0 align-middle">
+                <table id="agentStatusLogsTable" class="table table-hover table-striped mb-0 align-middle">
                     <thead class="table-light sticky-top" style="font-size: 0.72rem;">
                         <tr>
                             <th style="width: 130px;">เวลา</th>
@@ -1933,6 +2240,60 @@ function renderAgentStatusModal(res) {
 
     $('#agentStatusModalContent').html(html);
 }
+
+// Initialize fixed-strategy dropdowns inside table-responsive so menus are never clipped
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.agent-action-dropdown').forEach(function(el) {
+        if (typeof bootstrap !== 'undefined' && bootstrap.Dropdown) {
+            new bootstrap.Dropdown(el, {
+                popperConfig: function(defaultBsPopperConfig) {
+                    return Object.assign({}, defaultBsPopperConfig, { strategy: 'fixed' });
+                }
+            });
+        }
+    });
+});
+
+// Export Hospital Agents table to Excel (clean columns excluding action menu)
+window.exportAgentsTableToExcel = function() {
+    if (typeof XLSX === 'undefined') {
+        alert('กรุณารอไลบรารี XLSX โหลดสักครู่');
+        return;
+    }
+    const rows = [
+        ['รหัส รพ.', 'ชื่อโรงพยาบาล', 'จำนวนเตียง', 'สถานะ Agent', 'ช่องทาง A-EMR', 'ข้อมูล OPD ล่าสุด', 'ข้อมูล IPD ล่าสุด', 'ข้อมูลพื้นฐาน (Master)']
+    ];
+    document.querySelectorAll('#agentHospitalsTable tbody tr').forEach(function(tr) {
+        rows.push([
+            tr.dataset.exportHcode || '',
+            tr.dataset.exportName || '',
+            tr.dataset.exportBeds || '',
+            tr.dataset.exportStatus || '',
+            tr.dataset.exportAemr || '',
+            tr.dataset.exportOpd || '-',
+            tr.dataset.exportIpd || '-',
+            tr.dataset.exportMaster || '-'
+        ]);
+    });
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'สถานะ_Agent_รพ');
+    const stamp = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, 'สถานะ_AOPOD_Agents_' + stamp + '.xlsx');
+};
+
+// Export Live Agent Logs modal table to Excel
+window.exportAgentLogsToExcel = function(hcode) {
+    if (typeof XLSX === 'undefined') {
+        alert('กรุณารอไลบรารี XLSX โหลดสักครู่');
+        return;
+    }
+    const tableEl = document.getElementById('agentStatusLogsTable');
+    if (!tableEl) return;
+    const wb = XLSX.utils.table_to_book(tableEl, { sheet: 'Agent_Logs' });
+    const stamp = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, 'Agent_Logs_' + (hcode || 'hospital') + '_' + stamp + '.xlsx');
+};
 
 // Force Sync button inside modal
 $('#btnForceSyncThisHosp').on('click', function() {

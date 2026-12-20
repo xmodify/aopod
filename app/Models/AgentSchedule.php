@@ -15,6 +15,9 @@ class AgentSchedule extends Model
         'opd_days_back',
         'ipd_days_back',
         'bed_interval_mins',
+        'master_sync_hour',
+        'master_sync_minute',
+        'master_sync_active',
         'sync_days_back',
         'is_active',
     ];
@@ -24,9 +27,12 @@ class AgentSchedule extends Model
         'start_minute'      => 'integer',
         'opd_days_back'     => 'integer',
         'ipd_days_back'     => 'integer',
-        'bed_interval_mins' => 'integer',
-        'sync_days_back'    => 'integer',
-        'is_active'         => 'boolean',
+        'bed_interval_mins'  => 'integer',
+        'master_sync_hour'   => 'integer',
+        'master_sync_minute' => 'integer',
+        'master_sync_active' => 'boolean',
+        'sync_days_back'     => 'integer',
+        'is_active'          => 'boolean',
     ];
 
     /**
@@ -61,8 +67,11 @@ class AgentSchedule extends Model
             'start_minute'      => 10,
             'opd_days_back'     => 5,
             'ipd_days_back'     => 30,
-            'bed_interval_mins' => 15,
-            'is_active'         => true,
+            'bed_interval_mins'  => 15,
+            'master_sync_hour'   => 2,
+            'master_sync_minute' => 0,
+            'master_sync_active' => true,
+            'is_active'          => true,
         ]);
 
         return $default;

@@ -96,6 +96,9 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::delete('/manage/clinics/groups/{code}', [\App\Http\Controllers\Web\ClinicController::class, 'destroyGroup'])->name('manage.clinics.groups.destroy');
     Route::put('/manage/clinics/report', [\App\Http\Controllers\Web\ClinicController::class, 'setReport'])->name('manage.clinics.report');
 
+    // ดูข้อมูลพื้นฐานรายโรงพยาบาล (master_drugitems, master_labitems, master_pttype, master_doctor)
+    Route::get('/manage/master/{type}', [\App\Http\Controllers\Web\MasterDataWebController::class, 'list'])->name('manage.master.list');
+
     // Hospital Agent Management Routes
     Route::get('/manage/agents', [\App\Http\Controllers\Web\AgentWebController::class, 'index'])->name('manage.agents');
     Route::post('/manage/agents/remote-sync', [\App\Http\Controllers\Web\AgentWebController::class, 'dispatchRemoteSync'])->name('manage.agents.remote-sync');
