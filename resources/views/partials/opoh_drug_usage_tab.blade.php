@@ -754,6 +754,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Live Zero-Port Drug Records Modal (เฉพาะ /manage/opoh)
     if (isManage && $id('opohDrugRecordsModal')) {
         const liveModalEl = $id('opohDrugRecordsModal');
+        // ย้าย Modal ออกไปไว้ใต้ document.body เพื่อไม่ให้ถูก .glass-card (backdrop-filter) บังใต้ .modal-backdrop
+        if (liveModalEl.parentElement !== document.body) {
+            document.body.appendChild(liveModalEl);
+        }
 
         function renderLiveTable() {
             const q = ($id('oduLiveSearch').value || '').trim().toLowerCase();
