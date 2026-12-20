@@ -51,7 +51,7 @@ class DashboardController extends Controller
 
         // ดึงข้อมูลโรงพยาบาลทั้งหมด-----------------------------------------------------------------------------------
         $hospitals = DB::table('hospital_config')
-            ->select('hospcode', 'hospname', 'bed_qty', 'bed_use','updated_at')
+            ->select('hospcode', 'hospname', 'updated_at')
             ->get();
 
         // ข้อมูลเตียง-----------------------------------------------------------------------------------

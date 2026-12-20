@@ -14,7 +14,6 @@ class Hospital extends Authenticatable
         'hospcode',
         'name',
         'token_api',
-        'contact',
         'is_active',
     ];
 

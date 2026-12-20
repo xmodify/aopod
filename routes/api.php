@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\IpdBedDepController;
 use App\Http\Controllers\Api\HospitalUpdateController;
 use App\Http\Controllers\Api\ReferController;
 use App\Http\Controllers\Api\OperationController;
+use App\Http\Controllers\Api\ClaimController;
 
 // Route::get('/hospitals/{hospcode}/tokens', [HospitalTokenController::class, 'index']);
 //Route::post('/hospitals/{hospcode}/tokens', [HospitalTokenController::class, 'issue']);
@@ -31,6 +32,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/ipd_bed_dep', [IpdBedDepController::class, 'ingest']);
     Route::get('/ipd_bed_dep', [IpdBedDepController::class, 'get']);
     Route::post('/hospital_config', [HospitalUpdateController::class, 'update']);
+
+    // Claim Ingest APIs (รับข้อมูลจาก H-RiMS)
+    Route::post('/claim/opd', [ClaimController::class, 'ingestOpd']);
+    Route::get('/claim/opd', [ClaimController::class, 'getOpd']);
+    Route::post('/claim/ipd', [ClaimController::class, 'ingestIpd']);
+    Route::get('/claim/ipd', [ClaimController::class, 'getIpd']);
 
     // Agent Management APIs
     Route::post('/agent/verify', [\App\Http\Controllers\Api\AgentApiController::class, 'verifyToken']);

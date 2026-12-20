@@ -1,70 +1,4 @@
 {
-    "cache": {
-        "columns": {
-            "key": {
-                "type": "varchar(255)",
-                "null": "NO",
-                "key": "PRI",
-                "default": null,
-                "extra": ""
-            },
-            "value": {
-                "type": "mediumtext",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "expiration": {
-                "type": "int(11)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            }
-        },
-        "indexes": {
-            "PRIMARY": {
-                "unique": true,
-                "columns": [
-                    "key"
-                ]
-            }
-        }
-    },
-    "cache_locks": {
-        "columns": {
-            "key": {
-                "type": "varchar(255)",
-                "null": "NO",
-                "key": "PRI",
-                "default": null,
-                "extra": ""
-            },
-            "owner": {
-                "type": "varchar(255)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "expiration": {
-                "type": "int(11)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            }
-        },
-        "indexes": {
-            "PRIMARY": {
-                "unique": true,
-                "columns": [
-                    "key"
-                ]
-            }
-        }
-    },
     "aemr_access_logs": {
         "columns": {
             "id": {
@@ -278,20 +212,6 @@
                 "default": "ALL",
                 "extra": ""
             },
-            "schedule_type": {
-                "type": "varchar(20)",
-                "null": "NO",
-                "key": "",
-                "default": "minute",
-                "extra": ""
-            },
-            "interval_mins": {
-                "type": "int(11)",
-                "null": "NO",
-                "key": "",
-                "default": "15",
-                "extra": ""
-            },
             "interval_hours": {
                 "type": "int(11)",
                 "null": "NO",
@@ -325,20 +245,6 @@
                 "null": "YES",
                 "key": "",
                 "default": "15",
-                "extra": ""
-            },
-            "daily_hour": {
-                "type": "int(11)",
-                "null": "NO",
-                "key": "",
-                "default": "2",
-                "extra": ""
-            },
-            "daily_minute": {
-                "type": "int(11)",
-                "null": "NO",
-                "key": "",
-                "default": "0",
                 "extra": ""
             },
             "sync_days_back": {
@@ -566,20 +472,6 @@
                 "default": null,
                 "extra": ""
             },
-            "ACTIVE": {
-                "type": "enum('True','False')",
-                "null": "YES",
-                "key": "",
-                "default": "False",
-                "extra": ""
-            },
-            "DAY_PER_YEAR": {
-                "type": "int(11)",
-                "null": "YES",
-                "key": "",
-                "default": "10",
-                "extra": ""
-            },
             "updated_at": {
                 "type": "datetime",
                 "null": "YES",
@@ -600,6 +492,278 @@
                 "unique": true,
                 "columns": [
                     "LEAVE_YEAR_ID"
+                ]
+            }
+        }
+    },
+    "cache": {
+        "columns": {
+            "key": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "value": {
+                "type": "mediumtext",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "expiration": {
+                "type": "int(11)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "key"
+                ]
+            }
+        }
+    },
+    "cache_locks": {
+        "columns": {
+            "key": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "owner": {
+                "type": "varchar(255)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "expiration": {
+                "type": "int(11)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "key"
+                ]
+            }
+        }
+    },
+    "claim_ipd": {
+        "columns": {
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "dchdate": {
+                "type": "date",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "claim_group": {
+                "type": "varchar(30)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "an_total": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "an_claim": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "adjrw_total": {
+                "type": "decimal(12,4)",
+                "null": "NO",
+                "key": "",
+                "default": "0.0000",
+                "extra": ""
+            },
+            "adjrw_claim": {
+                "type": "decimal(12,4)",
+                "null": "NO",
+                "key": "",
+                "default": "0.0000",
+                "extra": ""
+            },
+            "inc_total": {
+                "type": "decimal(15,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "inc_claim": {
+                "type": "decimal(15,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "inc_receive": {
+                "type": "decimal(15,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "dchdate",
+                    "claim_group"
+                ]
+            },
+            "claim_ipd_dchdate_index": {
+                "unique": false,
+                "columns": [
+                    "dchdate"
+                ]
+            },
+            "claim_ipd_group_index": {
+                "unique": false,
+                "columns": [
+                    "claim_group"
+                ]
+            }
+        }
+    },
+    "claim_opd": {
+        "columns": {
+            "hospcode": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "vstdate": {
+                "type": "date",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "claim_group": {
+                "type": "varchar(30)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "visit_total": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "visit_claim": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "inc_total": {
+                "type": "decimal(15,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "inc_claim": {
+                "type": "decimal(15,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "inc_receive": {
+                "type": "decimal(15,2)",
+                "null": "NO",
+                "key": "",
+                "default": "0.00",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
+                "columns": [
+                    "hospcode",
+                    "vstdate",
+                    "claim_group"
+                ]
+            },
+            "claim_opd_vstdate_index": {
+                "unique": false,
+                "columns": [
+                    "vstdate"
+                ]
+            },
+            "claim_opd_group_index": {
+                "unique": false,
+                "columns": [
+                    "claim_group"
                 ]
             }
         }
@@ -1156,20 +1320,6 @@
                 "default": null,
                 "extra": ""
             },
-            "bed_qty": {
-                "type": "int(11)",
-                "null": "YES",
-                "key": "",
-                "default": "0",
-                "extra": ""
-            },
-            "bed_use": {
-                "type": "int(11)",
-                "null": "YES",
-                "key": "",
-                "default": "0",
-                "extra": ""
-            },
             "bed_report": {
                 "type": "int(11)",
                 "null": "YES",
@@ -1241,14 +1391,7 @@
                 "type": "varchar(255)",
                 "null": "YES",
                 "key": "",
-                "default": "http://127.0.0.1:8989",
-                "extra": ""
-            },
-            "contact": {
-                "type": "varchar(255)",
-                "null": "YES",
-                "key": "",
-                "default": null,
+                "default": "http:\/\/127.0.0.1:8989",
                 "extra": ""
             },
             "is_active": {
@@ -1500,32 +1643,6 @@
             }
         }
     },
-    "lookup_icd10": {
-        "columns": {
-            "icd10": {
-                "type": "varchar(100)",
-                "null": "NO",
-                "key": "PRI",
-                "default": null,
-                "extra": ""
-            },
-            "pp": {
-                "type": "varchar(1)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            }
-        },
-        "indexes": {
-            "PRIMARY": {
-                "unique": true,
-                "columns": [
-                    "icd10"
-                ]
-            }
-        }
-    },
     "main_setting": {
         "columns": {
             "name": {
@@ -1727,48 +1844,6 @@
                 "default": "0",
                 "extra": ""
             },
-            "visit_ppfs": {
-                "type": "int(10) unsigned",
-                "null": "NO",
-                "key": "",
-                "default": "0",
-                "extra": ""
-            },
-            "visit_ppfs_claim": {
-                "type": "int(10) unsigned",
-                "null": "YES",
-                "key": "",
-                "default": "0",
-                "extra": ""
-            },
-            "visit_ucs_cr": {
-                "type": "int(10)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_ucs_cr_claim": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_ucs_herb": {
-                "type": "int(10)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_ucs_herb_claim": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
             "visit_ucs_healthmed": {
                 "type": "int(10)",
                 "null": "NO",
@@ -1819,83 +1894,6 @@
                 "extra": ""
             },
             "visit_moph_oapp": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_operation": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referout_inprov": {
-                "type": "int(10)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referout_outprov": {
-                "type": "int(10)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referout_inprov_ipd": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referout_outprov_ipd": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referin_inprov": {
-                "type": "int(10)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referin_outprov": {
-                "type": "int(10)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referin_inprov_ipd": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referin_outprov_ipd": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referback_inprov": {
-                "type": "int(10)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "visit_referback_outprov": {
                 "type": "int(10)",
                 "null": "YES",
                 "key": "",
@@ -2150,69 +2148,6 @@
             "inc_drug_pay": {
                 "type": "double(15,2)",
                 "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_ppfs": {
-                "type": "double(15,2)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_ppfs_claim": {
-                "type": "double(15,2)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_ppfs_receive": {
-                "type": "double(15,2)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_uccr": {
-                "type": "double(15,2)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_uccr_claim": {
-                "type": "double(15,2)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_uccr_receive": {
-                "type": "double(15,2)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_herb": {
-                "type": "double(15,2)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_herb_claim": {
-                "type": "double(15,2)",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "inc_herb_receive": {
-                "type": "double(15,2)",
-                "null": "YES",
                 "key": "",
                 "default": null,
                 "extra": ""
@@ -3101,74 +3036,6 @@
                 "unique": false,
                 "columns": [
                     "vstdate"
-                ]
-            }
-        }
-    },
-    "opoh_specialties": {
-        "columns": {
-            "spclty_code": {
-                "type": "varchar(10)",
-                "null": "NO",
-                "key": "PRI",
-                "default": null,
-                "extra": ""
-            },
-            "name": {
-                "type": "varchar(100)",
-                "null": "NO",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "color": {
-                "type": "varchar(20)",
-                "null": "NO",
-                "key": "",
-                "default": "#0d6efd",
-                "extra": ""
-            },
-            "icon": {
-                "type": "varchar(50)",
-                "null": "NO",
-                "key": "",
-                "default": "fa-user-doctor",
-                "extra": ""
-            },
-            "is_surgical": {
-                "type": "tinyint(1)",
-                "null": "NO",
-                "key": "",
-                "default": "0",
-                "extra": ""
-            },
-            "sort_order": {
-                "type": "int(10) unsigned",
-                "null": "NO",
-                "key": "",
-                "default": "0",
-                "extra": ""
-            },
-            "created_at": {
-                "type": "timestamp",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            },
-            "updated_at": {
-                "type": "timestamp",
-                "null": "YES",
-                "key": "",
-                "default": null,
-                "extra": ""
-            }
-        },
-        "indexes": {
-            "PRIMARY": {
-                "unique": true,
-                "columns": [
-                    "spclty_code"
                 ]
             }
         }
@@ -4640,6 +4507,74 @@
             },
             "idx_op_spclty": {
                 "unique": false,
+                "columns": [
+                    "spclty_code"
+                ]
+            }
+        }
+    },
+    "opoh_specialties": {
+        "columns": {
+            "spclty_code": {
+                "type": "varchar(10)",
+                "null": "NO",
+                "key": "PRI",
+                "default": null,
+                "extra": ""
+            },
+            "name": {
+                "type": "varchar(100)",
+                "null": "NO",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "color": {
+                "type": "varchar(20)",
+                "null": "NO",
+                "key": "",
+                "default": "#0d6efd",
+                "extra": ""
+            },
+            "icon": {
+                "type": "varchar(50)",
+                "null": "NO",
+                "key": "",
+                "default": "fa-user-doctor",
+                "extra": ""
+            },
+            "is_surgical": {
+                "type": "tinyint(1)",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "sort_order": {
+                "type": "int(10) unsigned",
+                "null": "NO",
+                "key": "",
+                "default": "0",
+                "extra": ""
+            },
+            "created_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            },
+            "updated_at": {
+                "type": "timestamp",
+                "null": "YES",
+                "key": "",
+                "default": null,
+                "extra": ""
+            }
+        },
+        "indexes": {
+            "PRIMARY": {
+                "unique": true,
                 "columns": [
                     "spclty_code"
                 ]

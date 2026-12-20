@@ -15,10 +15,6 @@ class AgentSchedule extends Model
         'opd_days_back',
         'ipd_days_back',
         'bed_interval_mins',
-        'schedule_type',
-        'interval_mins',
-        'daily_hour',
-        'daily_minute',
         'sync_days_back',
         'is_active',
     ];
@@ -29,9 +25,6 @@ class AgentSchedule extends Model
         'opd_days_back'     => 'integer',
         'ipd_days_back'     => 'integer',
         'bed_interval_mins' => 'integer',
-        'interval_mins'     => 'integer',
-        'daily_hour'        => 'integer',
-        'daily_minute'      => 'integer',
         'sync_days_back'    => 'integer',
         'is_active'         => 'boolean',
     ];
