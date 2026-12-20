@@ -1,1651 +1,1053 @@
 @extends('layouts.app')
 
-<style>
-  /* === Table Styling === */
-  .custom-table {
-    border-collapse: separate !important;
-    border-spacing: 0 !important;
-    border: 1px solid #e0e0e0 !important;
-    border-radius: 12px !important;
-    overflow: hidden !important;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.05) !important;
-  }
-  .custom-table thead th {
-    font-weight: 700 !important;
-    text-align: center !important;
-    vertical-align: middle !important;
-    border: 1px solid #eee !important;
-    padding: 10px 8px !important;
-    font-size: 0.85rem !important;
-  }
-  .custom-table tbody td {
-    border: 1px solid #f5f5f5 !important;
-    padding: 8px !important;
-    font-size: 0.85rem !important;
-    color: #444 !important;
-  }
-  .custom-table tbody tr:hover {
-    background-color: #f8fbff !important;
-  }
-  
-  /* Header Color Groups */
-  .th-blue { background: #e3f2fd !important; color: #0d47a1 !important; }
-  .th-green { background: #e8f5e9 !important; color: #1b5e20 !important; }
-  .th-orange { background: #fff3e0 !important; color: #e65100 !important; }
-  .th-purple { background: #f3e5f5 !important; color: #4a148c !important; }
-  .th-red { background: #ffebee !important; color: #b71c1c !important; }
-  .th-cyan { background: #e0f7fa !important; color: #006064 !important; }
-  .th-grey { background: #f5f5f5 !important; color: #424242 !important; }
-  
-  .tr-total {
-    background: #f8f9fa !important;
-    font-weight: 700 !important;
-    border-top: 2px solid #dee2e6 !important;
-  }
-  .tr-total td {
-    color: #000 !important;
-    font-size: 0.9rem !important;
-    padding: 10px 8px !important;
-    text-align: right !important;
-    border-top: 2px solid #dee2e6 !important;
-  }
-
-  /* Glassmorphism Containers */
-  .glass {
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 16px;
-    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.05);
-  }
-
-  .excel-container {
-    display: inline-block !important;
-  }
-  .dt-buttons {
-    display: inline-flex !important;
-    vertical-align: middle !important;
-    margin: 0 !important;
-    float: none !important;
-  }
-  .btn-container-contents {
-    display: inline-flex !important;
-    align-items: center !important;
-  }
-  
-  .btn-excel {
-    background-color: #18a573 !important;
-    border-color: #18a573 !important;
-    color: white !important;
-    transition: all 0.3s ease;
-  }
-  .btn-excel:hover {
-    background-color: #148c61 !important;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 8px rgba(24, 165, 115, 0.2);
-  }
-
-  .card-claim {
-    border: none;
-    backdrop-filter: blur(10px);
-    transition: all 0.3s ease-in-out;
-    border-radius: 1rem;
-  }
-
-  .card-claim:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-  }
-  /* Theme Specific Cards */
-  .card-theme-ppfs {
-    background: linear-gradient(135deg, #e3f2fd 0%, #ffffff 100%);
-    border-left: 6px solid #1976d2 !important;
-  }
-  .card-theme-cr {
-    background: linear-gradient(135deg, #e8f5e9 0%, #ffffff 100%);
-    border-left: 6px solid #388e3c !important;
-  }
-  .card-theme-herb {
-    background: linear-gradient(135deg, #fff3e0 0%, #ffffff 100%);
-    border-left: 6px solid #f57c00 !important;
-  }
-
-  /* === Modern Premium Tab Pills Style === */
-  .nav-pills .nav-link {
-    background: rgba(255, 255, 255, 0.4) !important;
-    backdrop-filter: blur(10px) !important;
-    border: 1px solid rgba(0, 0, 0, 0.08) !important;
-    border-radius: 14px !important;
-    padding: 10px 18px !important;
-    color: #475569 !important;
-    font-weight: 600 !important;
-    transition: all 0.25s ease-in-out !important;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.02) !important;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  .nav-pills .nav-link:hover {
-    transform: translateY(-2px);
-    background: rgba(255, 255, 255, 0.8) !important;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.08) !important;
-  }
-
-  /* Hospital Brand Colors & Tab Actives */
-  /* 10985 Chanuman (Purple) */
-  .text-10985 { color: #8b5cf6 !important; }
-  #tab-10985.active {
-    background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%) !important;
-    border-left: 5px solid #8b5cf6 !important;
-    color: #7c3aed !important;
-    box-shadow: 0 6px 15px rgba(139, 92, 246, 0.12) !important;
-  }
-  
-  /* 10986 Pathum (Teal) */
-  .text-10986 { color: #06b6d4 !important; }
-  #tab-10986.active {
-    background: linear-gradient(135deg, #ecfeff 0%, #ffffff 100%) !important;
-    border-left: 5px solid #06b6d4 !important;
-    color: #0891b2 !important;
-    box-shadow: 0 6px 15px rgba(6, 182, 212, 0.12) !important;
-  }
-
-  /* 10987 Phana (Pink) */
-  .text-10987 { color: #ec4899 !important; }
-  #tab-10987.active {
-    background: linear-gradient(135deg, #fdf2f8 0%, #ffffff 100%) !important;
-    border-left: 5px solid #ec4899 !important;
-    color: #db2777 !important;
-    box-shadow: 0 6px 15px rgba(236, 72, 153, 0.12) !important;
-  }
-
-  /* 10988 Senang (Amber) */
-  .text-10988 { color: #f59e0b !important; }
-  #tab-10988.active {
-    background: linear-gradient(135deg, #fef3c7 0%, #ffffff 100%) !important;
-    border-left: 5px solid #f59e0b !important;
-    color: #d97706 !important;
-    box-shadow: 0 6px 15px rgba(245, 158, 11, 0.12) !important;
-  }
-
-  /* 10989 Hua Taphan (Blue) */
-  .text-10989 { color: #3b82f6 !important; }
-  #tab-10989.active {
-    background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%) !important;
-    border-left: 5px solid #3b82f6 !important;
-    color: #2563eb !important;
-    box-shadow: 0 6px 15px rgba(59, 130, 246, 0.12) !important;
-  }
-
-  /* 10990 Lue Amnat (Emerald) */
-  .text-10990 { color: #10b981 !important; }
-  #tab-10990.active {
-    background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 100%) !important;
-    border-left: 5px solid #10b981 !important;
-    color: #059669 !important;
-    box-shadow: 0 6px 15px rgba(16, 185, 129, 0.12) !important;
-  }
-
-  /* 10703 Amnat Charoen (Rose) */
-  .text-10703 { color: #f43f5e !important; }
-  #tab-10703.active {
-    background: linear-gradient(135deg, #fff1f2 0%, #ffffff 100%) !important;
-    border-left: 5px solid #f43f5e !important;
-    color: #e11d48 !important;
-    box-shadow: 0 6px 15px rgba(244, 63, 94, 0.12) !important;
-  }
-
-  /* Hospital Monthly Chart Card Styles (Blue, Green, Orange) */
-  .card.card-chart-ppfs {
-    border-top: 4px solid #1976d2 !important;
-  }
-  .card-chart-ppfs h6 {
-    color: #1976d2 !important;
-  }
-  .card.card-chart-cr {
-    border-top: 4px solid #388e3c !important;
-  }
-  .card-chart-cr h6 {
-    color: #388e3c !important;
-  }
-  .card.card-chart-herb {
-    border-top: 4px solid #f57c00 !important;
-  }
-  .card-chart-herb h6 {
-    color: #f57c00 !important;
-  }
-</style>
-
-@section('title', 'Dashboard | AOPOD')
+@section('title', 'ข้อมูลจัดเก็บรายได้ (Claim) | AOPOD')
 
 @section('content')
+@include('layouts.partials.dashboard_zones')
 
-  <!-- HERO -->
-  <header class="py-4">
-    <div class="container-fluid">      
-        <div class="row g-4 align-items-center">
-          <div class="col-lg-7">          
-            <div class="d-flex align-items-center gap-3">
-              <div class="bg-warning bg-opacity-10 rounded-3 p-2 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; border: 1px solid rgba(245, 158, 11, 0.2);">
-                <i class="bi bi-coin fs-4 text-warning"></i>
-              </div>
-              <div>
-                <h4 class="fw-bold mb-1" style="color: #1e293b;">ข้อมูลจัดเก็บรายได้ (Claim)</h4>
-                <p class="text-secondary small mb-0"><i class="fa-solid fa-square-poll-vertical text-green me-1"></i>Amnatcharoen One Province One Data</p>
-              </div>
-            </div>          
+<style>
+  .claim-mode-switch {
+    display: inline-flex;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 3px;
+    gap: 4px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .05);
+  }
+  .claim-mode-btn {
+    border: 0;
+    background: transparent;
+    color: #475569;
+    font-weight: 600;
+    font-size: .9rem;
+    padding: .42rem 1.15rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+    white-space: nowrap;
+  }
+  .claim-mode-btn.active {
+    background: #1d4ed8;
+    color: #fff;
+  }
+  .claim-mode-btn:not(.active):hover {
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+
+  .claim-scope-bar {
+    background: #fff;
+    border: 1px solid #dbeafe;
+    border-radius: 14px;
+    padding: .6rem .85rem;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .03);
+  }
+  .claim-scope-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+  }
+  .claim-scope-label {
+    font-size: .78rem;
+    font-weight: 700;
+    color: #64748b;
+    min-width: 74px;
+  }
+
+  .claim-chip {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+    font-size: .8rem;
+    font-weight: 600;
+    padding: .28rem .8rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all .15s ease;
+    white-space: nowrap;
+  }
+  .claim-chip:hover {
+    border-color: #0f766e;
+    color: #0f766e;
+    background: #f0fdfa;
+  }
+  .claim-chip-hosp.active {
+    background: #0f766e;
+    border-color: #0f766e;
+    color: #fff;
+  }
+
+  .claim-kpi-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: .95rem 1.1rem;
+    height: 100%;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .03);
+  }
+  .claim-kpi-label {
+    font-size: .8rem;
+    color: #64748b;
+    font-weight: 600;
+    margin-bottom: .3rem;
+  }
+  .claim-kpi-val {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  .claim-kpi-sub {
+    font-size: .78rem;
+    color: #64748b;
+    margin-top: .28rem;
+  }
+
+  .claim-panel {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 1rem 1.15rem;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, .03);
+  }
+
+  .claim-table {
+    font-size: .85rem;
+    margin-bottom: .25rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .claim-table thead th {
+    background: #d9e8fb;
+    color: #1e40af;
+    font-weight: 600;
+    white-space: nowrap;
+    border-bottom: 1px solid #bfdbfe;
+    vertical-align: middle;
+  }
+  .claim-table td {
+    white-space: nowrap;
+    vertical-align: middle;
+    color: #1e293b;
+  }
+  .claim-table th:first-child,
+  .claim-table td:first-child {
+    position: sticky;
+    left: 0;
+    background: #fff;
+    z-index: 1;
+  }
+  .claim-table thead th:first-child {
+    background: #d9e8fb;
+  }
+  .claim-table tr.claim-row-cat td {
+    background: #f1f5f9;
+    color: #334155;
+    font-weight: 700;
+    font-size: .8rem;
+  }
+  .claim-table tr.claim-row-cat td:first-child {
+    background: #f1f5f9;
+  }
+  .claim-table tr.claim-row-total td {
+    background: #f8fafc;
+    font-weight: 700;
+    border-top: 2px solid #cbd5e1;
+  }
+  .claim-table tr.claim-row-total td:first-child {
+    background: #f8fafc;
+  }
+  .claim-table tr.claim-clickable {
+    cursor: pointer;
+  }
+  .claim-table tr.claim-clickable:hover td {
+    background: #f0f7ff;
+  }
+  .claim-table tr.claim-selected td {
+    background: #eff6ff !important;
+    font-weight: 600;
+  }
+
+  .claim-pct-bar {
+    display: inline-block;
+    width: 44px;
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  .claim-pct-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
+
+  .claim-chart-wrap {
+    position: relative;
+    height: 260px;
+  }
+  .ipd-only { display: none; }
+  .is-ipd .ipd-only { display: table-cell; }
+  .is-ipd .ipd-only-inline { display: inline; }
+  .ipd-only-inline { display: none; }
+</style>
+
+@php
+  $thaiMonthNames = [
+    1 => 'มกราคม', 2 => 'กุมภาพันธ์', 3 => 'มีนาคม', 4 => 'เมษายน',
+    5 => 'พฤษภาคม', 6 => 'มิถุนายน', 7 => 'กรกฎาคม', 8 => 'สิงหาคม',
+    9 => 'กันยายน', 10 => 'ตุลาคม', 11 => 'พฤศจิกายน', 12 => 'ธันวาคม',
+  ];
+  $fiscalMonthOrder = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+@endphp
+
+<!-- HEADER -->
+<header class="py-3">
+  <div class="container-fluid">
+    <div class="row g-3 align-items-center">
+      <div class="col-lg-6">
+        <div class="d-flex align-items-center gap-3">
+          <div class="bg-warning bg-opacity-10 rounded-3 p-2 d-flex align-items-center justify-content-center" style="width: 46px; height: 46px; border: 1px solid rgba(245, 158, 11, 0.25);">
+            <i class="bi bi-coin fs-4 text-warning"></i>
           </div>
-          {{-- ขวาสุด: select + ปุ่ม ติดกันและชิดขวา --}}
-          <div class="col-lg-5 d-flex justify-content-lg-end align-items-center gap-3">
-            <span class="text-secondary small fw-medium">
-                วันที่ {{ \Carbon\Carbon::now()->locale('th')->isoFormat('D MMM YYYY เวลา H:mm') }} น.
-            </span>
-            <button type="button" class="btn btn-sm btn-glass-action" onclick="location.reload();">
-              <i class="bi bi-arrow-clockwise"></i> โหลดใหม่
-            </button>
-          </div>
-        </div>
-    </div>
-  </header>
-  
-  <!-- SUMMARY (3 blocks, no foreach) ------------------------------------------------------------------------------------>
-  <section id="summary" class="pb-2">
-    <div class="container-fluid">
-      @php
-        $fmtInt   = fn($n) => number_format((int)($n ?? 0));
-        $fmtMoney = fn($n) => number_format((float)($n ?? 0), 2);
-      @endphp
-
-      <div class="row g-3">      
-
-        {{--  PP Fee Schedule : ครั้ง -------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-4">
-          <a href="#" data-bs-toggle="modal" data-bs-target="#PPFSDetailModal" class="text-decoration-none text-dark">
-            <div class="card-claim card-theme-ppfs card glass p-3 h-100">
-              <div class="d-flex align-items-center justify-content-between mb-3">
-                <h6 class="mb-0 text-primary fw-bold">PP Fee Schedule</h6>
-                <div class="bg-primary bg-opacity-10 rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
-                  <i class="bi bi-file-earmark-medical fs-4 text-primary"></i>
-                </div>
-              </div>
-              <div class="d-flex flex-wrap align-items-end gap-3 gap-sm-4">
-                <div class="text-end">
-                  <div class="small text-secondary text-center">Visit</div>
-                  <div class="fw-bold" style="font-size:1.5rem;">
-                    {{ $fmtInt($visit_ppfs ?? 0) }}
-                  </div>
-                </div> 
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">Claim</div>
-                  <div class="fw-bold" style="font-size:1.5rem;">
-                    {{ $fmtInt($visit_ppfs_claim ?? 0) }}
-                  </div>
-                </div>
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">ค่ารักษา</div>
-                  <div class="fw-bold text-success" style="font-size:1.5rem;">
-                    {{ $fmtMoney($inc_ppfs ?? 0) }}
-                  </div>
-                </div>                
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">เรียกเก็บ</div>
-                  <div class="fw-bold text-warning" style="font-size:1.5rem;">
-                    {{ $fmtMoney($inc_ppfs_claim ?? 0) }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </a>
-        </div>
-        {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="PPFSDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-clipboard-data me-2"></i> PP Fee Schedule
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <div class="d-flex justify-content-end mb-2" id="btn-modal-ppfs"></div>
-                <div class="table-responsive">
-                <table id="tableModalPpfs" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>
-                      <th>Claim</th>
-                      <th>ค่ารักษา</th>
-                      <th>เรียกเก็บ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ $h->last_updated_at ? \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') . ' น.' : 'ยังไม่มีข้อมูลส่ง' }}
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_ppfs) }}</td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_ppfs_claim) }}</td>
-                        <td align="right" class="fw-bold text-success">{{ number_format($h->inc_ppfs,2) }}</td>
-                        <td align="right" class="fw-bold text-warning">{{ number_format($h->inc_ppfs_claim,2) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-                </div>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {{-- UC-บริการเฉพาะ CR : ครั้ง | บาท ---------------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-4">
-          <a href="#" data-bs-toggle="modal" data-bs-target="#CrDetailModal" class="text-decoration-none text-dark">
-            <div class="card-claim card-theme-cr card glass p-3 h-100">
-              <div class="d-flex align-items-center justify-content-between mb-3">
-                <h6 class="mb-0 text-success fw-bold">UC - บริการเฉพาะ CR</h6>
-                <div class="bg-success bg-opacity-10 rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
-                  <i class="bi bi-clipboard2-pulse fs-4 text-success"></i>
-                </div>
-              </div>
-              <div class="d-flex flex-wrap align-items-end gap-3 gap-sm-4">
-                <div class="text-end">
-                  <div class="small text-secondary text-center">visit</div>
-                  <div class="fw-bold " style="font-size:1.5rem;">
-                    {{ $fmtInt($visit_ucs_cr ?? 0) }}
-                  </div>
-                </div>
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">Claim</div>
-                  <div class="fw-bold" style="font-size:1.5rem;">
-                    {{ $fmtInt($visit_ucs_cr_claim ?? 0) }}
-                  </div>
-                </div>
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">ค่ารักษา</div>
-                  <div class="fw-bold text-success" style="font-size:1.5rem;">
-                    {{ $fmtMoney($inc_uccr ?? 0) }}
-                  </div>
-                </div>
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">เรียกเก็บ</div>
-                  <div class="fw-bold text-warning" style="font-size:1.5rem;">
-                    {{ $fmtMoney($inc_uccr_claim ?? 0) }}
-                  </div>
-                </div>
-              </div>
-            </div>
-            </a>
-        </div>
-        {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="CrDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-activity me-2"></i> UC - บริการเฉพาะ (CR)
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <div class="d-flex justify-content-end mb-2" id="btn-modal-cr"></div>
-                <div class="table-responsive">
-                <table id="tableModalCr" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>
-                      <th>Claim</th>
-                      <th>ค่ารักษา</th>
-                      <th>เรียกเก็บ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ $h->last_updated_at ? \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') . ' น.' : 'ยังไม่มีข้อมูลส่ง' }}
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_ucs_cr) }}</td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_ucs_cr_claim) }}</td>
-                        <td align="right" class="fw-bold text-success">{{ number_format($h->inc_uccr,2) }}</td>
-                        <td align="right" class="fw-bold text-warning">{{ number_format($h->inc_uccr_claim,2) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-                </div>
-              </div>
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
+          <div>
+            <h4 class="fw-bold mb-0" style="color: #0f172a;">ข้อมูลจัดเก็บรายได้ (Claim)</h4>
+            <p class="text-secondary small mb-0">Amnatcharoen One Province One Data · แหล่งข้อมูล RiMS</p>
           </div>
         </div>
-
-        {{-- UC-สมุนไพร 32 รายการ : ครั้ง | บาท -----------------------------------------------------------------------------------}}
-        <div class="col-12 col-sm-6 col-xl-4">
-          <a href="#" data-bs-toggle="modal" data-bs-target="#HerbDetailModal" class="text-decoration-none text-dark">
-            <div class="card-claim card-theme-herb card glass p-3 h-100">
-              <div class="d-flex align-items-center justify-content-between mb-3">
-                <h6 class="mb-0 text-warning fw-bold">UC - สมุนไพร 32 รายการ</h6>
-                <div class="bg-warning bg-opacity-10 rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 45px; height: 45px;">
-                  <i class="fa-solid fa-leaf fs-4 text-warning"></i>
-                </div>
-              </div>
-              <div class="d-flex flex-wrap align-items-end gap-3 gap-sm-4">
-                <div class="text-end">
-                  <div class="small text-secondary text-center">visit</div>
-                  <div class="fw-bold" style="font-size:1.5rem;">
-                    {{ $fmtInt($visit_ucs_herb ?? 0) }}
-                  </div>
-                </div>
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">Claim</div>
-                  <div class="fw-bold" style="font-size:1.5rem;">
-                    {{ $fmtInt($visit_ucs_herb_claim ?? 0) }}
-                  </div>
-                </div>
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">ค่ารักษา</div>
-                  <div class="fw-bold text-success" style="font-size:1.5rem;">
-                    {{ $fmtMoney($inc_herb ?? 0) }}
-                  </div>
-                </div>
-                <div class="vr d-none d-sm-block"></div>
-                <div class="text-end">
-                  <div class="small text-secondary text-center">เรียกเก็บ</div>
-                  <div class="fw-bold text-warning" style="font-size:1.5rem;">
-                    {{ $fmtMoney($inc_herb_claim ?? 0) }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </a>
-        </div>   
-        {{-- Modal แสดงรายละเอียด รพ. (โทนน้ำเงินพาสเทลเข้ม / modal-lg) --}}
-        <div class="modal fade" id="HerbDetailModal" tabindex="-1" aria-labelledby="hospitalDetailLabel" aria-hidden="true">
-          <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-3" style="background-color:#f5f8fc;">
-
-              <!-- Header -->
-              <div class="modal-header text-white rounded-top-3"
-                  style="background: linear-gradient(135deg, #2f6fb6, #4b8edc);">
-                <h5 class="modal-title fw-bold" id="hospitalDetailLabel">
-                  <i class="bi bi-capsule me-2"></i> UC - สมุนไพร 32 รายการ
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-              </div>
-
-              <!-- Body -->
-              <div class="modal-body py-3">
-                <div class="d-flex justify-content-end mb-2" id="btn-modal-herb"></div>
-                <div class="table-responsive">
-                <table id="tableModalHerb" class="table table-hover align-middle shadow-sm rounded-3 overflow-hidden mb-0"
-                      style="background-color: #ffffff; border-radius: 0.75rem;">
-                  <thead style="background-color:#d9e8fb;">
-                    <tr class="text-center text-primary fw-semibold">
-                      <th>รหัส</th>
-                      <th>ชื่อโรงพยาบาล</th>
-                      <th>Visit</th>
-                      <th>Claim</th>
-                      <th>ค่ารักษา</th>
-                      <th>เรียกเก็บ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @foreach($hospitalSummary as $h)
-                      <tr>
-                        <td align="right" class="text-secondary">{{ $h->hospcode }}</td>
-                        <td>
-                          <span class="fw-semibold text-dark">{{ $h->hospname }}</span><br>
-                          <small class="text-muted">
-                            {{ $h->last_updated_at ? \Carbon\Carbon::parse($h->last_updated_at)->locale('th')->isoFormat('D MMM YYYY H:mm') . ' น.' : 'ยังไม่มีข้อมูลส่ง' }}
-                          </small>
-                        </td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_ucs_herb) }}</td>
-                        <td align="right" class="text-primary">{{ number_format($h->visit_ucs_herb_claim) }}</td>
-                        <td align="right" class="fw-bold text-success">{{ number_format($h->inc_herb,2) }}</td>
-                        <td align="right" class="fw-bold text-warning">{{ number_format($h->inc_herb_claim,2) }}</td>
-                      </tr>
-                    @endforeach
-                  </tbody>
-                </table>
-                </div>
-              </div>
-
-              <!-- Footer -->
-              <div class="modal-footer" style="background-color:#eef4fb;">
-                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm"
-                        style="background-color:#3e7cc1; border-color:#3e7cc1;"
-                        data-bs-dismiss="modal">
-                  ปิด
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      {{------------------------------------------------------------------------------------------------------------}}
-
       </div>
-    </div>  
-  </section>
-  <hr>
-
-  {{-- เลือกปีงบประมาณ ----------------------------------------------------------------------------------------------------------}}
-  <section id="summary" class="pb-2">
-      <div class="container-fluid">
-        <form method="POST" action="{{ url('web/claim') }}" enctype="multipart/form-data">
-        @csrf
-          <div class="row g-4 align-items-center">
-            <div class="col-lg-9">          
-              <h6 class="text-success mb-2"><strong></strong></h6>          
-            </div>
-            {{-- ขวาสุด: select + ปุ่ม ติดกันและชิดขวา --}}
-            <div class="col-lg-3 d-flex justify-content-lg-end">
-              <div class="d-flex align-items-center gap-2">
-                <select class="form-select" name="budget_year">
-                  @foreach ($budget_year_select as $row)
-                    <option value="{{ $row->LEAVE_YEAR_ID }}"
-                      {{ (int)$budget_year === (int)$row->LEAVE_YEAR_ID ? 'selected' : '' }}>
-                      {{ $row->LEAVE_YEAR_NAME }}
-                    </option>
-                  @endforeach
-                </select>
-                <button type="submit" class="btn btn-primary">{{ __('ค้นหา') }}</button>
-              </div>
-            </div>
-          </div>
-        </form>
-      </div>
-  </section>
-
-  {{-- ข้อมูลบริการ----------------------------------------------------------------------------------------------------------}}
-  <section id="hospital" class="pb-2">
-    <div class="container-fluid">
-    
-      <!-- NAV PILLS -->
-      <ul class="nav nav-pills overflow-auto flex-nowrap pb-1" id="hospPills" role="tablist">
-        <li class="nav-item me-2" role="presentation">
-          <button class="nav-link active" id="tab-10985" data-bs-toggle="pill" data-bs-target="#pane-10985" type="button" role="tab" aria-controls="pane-10985" aria-selected="true">
-            <i class="fa-solid fa-hospital me-1"></i> รพ.ชานุมาน
+      <div class="col-lg-6 d-flex flex-wrap justify-content-lg-end align-items-center gap-3">
+        <div class="claim-mode-switch" role="tablist" aria-label="ประเภทบริการ Claim">
+          <button type="button" class="claim-mode-btn {{ $activeTab === 'opd' ? 'active' : '' }}" data-claim-tab="opd">
+            <i class="fa-solid fa-stethoscope me-1"></i>ผู้ป่วยนอก (OPD)
           </button>
-        </li>
-        <li class="nav-item me-2" role="presentation">
-          <button class="nav-link" id="tab-10986" data-bs-toggle="pill" data-bs-target="#pane-10986" type="button" role="tab" aria-controls="pane-10986" aria-selected="false">
-            <i class="fa-solid fa-hospital me-1"></i> รพ.ปทุมราชวงศา
+          <button type="button" class="claim-mode-btn {{ $activeTab === 'ipd' ? 'active' : '' }}" data-claim-tab="ipd">
+            <i class="fa-solid fa-bed-pulse me-1"></i>ผู้ป่วยใน (IPD)
           </button>
-        </li>
-        <li class="nav-item me-2" role="presentation">
-          <button class="nav-link" id="tab-10987" data-bs-toggle="pill" data-bs-target="#pane-10987" type="button" role="tab" aria-controls="pane-10987" aria-selected="false">
-            <i class="fa-solid fa-hospital me-1"></i> รพ.พนา
-          </button>
-        </li>
-        <li class="nav-item me-2" role="presentation">
-          <button class="nav-link" id="tab-10988" data-bs-toggle="pill" data-bs-target="#pane-10988" type="button" role="tab" aria-controls="pane-10988" aria-selected="false">
-            <i class="fa-solid fa-hospital me-1"></i> รพ.เสนางคนิคม
-          </button>
-        </li>
-        <li class="nav-item me-2" role="presentation">
-          <button class="nav-link" id="tab-10989" data-bs-toggle="pill" data-bs-target="#pane-10989" type="button" role="tab" aria-controls="pane-10989" aria-selected="false">
-            <i class="fa-solid fa-hospital me-1"></i> รพ.หัวตะพาน
-          </button>
-        </li>
-        <li class="nav-item me-2" role="presentation">
-          <button class="nav-link" id="tab-10990" data-bs-toggle="pill" data-bs-target="#pane-10990" type="button" role="tab" aria-controls="pane-10990" aria-selected="false">
-            <i class="fa-solid fa-hospital me-1"></i> รพ.ลืออำนาจ
-          </button>
-        </li>
-        <li class="nav-item me-2" role="presentation">
-          <button class="nav-link" id="tab-10703" data-bs-toggle="pill" data-bs-target="#pane-10703" type="button" role="tab" aria-controls="pane-10703" aria-selected="false">
-            <i class="fa-solid fa-hospital-user me-1"></i> รพ.อำนาจเจริญ
-          </button>
-        </li>
-      </ul>
-
-      <!-- TAB PANES -->
-      <div class="tab-content mt-3" id="hospPillsContent">
-
-        <!-- 10985 -->
-        <div class="tab-pane fade show active" id="pane-10985" role="tabpanel" aria-labelledby="tab-10985" tabindex="0">
-          <div class="glass p-3">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-nowrap">
-              <h6 class="fw-bold m-0 text-truncate text-10985"><i class="fa-solid fa-hospital-user text-10985 me-2"></i>[10985] ข้อมูลจัดเก็บรายได้ โรงพยาบาลชานุมาน ปีงบประมาณ {{$budget_year}}</h6>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-3">
-                <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update {{$update_at10985}}</span>
-              </div>
-            </div>
-            
-            <!-- 3 Charts Side-by-Side -->
-            <div class="row g-3 mb-4 mt-2">
-              <div class="col-lg-4">
-                <div class="card card-chart-ppfs border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>PP Fee Schedule</h6>
-                  <div id="chart_10985_ppfs" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-cr border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - บริการเฉพาะ CR</h6>
-                  <div id="chart_10985_cr" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-herb border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - สมุนไพร 32 รายการ</h6>
-                  <div id="chart_10985_herb" style="min-height: 220px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-end mb-2">
-              <div id="btn-10985"></div>
-            </div>
-            <div class="table-responsive">
-              <table id="table10985" class="table custom-table table-hover align-middle my-3" width ="100%">
-                <thead>
-                  <tr>
-                    <th class="th-grey" rowspan="2" width ="4%">เดือน</th>                   
-                    <th class="th-blue" colspan="5">PP Fee Schedule</th> 
-                    <th class="th-green" colspan="5">UCS - บริการเฉพาะ (CR)</th>
-                    <th class="th-orange" colspan="5">UCS - สมุนไพร 32 รายการ</th>  
-                  </tr>    
-                  <tr> 
-                    <th class="th-blue">Visit</th>
-                    <th class="th-blue">Claim</th>
-                    <th class="th-blue">ค่าบริการ</th>                    
-                    <th class="th-blue">เรียกเก็บ</th>
-                    <th class="th-blue">ชดเชย</th>   
-                    <th class="th-green">Visit</th>
-                    <th class="th-green">Claim</th>
-                    <th class="th-green">ค่าบริการ</th>                    
-                    <th class="th-green">เรียกเก็บ</th>
-                    <th class="th-green">ชดเชย</th>   
-                    <th class="th-orange">Visit</th>
-                    <th class="th-orange">Claim</th>
-                    <th class="th-orange">ค่าบริการ</th>                    
-                    <th class="th-orange">เรียกเก็บ</th>
-                    <th class="th-orange">ชดเชย</th>                    
-                  </tr>    
-                </thead>           
-                <tbody>
-                  @foreach($total_10985 as $row) 
-                  <tr>
-                    <td align="center" width ="4%">{{ $row->month }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs) }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_ppfs_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs_receive,2) }}</td>  
-                    <td align="right">{{ number_format($row->visit_ucs_cr) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_cr_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_uccr_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr_receive,2) }}</td> 
-                    <td align="right">{{ number_format($row->visit_ucs_herb) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_herb_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_herb_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb_receive,2) }}</td>                     
-                  </tr>             
-                  @endforeach    
-                </tbody>
-                <tfoot>
-                  <tr class="tr-total">
-                    <td align="right"><strong>รวม</strong></td>
-                    <td align="right">{{number_format($total_10985->sum('visit_ppfs'))}}</td>
-                    <td align="right">{{number_format($total_10985->sum('visit_ppfs_claim'))}}</td>
-                    <td align="right">{{number_format($total_10985->sum('inc_ppfs'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10985->sum('inc_ppfs_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10985->sum('inc_ppfs_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10985->sum('visit_ucs_cr'))}}</td>
-                    <td align="right">{{number_format($total_10985->sum('visit_ucs_cr_claim'))}}</td>
-                    <td align="right">{{number_format($total_10985->sum('inc_uccr'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10985->sum('inc_uccr_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10985->sum('inc_uccr_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10985->sum('visit_ucs_herb'))}}</td>
-                    <td align="right">{{number_format($total_10985->sum('visit_ucs_herb_claim'))}}</td>
-                    <td align="right">{{number_format($total_10985->sum('inc_herb'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10985->sum('inc_herb_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10985->sum('inc_herb_receive'),2)}}</td>
-                  </tr>   
-                </tfoot>
-              </table>
-            </div>
-          </div>                   
-        <!-- END 10985 -->
         </div>
-
-        <!-- 10986 -->
-        <div class="tab-pane fade" id="pane-10986" role="tabpanel" aria-labelledby="tab-10986" tabindex="0">
-          <div class="glass p-3">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-nowrap">
-              <h6 class="fw-bold m-0 text-truncate text-10986"><i class="fa-solid fa-hospital-user text-10986 me-2"></i>[10986] ข้อมูลจัดเก็บรายได้ โรงพยาบาลปทุมราชวงศา ปีงบประมาณ {{$budget_year}}</h6>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-3">
-                <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update {{$update_at10986}}</span>
-              </div>
-            </div>
-
-            <!-- 3 Charts Side-by-Side -->
-            <div class="row g-3 mb-4 mt-2">
-              <div class="col-lg-4">
-                <div class="card card-chart-ppfs border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>PP Fee Schedule</h6>
-                  <div id="chart_10986_ppfs" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-cr border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - บริการเฉพาะ CR</h6>
-                  <div id="chart_10986_cr" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-herb border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - สมุนไพร 32 รายการ</h6>
-                  <div id="chart_10986_herb" style="min-height: 220px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-end mb-2">
-              <div id="btn-10986"></div>
-            </div>
-            <div class="table-responsive">
-              <table id="table10986" class="table custom-table table-hover align-middle my-3" width ="100%">
-                <thead>
-                  <tr>
-                    <th class="th-grey" rowspan="2" width ="4%">เดือน</th>                   
-                    <th class="th-blue" colspan="5">PP Fee Schedule</th> 
-                    <th class="th-green" colspan="5">UCS - บริการเฉพาะ (CR)</th>
-                    <th class="th-orange" colspan="5">UCS - สมุนไพร 32 รายการ</th>  
-                  </tr>    
-                  <tr> 
-                    <th class="th-blue">Visit</th>
-                    <th class="th-blue">Claim</th>
-                    <th class="th-blue">ค่าบริการ</th>                    
-                    <th class="th-blue">เรียกเก็บ</th>
-                    <th class="th-blue">ชดเชย</th>   
-                    <th class="th-green">Visit</th>
-                    <th class="th-green">Claim</th>
-                    <th class="th-green">ค่าบริการ</th>                    
-                    <th class="th-green">เรียกเก็บ</th>
-                    <th class="th-green">ชดเชย</th>   
-                    <th class="th-orange">Visit</th>
-                    <th class="th-orange">Claim</th>
-                    <th class="th-orange">ค่าบริการ</th>                    
-                    <th class="th-orange">เรียกเก็บ</th>
-                    <th class="th-orange">ชดเชย</th>                    
-                  </tr>    
-                </thead>           
-                <tbody>
-                  @foreach($total_10986 as $row) 
-                  <tr>
-                    <td align="center" width ="4%">{{ $row->month }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs) }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_ppfs_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs_receive,2) }}</td>  
-                    <td align="right">{{ number_format($row->visit_ucs_cr) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_cr_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_uccr_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr_receive,2) }}</td> 
-                    <td align="right">{{ number_format($row->visit_ucs_herb) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_herb_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_herb_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb_receive,2) }}</td>                     
-                  </tr>             
-                  @endforeach    
-                </tbody>
-                <tfoot>
-                  <tr class="tr-total">
-                    <td align="right"><strong>รวม</strong></td>
-                    <td align="right">{{number_format($total_10986->sum('visit_ppfs'))}}</td>
-                    <td align="right">{{number_format($total_10986->sum('visit_ppfs_claim'))}}</td>
-                    <td align="right">{{number_format($total_10986->sum('inc_ppfs'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10986->sum('inc_ppfs_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10986->sum('inc_ppfs_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10986->sum('visit_ucs_cr'))}}</td>
-                    <td align="right">{{number_format($total_10986->sum('visit_ucs_cr_claim'))}}</td>
-                    <td align="right">{{number_format($total_10986->sum('inc_uccr'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10986->sum('inc_uccr_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10986->sum('inc_uccr_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10986->sum('visit_ucs_herb'))}}</td>
-                    <td align="right">{{number_format($total_10986->sum('visit_ucs_herb_claim'))}}</td>
-                    <td align="right">{{number_format($total_10986->sum('inc_herb'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10986->sum('inc_herb_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10986->sum('inc_herb_receive'),2)}}</td>
-                  </tr>   
-                </tfoot>
-              </table>
-            </div>
-          </div> 
-        <!-- END 10986 -->         
-        </div>
-
-        <!-- 10987 -->
-        <div class="tab-pane fade" id="pane-10987" role="tabpanel" aria-labelledby="tab-10987" tabindex="0">
-          <div class="glass p-3">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-nowrap">
-              <h6 class="fw-bold m-0 text-truncate text-10987"><i class="fa-solid fa-hospital-user text-10987 me-2"></i>[10987] ข้อมูลจัดเก็บรายได้ โรงพยาบาลพนา ปีงบประมาณ {{$budget_year}}</h6>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-3">
-                <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update {{$update_at10987}}</span>
-              </div>
-            </div>
-
-            <!-- 3 Charts Side-by-Side -->
-            <div class="row g-3 mb-4 mt-2">
-              <div class="col-lg-4">
-                <div class="card card-chart-ppfs border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>PP Fee Schedule</h6>
-                  <div id="chart_10987_ppfs" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-cr border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - บริการเฉพาะ CR</h6>
-                  <div id="chart_10987_cr" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-herb border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - สมุนไพร 32 รายการ</h6>
-                  <div id="chart_10987_herb" style="min-height: 220px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-end mb-2">
-              <div id="btn-10987"></div>
-            </div>
-            <div class="table-responsive">
-              <table id="table10987" class="table custom-table table-hover align-middle my-3" width ="100%">
-                <thead>
-                  <tr>
-                    <th class="th-grey" rowspan="2" width ="4%">เดือน</th>                   
-                    <th class="th-blue" colspan="5">PP Fee Schedule</th> 
-                    <th class="th-green" colspan="5">UCS - บริการเฉพาะ (CR)</th>
-                    <th class="th-orange" colspan="5">UCS - สมุนไพร 32 รายการ</th>  
-                  </tr>    
-                  <tr> 
-                    <th class="th-blue">Visit</th>
-                    <th class="th-blue">Claim</th>
-                    <th class="th-blue">ค่าบริการ</th>                    
-                    <th class="th-blue">เรียกเก็บ</th>
-                    <th class="th-blue">ชดเชย</th>   
-                    <th class="th-green">Visit</th>
-                    <th class="th-green">Claim</th>
-                    <th class="th-green">ค่าบริการ</th>                    
-                    <th class="th-green">เรียกเก็บ</th>
-                    <th class="th-green">ชดเชย</th>   
-                    <th class="th-orange">Visit</th>
-                    <th class="th-orange">Claim</th>
-                    <th class="th-orange">ค่าบริการ</th>                    
-                    <th class="th-orange">เรียกเก็บ</th>
-                    <th class="th-orange">ชดเชย</th>                    
-                  </tr>    
-                </thead>           
-                <tbody>
-                  @foreach($total_10987 as $row) 
-                  <tr>
-                    <td align="center" width ="4%">{{ $row->month }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs) }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_ppfs_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs_receive,2) }}</td>  
-                    <td align="right">{{ number_format($row->visit_ucs_cr) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_cr_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_uccr_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr_receive,2) }}</td> 
-                    <td align="right">{{ number_format($row->visit_ucs_herb) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_herb_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_herb_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb_receive,2) }}</td>                     
-                  </tr>             
-                  @endforeach    
-                </tbody>
-                <tfoot>
-                  <tr class="tr-total">
-                    <td align="right"><strong>รวม</strong></td>
-                    <td align="right">{{number_format($total_10987->sum('visit_ppfs'))}}</td>
-                    <td align="right">{{number_format($total_10987->sum('visit_ppfs_claim'))}}</td>
-                    <td align="right">{{number_format($total_10987->sum('inc_ppfs'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10987->sum('inc_ppfs_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10987->sum('inc_ppfs_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10987->sum('visit_ucs_cr'))}}</td>
-                    <td align="right">{{number_format($total_10987->sum('visit_ucs_cr_claim'))}}</td>
-                    <td align="right">{{number_format($total_10987->sum('inc_uccr'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10987->sum('inc_uccr_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10987->sum('inc_uccr_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10987->sum('visit_ucs_herb'))}}</td>
-                    <td align="right">{{number_format($total_10987->sum('visit_ucs_herb_claim'))}}</td>
-                    <td align="right">{{number_format($total_10987->sum('inc_herb'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10987->sum('inc_herb_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10987->sum('inc_herb_receive'),2)}}</td>
-                  </tr>   
-                </tfoot>
-              </table>
-            </div>
-          </div> 
-        </div>
-        <!-- 10988 -->
-        <div class="tab-pane fade" id="pane-10988" role="tabpanel" aria-labelledby="tab-10988" tabindex="0">
-          <div class="glass p-3">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-nowrap">
-              <h6 class="fw-bold m-0 text-truncate text-10988"><i class="fa-solid fa-hospital-user text-10988 me-2"></i>[10988] ข้อมูลจัดเก็บรายได้ โรงพยาบาลเสนางคนิคม ปีงบประมาณ {{$budget_year}}</h6>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-3">
-                <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update {{$update_at10988}}</span>
-              </div>
-            </div>
-
-            <!-- 3 Charts Side-by-Side -->
-            <div class="row g-3 mb-4 mt-2">
-              <div class="col-lg-4">
-                <div class="card card-chart-ppfs border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>PP Fee Schedule</h6>
-                  <div id="chart_10988_ppfs" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-cr border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - บริการเฉพาะ CR</h6>
-                  <div id="chart_10988_cr" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-herb border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - สมุนไพร 32 รายการ</h6>
-                  <div id="chart_10988_herb" style="min-height: 220px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-end mb-2">
-              <div id="btn-10988"></div>
-            </div>
-            <div class="table-responsive">
-              <table id="table10988" class="table custom-table table-hover align-middle my-3" width ="100%">
-                <thead>
-                  <tr>
-                    <th class="th-grey" rowspan="2" width ="4%">เดือน</th>                   
-                    <th class="th-blue" colspan="5">PP Fee Schedule</th> 
-                    <th class="th-green" colspan="5">UCS - บริการเฉพาะ (CR)</th>
-                    <th class="th-orange" colspan="5">UCS - สมุนไพร 32 รายการ</th>  
-                  </tr>    
-                  <tr> 
-                    <th class="th-blue">Visit</th>
-                    <th class="th-blue">Claim</th>
-                    <th class="th-blue">ค่าบริการ</th>                    
-                    <th class="th-blue">เรียกเก็บ</th>
-                    <th class="th-blue">ชดเชย</th>   
-                    <th class="th-green">Visit</th>
-                    <th class="th-green">Claim</th>
-                    <th class="th-green">ค่าบริการ</th>                    
-                    <th class="th-green">เรียกเก็บ</th>
-                    <th class="th-green">ชดเชย</th>   
-                    <th class="th-orange">Visit</th>
-                    <th class="th-orange">Claim</th>
-                    <th class="th-orange">ค่าบริการ</th>                    
-                    <th class="th-orange">เรียกเก็บ</th>
-                    <th class="th-orange">ชดเชย</th>                    
-                  </tr>    
-                </thead>           
-                <tbody>
-                  @foreach($total_10988 as $row) 
-                  <tr>
-                    <td align="center" width ="4%">{{ $row->month }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs) }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_ppfs_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs_receive,2) }}</td>  
-                    <td align="right">{{ number_format($row->visit_ucs_cr) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_cr_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_uccr_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr_receive,2) }}</td> 
-                    <td align="right">{{ number_format($row->visit_ucs_herb) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_herb_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_herb_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb_receive,2) }}</td>                     
-                  </tr>             
-                  @endforeach    
-                </tbody>
-                <tfoot>
-                  <tr class="tr-total">
-                    <td align="right"><strong>รวม</strong></td>
-                    <td align="right">{{number_format($total_10988->sum('visit_ppfs'))}}</td>
-                    <td align="right">{{number_format($total_10988->sum('visit_ppfs_claim'))}}</td>
-                    <td align="right">{{number_format($total_10988->sum('inc_ppfs'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10988->sum('inc_ppfs_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10988->sum('inc_ppfs_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10988->sum('visit_ucs_cr'))}}</td>
-                    <td align="right">{{number_format($total_10988->sum('visit_ucs_cr_claim'))}}</td>
-                    <td align="right">{{number_format($total_10988->sum('inc_uccr'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10988->sum('inc_uccr_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10988->sum('inc_uccr_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10988->sum('visit_ucs_herb'))}}</td>
-                    <td align="right">{{number_format($total_10988->sum('visit_ucs_herb_claim'))}}</td>
-                    <td align="right">{{number_format($total_10988->sum('inc_herb'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10988->sum('inc_herb_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10988->sum('inc_herb_receive'),2)}}</td>
-                  </tr>   
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        <!-- END 10988 -->                
-        </div>
-
-        <!-- 10989 -->
-        <div class="tab-pane fade" id="pane-10989" role="tabpanel" aria-labelledby="tab-10989" tabindex="0">
-          <div class="glass p-3">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-nowrap">
-              <h6 class="fw-bold m-0 text-truncate text-10989"><i class="fa-solid fa-hospital-user text-10989 me-2"></i>[10989] ข้อมูลจัดเก็บรายได้ โรงพยาบาลหัวตะพาน ปีงบประมาณ {{$budget_year}}</h6>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-3">
-                <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update {{$update_at10989}}</span>
-              </div>
-            </div>
-
-            <!-- 3 Charts Side-by-Side -->
-            <div class="row g-3 mb-4 mt-2">
-              <div class="col-lg-4">
-                <div class="card card-chart-ppfs border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>PP Fee Schedule</h6>
-                  <div id="chart_10989_ppfs" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-cr border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - บริการเฉพาะ CR</h6>
-                  <div id="chart_10989_cr" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-herb border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - สมุนไพร 32 รายการ</h6>
-                  <div id="chart_10989_herb" style="min-height: 220px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-end mb-2">
-              <div id="btn-10989"></div>
-            </div>
-            <div class="table-responsive">
-              <table id="table10989" class="table custom-table table-hover align-middle my-3" width ="100%">
-                <thead>
-                  <tr>
-                    <th class="th-grey" rowspan="2" width ="4%">เดือน</th>                   
-                    <th class="th-blue" colspan="5">PP Fee Schedule</th> 
-                    <th class="th-green" colspan="5">UCS - บริการเฉพาะ (CR)</th>
-                    <th class="th-orange" colspan="5">UCS - สมุนไพร 32 รายการ</th>  
-                  </tr>    
-                  <tr> 
-                    <th class="th-blue">Visit</th>
-                    <th class="th-blue">Claim</th>
-                    <th class="th-blue">ค่าบริการ</th>                    
-                    <th class="th-blue">เรียกเก็บ</th>
-                    <th class="th-blue">ชดเชย</th>   
-                    <th class="th-green">Visit</th>
-                    <th class="th-green">Claim</th>
-                    <th class="th-green">ค่าบริการ</th>                    
-                    <th class="th-green">เรียกเก็บ</th>
-                    <th class="th-green">ชดเชย</th>   
-                    <th class="th-orange">Visit</th>
-                    <th class="th-orange">Claim</th>
-                    <th class="th-orange">ค่าบริการ</th>                    
-                    <th class="th-orange">เรียกเก็บ</th>
-                    <th class="th-orange">ชดเชย</th>                    
-                  </tr>    
-                </thead>           
-                <tbody>
-                  @foreach($total_10989 as $row) 
-                  <tr>
-                    <td align="center" width ="4%">{{ $row->month }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs) }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_ppfs_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs_receive,2) }}</td>  
-                    <td align="right">{{ number_format($row->visit_ucs_cr) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_cr_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_uccr_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr_receive,2) }}</td> 
-                    <td align="right">{{ number_format($row->visit_ucs_herb) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_herb_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_herb_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb_receive,2) }}</td>                     
-                  </tr>             
-                  @endforeach    
-                </tbody>
-                <tfoot>
-                  <tr class="tr-total">
-                    <td align="right"><strong>รวม</strong></td>
-                    <td align="right">{{number_format($total_10989->sum('visit_ppfs'))}}</td>
-                    <td align="right">{{number_format($total_10989->sum('visit_ppfs_claim'))}}</td>
-                    <td align="right">{{number_format($total_10989->sum('inc_ppfs'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10989->sum('inc_ppfs_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10989->sum('inc_ppfs_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10989->sum('visit_ucs_cr'))}}</td>
-                    <td align="right">{{number_format($total_10989->sum('visit_ucs_cr_claim'))}}</td>
-                    <td align="right">{{number_format($total_10989->sum('inc_uccr'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10989->sum('inc_uccr_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10989->sum('inc_uccr_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10989->sum('visit_ucs_herb'))}}</td>
-                    <td align="right">{{number_format($total_10989->sum('visit_ucs_herb_claim'))}}</td>
-                    <td align="right">{{number_format($total_10989->sum('inc_herb'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10989->sum('inc_herb_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10989->sum('inc_herb_receive'),2)}}</td>
-                  </tr>   
-                </tfoot>
-              </table>
-            </div>
-          </div> 
-        <!-- END 10989 -->          
-        </div>
-
-        <!-- 10990 -->
-        <div class="tab-pane fade" id="pane-10990" role="tabpanel" aria-labelledby="tab-10990" tabindex="0">
-          <div class="glass p-3">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-nowrap">
-              <h6 class="fw-bold m-0 text-truncate text-10990"><i class="fa-solid fa-hospital-user text-10990 me-2"></i>[10990] ข้อมูลจัดเก็บรายได้ โรงพยาบาลลืออำนาจ ปีงบประมาณ {{$budget_year}}</h6>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-3">
-                <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update {{$update_at10990}}</span>
-              </div>
-            </div>
-
-            <!-- 3 Charts Side-by-Side -->
-            <div class="row g-3 mb-4 mt-2">
-              <div class="col-lg-4">
-                <div class="card card-chart-ppfs border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>PP Fee Schedule</h6>
-                  <div id="chart_10990_ppfs" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-cr border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - บริการเฉพาะ CR</h6>
-                  <div id="chart_10990_cr" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-herb border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - สมุนไพร 32 รายการ</h6>
-                  <div id="chart_10990_herb" style="min-height: 220px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-end mb-2">
-              <div id="btn-10990"></div>
-            </div>
-            <div class="table-responsive">
-              <table id="table10990" class="table custom-table table-hover align-middle my-3" width ="100%">
-                <thead>
-                  <tr>
-                    <th class="th-grey" rowspan="2" width ="4%">เดือน</th>                   
-                    <th class="th-blue" colspan="5">PP Fee Schedule</th> 
-                    <th class="th-green" colspan="5">UCS - บริการเฉพาะ (CR)</th>
-                    <th class="th-orange" colspan="5">UCS - สมุนไพร 32 รายการ</th>  
-                  </tr>    
-                  <tr> 
-                    <th class="th-blue">Visit</th>
-                    <th class="th-blue">Claim</th>
-                    <th class="th-blue">ค่าบริการ</th>                    
-                    <th class="th-blue">เรียกเก็บ</th>
-                    <th class="th-blue">ชดเชย</th>   
-                    <th class="th-green">Visit</th>
-                    <th class="th-green">Claim</th>
-                    <th class="th-green">ค่าบริการ</th>                    
-                    <th class="th-green">เรียกเก็บ</th>
-                    <th class="th-green">ชดเชย</th>   
-                    <th class="th-orange">Visit</th>
-                    <th class="th-orange">Claim</th>
-                    <th class="th-orange">ค่าบริการ</th>                    
-                    <th class="th-orange">เรียกเก็บ</th>
-                    <th class="th-orange">ชดเชย</th>                    
-                  </tr>    
-                </thead>           
-                <tbody>
-                  @foreach($total_10990 as $row) 
-                  <tr>
-                    <td align="center" width ="4%">{{ $row->month }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs) }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_ppfs_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs_receive,2) }}</td>  
-                    <td align="right">{{ number_format($row->visit_ucs_cr) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_cr_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_uccr_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr_receive,2) }}</td> 
-                    <td align="right">{{ number_format($row->visit_ucs_herb) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_herb_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_herb_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb_receive,2) }}</td>                     
-                  </tr>             
-                  @endforeach    
-                </tbody>
-                <tfoot>
-                  <tr class="tr-total">
-                    <td align="right"><strong>รวม</strong></td>
-                    <td align="right">{{number_format($total_10990->sum('visit_ppfs'))}}</td>
-                    <td align="right">{{number_format($total_10990->sum('visit_ppfs_claim'))}}</td>
-                    <td align="right">{{number_format($total_10990->sum('inc_ppfs'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10990->sum('inc_ppfs_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10990->sum('inc_ppfs_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10990->sum('visit_ucs_cr'))}}</td>
-                    <td align="right">{{number_format($total_10990->sum('visit_ucs_cr_claim'))}}</td>
-                    <td align="right">{{number_format($total_10990->sum('inc_uccr'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10990->sum('inc_uccr_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10990->sum('inc_uccr_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10990->sum('visit_ucs_herb'))}}</td>
-                    <td align="right">{{number_format($total_10990->sum('visit_ucs_herb_claim'))}}</td>
-                    <td align="right">{{number_format($total_10990->sum('inc_herb'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10990->sum('inc_herb_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10990->sum('inc_herb_receive'),2)}}</td>
-                  </tr>   
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        <!-- END 10990 --> 
-        </div>
-
-        <!-- 10703  -->
-        <div class="tab-pane fade" id="pane-10703" role="tabpanel" aria-labelledby="tab-10703" tabindex="0">
-          <div class="glass p-3">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-nowrap">
-              <h6 class="fw-bold m-0 text-truncate text-10703"><i class="fa-solid fa-hospital-user text-10703 me-2"></i>[10703] ข้อมูลจัดเก็บรายได้ โรงพยาบาลอำนาจเจริญ ปีงบประมาณ {{$budget_year}}</h6>
-              <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-3">
-                <span class="text-secondary small bg-white px-3 py-1 rounded-pill border border-light">Update {{$update_at10703}}</span>
-              </div>
-            </div>
-
-            <!-- 3 Charts Side-by-Side -->
-            <div class="row g-3 mb-4 mt-2">
-              <div class="col-lg-4">
-                <div class="card card-chart-ppfs border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>PP Fee Schedule</h6>
-                  <div id="chart_10703_ppfs" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-cr border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - บริการเฉพาะ CR</h6>
-                  <div id="chart_10703_cr" style="min-height: 220px;"></div>
-                </div>
-              </div>
-              <div class="col-lg-4">
-                <div class="card card-chart-herb border-0 shadow-sm rounded-4 h-100 p-2" style="background: rgba(255, 255, 255, 0.75); backdrop-filter: blur(8px);">
-                  <h6 class="fw-bold text-center mb-2 small"><i class="fa-solid fa-chart-line me-1"></i>UCS - สมุนไพร 32 รายการ</h6>
-                  <div id="chart_10703_herb" style="min-height: 220px;"></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-end mb-2">
-              <div id="btn-10703"></div>
-            </div>
-            <div class="table-responsive">
-              <table id="table10703" class="table custom-table table-hover align-middle my-3" width ="100%">
-                <thead>
-                  <tr>
-                    <th class="th-grey" rowspan="2" width ="4%">เดือน</th>                   
-                    <th class="th-blue" colspan="5">PP Fee Schedule</th> 
-                    <th class="th-green" colspan="5">UCS - บริการเฉพาะ (CR)</th>
-                    <th class="th-orange" colspan="5">UCS - สมุนไพร 32 รายการ</th>  
-                  </tr>    
-                  <tr> 
-                    <th class="th-blue">Visit</th>
-                    <th class="th-blue">Claim</th>
-                    <th class="th-blue">ค่าบริการ</th>                    
-                    <th class="th-blue">เรียกเก็บ</th>
-                    <th class="th-blue">ชดเชย</th>   
-                    <th class="th-green">Visit</th>
-                    <th class="th-green">Claim</th>
-                    <th class="th-green">ค่าบริการ</th>                    
-                    <th class="th-green">เรียกเก็บ</th>
-                    <th class="th-green">ชดเชย</th>   
-                    <th class="th-orange">Visit</th>
-                    <th class="th-orange">Claim</th>
-                    <th class="th-orange">ค่าบริการ</th>                    
-                    <th class="th-orange">เรียกเก็บ</th>
-                    <th class="th-orange">ชดเชย</th>                    
-                  </tr>    
-                </thead>           
-                <tbody>
-                  @foreach($total_10703 as $row) 
-                  <tr>
-                    <td align="center" width ="4%">{{ $row->month }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs) }}</td>
-                    <td align="right">{{ number_format($row->visit_ppfs_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_ppfs_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_ppfs_receive,2) }}</td>  
-                    <td align="right">{{ number_format($row->visit_ucs_cr) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_cr_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_uccr_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_uccr_receive,2) }}</td> 
-                    <td align="right">{{ number_format($row->visit_ucs_herb) }}</td>
-                    <td align="right">{{ number_format($row->visit_ucs_herb_claim) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb,2) }}</td>                    
-                    <td align="right">{{ number_format($row->inc_herb_claim,2) }}</td>
-                    <td align="right">{{ number_format($row->inc_herb_receive,2) }}</td>                     
-                  </tr>             
-                  @endforeach    
-                </tbody>
-                <tfoot>
-                  <tr class="tr-total">
-                    <td align="right"><strong>รวม</strong></td>
-                    <td align="right">{{number_format($total_10703->sum('visit_ppfs'))}}</td>
-                    <td align="right">{{number_format($total_10703->sum('visit_ppfs_claim'))}}</td>
-                    <td align="right">{{number_format($total_10703->sum('inc_ppfs'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10703->sum('inc_ppfs_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10703->sum('inc_ppfs_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10703->sum('visit_ucs_cr'))}}</td>
-                    <td align="right">{{number_format($total_10703->sum('visit_ucs_cr_claim'))}}</td>
-                    <td align="right">{{number_format($total_10703->sum('inc_uccr'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10703->sum('inc_uccr_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10703->sum('inc_uccr_receive'),2)}}</td>
-                    <td align="right">{{number_format($total_10703->sum('visit_ucs_herb'))}}</td>
-                    <td align="right">{{number_format($total_10703->sum('visit_ucs_herb_claim'))}}</td>
-                    <td align="right">{{number_format($total_10703->sum('inc_herb'),2)}}</td>                    
-                    <td align="right">{{number_format($total_10703->sum('inc_herb_claim'),2)}}</td>
-                    <td align="right">{{number_format($total_10703->sum('inc_herb_receive'),2)}}</td>
-                  </tr>   
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        <!-- END 10703 --> 
-        </div>
-
+        <span class="text-secondary small">
+          อัปเดตล่าสุด:
+          @if($latestClaim)
+            {{ \Carbon\Carbon::parse($latestClaim)->locale('th')->isoFormat('D MMM YYYY เวลา H:mm') }} น.
+          @else
+            ยังไม่มีข้อมูล
+          @endif
+        </span>
+        <button type="button" class="btn btn-sm btn-glass-action" onclick="location.reload();">
+          <i class="bi bi-arrow-clockwise"></i> โหลดใหม่
+        </button>
       </div>
     </div>
-  </section>
+  </div>
+</header>
 
-<!-- แจังเตือน login--------------------------------------------------------------------------------------------------- -->
-   @if($errors->any())
-    <script>
-        Swal.fire({
-            icon: 'error',
-            title: 'ผิดพลาด',
-            text: '{{ $errors->first() }}', // แสดง error แรก
-            confirmButtonText: 'ตกลง'
-        });
-    </script>
-    @endif
+<!-- MAIN ZONE -->
+<div id="claimRoot" class="zone zone-history {{ $activeTab === 'ipd' ? 'is-ipd' : '' }}">
+  <div class="zone-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="fw-bold fs-6" id="claimZoneTitle">
+      <i class="fa-solid fa-chart-column me-2"></i>สรุปการจัดเก็บรายได้ผู้ป่วยนอก (OPD) · {{ $yearName }}{{ $month ? ' เดือน' . $thaiMonthNames[$month] : '' }}
+    </div>
+    <form method="GET" action="{{ url()->current() }}" class="zone-filter">
+      <input type="hidden" name="tab" id="claimTabInput" value="{{ $activeTab }}">
+      <label>
+        <i class="bi bi-calendar3"></i>
+        <select name="budget_year" class="form-select form-select-sm" aria-label="ปีงบประมาณ">
+          @foreach ($budget_year_select as $row)
+            <option value="{{ $row->LEAVE_YEAR_ID }}" @selected((string)$row->LEAVE_YEAR_ID === (string)$budget_year)>
+              {{ $row->LEAVE_YEAR_NAME }}
+            </option>
+          @endforeach
+        </select>
+      </label>
+      <label>
+        <i class="bi bi-calendar-month"></i>
+        <select name="month" class="form-select form-select-sm" aria-label="เดือน">
+          <option value="">ทั้งปีงบ</option>
+          @foreach ($fiscalMonthOrder as $mNo)
+            <option value="{{ $mNo }}" @selected($month === $mNo)>{{ $thaiMonthNames[$mNo] }}</option>
+          @endforeach
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primary btn-sm">
+        <i class="bi bi-search me-1"></i>ค้นหา
+      </button>
+    </form>
+  </div>
 
+  <div class="container-fluid">
+    <!-- แถบเลือกหน่วยบริการแถวเดียว (ทั้งจังหวัด / 7 รพ.) -->
+    <div class="claim-scope-bar mb-3">
+      <div class="claim-scope-row" id="claimHospChips">
+        <span class="claim-scope-label">หน่วยบริการ</span>
+        <button type="button" class="claim-chip claim-chip-hosp active" data-hosp="ALL">ทั้งจังหวัด (7 รพ.)</button>
+        @foreach ($hospitals as $h)
+          <button type="button" class="claim-chip claim-chip-hosp" data-hosp="{{ $h['code'] }}">{{ $h['short'] }}</button>
+        @endforeach
+        <div class="d-flex align-items-center gap-2 ms-auto">
+          <span class="small text-secondary" id="claimActiveFilterText">ทั้งจังหวัด · ทุกกองทุน</span>
+          <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 d-none" id="claimResetFilterBtn">
+            แสดงทุกกองทุน
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- LAYER 1: 4 EXECUTIVE KPI CARDS (อัปเดตตามหน่วยบริการ + กองทุนที่เลือก) -->
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-xl-3">
+        <div class="claim-kpi-card">
+          <div class="claim-kpi-label" id="kpiCaseLabel">ส่งเคลม / ทั้งหมด (ครั้ง)</div>
+          <div class="claim-kpi-val">
+            <span id="kpiCaseClaim">0</span>
+            <span class="fs-6 fw-normal text-secondary">/ <span id="kpiCaseTotal">0</span></span>
+          </div>
+          <div class="claim-kpi-sub">
+            อัตราการส่งเคลม <strong id="kpiClaimPct" class="text-primary">0.00%</strong>
+            <span class="ipd-only-inline"> · AdjRW <strong id="kpiAdjrw">0.00</strong></span>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="claim-kpi-card">
+          <div class="claim-kpi-label">ยอดเรียกเก็บ (บาท)</div>
+          <div class="claim-kpi-val text-primary" id="kpiIncClaim">0.00</div>
+          <div class="claim-kpi-sub">
+            ค่ารักษารวม <strong id="kpiIncTotal">0.00</strong> บาท
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="claim-kpi-card">
+          <div class="claim-kpi-label">รับชดเชยจริงจาก STM (บาท)</div>
+          <div class="claim-kpi-val text-success" id="kpiIncReceive">0.00</div>
+          <div class="claim-kpi-sub">
+            อัตราชดเชย <strong id="kpiRecPct" class="text-success">0.00%</strong>
+            <span class="ipd-only-inline"> · <strong id="kpiRecPerRw">–</strong> บ./AdjRW</span>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-xl-3">
+        <div class="claim-kpi-card">
+          <div class="claim-kpi-label">ส่วนต่าง (ชดเชย − เรียกเก็บ)</div>
+          <div class="claim-kpi-val" id="kpiDiff">0.00</div>
+          <div class="claim-kpi-sub" id="kpiUpdatedNote">เทียบกับยอดที่ส่งเคลมแล้ว</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LAYER 2A: ตารางเทียบ 7 โรงพยาบาล (แสดงเมื่อเลือก "ทั้งจังหวัด") -->
+    <section class="mb-3" id="hospCompareSection">
+      <div class="claim-panel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold text-primary mb-0" id="hospCompareTitle">
+            <i class="fa-solid fa-hospital me-2"></i>เทียบการจัดเก็บรายได้รายโรงพยาบาล
+          </h6>
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3" id="exportHospCompareBtn">
+            <i class="bi bi-file-earmark-excel"></i> Excel
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle claim-table" id="hospCompareTable">
+            <thead>
+              <tr class="text-center">
+                <th class="text-start">โรงพยาบาล</th>
+                <th class="text-end" id="thHospCaseTotal">ทั้งหมด (ครั้ง)</th>
+                <th class="text-end">ส่งเคลม</th>
+                <th class="text-end">% ส่งเคลม</th>
+                <th class="text-end ipd-only">AdjRW</th>
+                <th class="text-end">ค่ารักษา (บาท)</th>
+                <th class="text-end">เรียกเก็บ (บาท)</th>
+                <th class="text-end">ชดเชยจริง (บาท)</th>
+                <th class="text-end">ส่วนต่าง (บาท)</th>
+                <th class="text-end">% ชดเชย</th>
+                <th class="text-end ipd-only">ชดเชย/AdjRW</th>
+              </tr>
+            </thead>
+            <tbody id="hospCompareBody"></tbody>
+          </table>
+        </div>
+        <div class="small text-secondary mt-1">คลิกแถวโรงพยาบาลเพื่อเจาะดูข้อมูลของโรงพยาบาลนั้นทันที</div>
+      </div>
+    </section>
+
+    <!-- LAYER 2B: ตารางสรุปแยกตามกองทุน / สิทธิ (อยู่เหนือกราฟ — คลิกกองทุนแล้วกราฟและรายเดือนด้านล่างเปลี่ยนตาม) -->
+    <section class="mb-3">
+      <div class="claim-panel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold text-primary mb-0" id="fundTableTitle">
+            <i class="fa-solid fa-layer-group me-2"></i>สรุปแยกตามกองทุน / สิทธิ
+          </h6>
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3" id="exportFundTableBtn">
+            <i class="bi bi-file-earmark-excel"></i> Excel
+          </button>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle claim-table" id="fundSummaryTable">
+            <thead>
+              <tr class="text-center">
+                <th class="text-start">กองทุน / สิทธิ</th>
+                <th class="text-end" id="thFundCaseTotal">ทั้งหมด (ครั้ง)</th>
+                <th class="text-end">ส่งเคลม</th>
+                <th class="text-end">% ส่งเคลม</th>
+                <th class="text-end ipd-only">AdjRW</th>
+                <th class="text-end">ค่ารักษา (บาท)</th>
+                <th class="text-end">เรียกเก็บ (บาท)</th>
+                <th class="text-end">ชดเชยจริง (บาท)</th>
+                <th class="text-end">ส่วนต่าง (บาท)</th>
+                <th class="text-end">% ชดเชย</th>
+                <th class="text-end ipd-only">ชดเชย/AdjRW</th>
+              </tr>
+            </thead>
+            <tbody id="fundSummaryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- LAYER 3: กราฟและตารางรายเดือน (แสดงรายละเอียดรายเดือนด้านล่างตามหน่วยบริการและกองทุนที่เลือก) -->
+    <section class="pb-2" id="hospMonthlySection">
+      <div class="claim-panel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h6 class="fw-bold text-primary mb-0" id="monthlyTitle">แนวโน้มรายเดือน</h6>
+            <div class="small text-secondary" id="monthlyUpdated">อัปเดตล่าสุด: –</div>
+          </div>
+        </div>
+
+        <div class="claim-chart-wrap mb-3">
+          <canvas id="claimMonthlyChart"></canvas>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 pt-2 border-top">
+          <h6 class="fw-bold text-primary mb-0 small"><i class="fa-solid fa-table me-2"></i>ตารางสรุปรายเดือน</h6>
+          <button type="button" class="btn btn-success btn-sm rounded-pill px-3" id="exportMonthlyBtn">
+            <i class="bi bi-file-earmark-excel"></i> Excel
+          </button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle claim-table" id="monthlyTable">
+            <thead>
+              <tr class="text-center">
+                <th class="text-start">เดือน</th>
+                <th class="text-end" id="thMonthCaseTotal">ทั้งหมด (ครั้ง)</th>
+                <th class="text-end">ส่งเคลม</th>
+                <th class="text-end">% ส่งเคลม</th>
+                <th class="text-end ipd-only">AdjRW</th>
+                <th class="text-end">ค่ารักษา (บาท)</th>
+                <th class="text-end">เรียกเก็บ (บาท)</th>
+                <th class="text-end">ชดเชยจริง (บาท)</th>
+                <th class="text-end">ส่วนต่าง (บาท)</th>
+                <th class="text-end">% ชดเชย</th>
+                <th class="text-end ipd-only">ชดเชย/AdjRW</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
 @endsection
 
-<!-- script datatable  ---------------------------------------------------------------------------------------->
 @push('scripts')
-  <script src="{{ asset('assets/vendor/apexcharts/apexcharts.min.js') }}"></script>
-  <script>
-    $(function () {
-      const claimData = {
-        '10985': @json($total_10985),
-        '10986': @json($total_10986),
-        '10987': @json($total_10987),
-        '10988': @json($total_10988),
-        '10989': @json($total_10989),
-        '10990': @json($total_10990),
-        '10703': @json($total_10703)
-      };
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const DATA = @json($claimPayload);
+  DATA.hospitals.forEach(h => { h.code = String(h.code); });
 
-      const hospColors = {
-        '10985': { primary: '#8b5cf6', secondary: '#10b981' }, // Purple, Green
-        '10986': { primary: '#06b6d4', secondary: '#10b981' }, // Teal, Green
-        '10987': { primary: '#ec4899', secondary: '#10b981' }, // Pink, Green
-        '10988': { primary: '#f59e0b', secondary: '#10b981' }, // Amber, Green
-        '10989': { primary: '#3b82f6', secondary: '#10b981' }, // Blue, Green
-        '10990': { primary: '#10b981', secondary: '#059669' }, // Emerald, Dark Green
-        '10703': { primary: '#f43f5e', secondary: '#10b981' }  // Rose, Green
-      };
+  const CATS_BY_TAB = {
+    opd: [
+      { key: 'all',   label: 'ทุกกองทุน' },
+      { key: 'ucs',   label: 'บัตรทอง / กองทุนเฉพาะ' },
+      { key: 'gov',   label: 'ข้าราชการ / อปท.' },
+      { key: 'sss',   label: 'ประกันสังคม' },
+      { key: 'other', label: 'ฟอกไต' },
+    ],
+    ipd: [
+      { key: 'all', label: 'ทุกกองทุน' },
+      { key: 'ucs', label: 'บัตรทอง / STP' },
+      { key: 'gov', label: 'ข้าราชการ / อปท.' },
+      { key: 'sss', label: 'ประกันสังคม' },
+    ],
+  };
 
-      function createClaimChart(containerId, months, claimedData, receivedData, themeColors) {
-        const options = {
-          series: [
-            {
-              name: 'เรียกเก็บ',
-              data: claimedData
-            },
-            {
-              name: 'ชดเชย',
-              data: receivedData
-            }
-          ],
-          chart: {
-            type: 'area',
-            height: 220,
-            toolbar: { show: false },
-            sparkline: { enabled: false },
-            fontFamily: 'Sarabun, sans-serif'
+  const state = {
+    tab: DATA.activeTab === 'ipd' ? 'ipd' : 'opd',
+    hosp: 'ALL', // 'ALL' = ทั้งจังหวัด หรือรหัส รพ. เช่น '10989'
+    cat: 'all',
+    fund: null,
+  };
+
+  let monthlyChart = null;
+  let lastHospExport = { title: '', headers: [], rows: [] };
+  let lastFundExport = { title: '', headers: [], rows: [] };
+  let lastMonthExport = { title: '', headers: [], rows: [] };
+
+  const fmtInt = n => Math.round(n || 0).toLocaleString('th-TH');
+  const fmtMoney = n => (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtRw = n => (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtPct = (num, den) => den > 0 ? ((num / den) * 100).toFixed(2) + '%' : '–';
+
+  function pctCellHtml(num, den, goodThreshold = 85) {
+    if (!den) return '<span class="text-secondary">–</span>';
+    const p = (num / den) * 100;
+    const color = p >= goodThreshold ? '#16a34a' : (p >= 60 ? '#d97706' : '#dc2626');
+    return `<span class="claim-pct-bar"><span style="width:${Math.min(100, p).toFixed(1)}%;background:${color};"></span></span><span style="color:${color};font-weight:600;">${p.toFixed(1)}%</span>`;
+  }
+
+  function diffHtml(rec, clm) {
+    const d = (rec || 0) - (clm || 0);
+    if (Math.abs(d) < 0.005) return '<span class="text-secondary">0.00</span>';
+    const cls = d > 0 ? 'text-success fw-semibold' : 'text-danger fw-semibold';
+    return `<span class="${cls}">${d > 0 ? '+' : ''}${fmtMoney(d)}</span>`;
+  }
+
+  function currentFunds() {
+    return state.tab === 'ipd' ? DATA.ipdFunds : DATA.opdFunds;
+  }
+
+  function rawRows() {
+    return state.tab === 'ipd' ? DATA.ipdRows : DATA.opdRows;
+  }
+
+  function matchesMonth(r) {
+    return !DATA.month || r.m === DATA.month;
+  }
+
+  function matchesHosp(r) {
+    return state.hosp === 'ALL' || String(r.h) === String(state.hosp);
+  }
+
+  function matchesFundFilter(r) {
+    if (state.fund) return r.g === state.fund;
+    if (state.cat === 'all') return true;
+    const meta = currentFunds()[r.g];
+    return meta ? meta.cat === state.cat : false;
+  }
+
+  function emptyAgg() {
+    return { ct: 0, cc: 0, rt: 0, rc: 0, it: 0, ic: 0, ir: 0 };
+  }
+
+  function addAgg(a, r) {
+    a.ct += r.ct || 0;
+    a.cc += r.cc || 0;
+    a.rt += r.rt || 0;
+    a.rc += r.rc || 0;
+    a.it += r.it || 0;
+    a.ic += r.ic || 0;
+    a.ir += r.ir || 0;
+  }
+
+  function activeHospObj() {
+    if (state.hosp === 'ALL') return { code: 'ALL', short: 'ทั้งจังหวัด', full: 'ภาพรวมทั้งจังหวัด (7 โรงพยาบาล)' };
+    return DATA.hospitals.find(h => String(h.code) === String(state.hosp)) || { code: state.hosp, short: state.hosp, full: state.hosp };
+  }
+
+  function activeFilterLabel() {
+    if (state.fund) return currentFunds()[state.fund]?.label || state.fund;
+    const c = (CATS_BY_TAB[state.tab] || []).find(x => x.key === state.cat);
+    return c ? c.label : 'ทุกกองทุน';
+  }
+
+  function renderTopFilters() {
+    document.querySelectorAll('#claimHospChips [data-hosp]').forEach(btn => {
+      btn.classList.toggle('active', String(btn.dataset.hosp) === String(state.hosp));
+    });
+
+    const hasFundFilter = state.cat !== 'all' || state.fund !== null;
+    document.getElementById('claimResetFilterBtn').classList.toggle('d-none', !hasFundFilter);
+    document.getElementById('claimActiveFilterText').textContent = `${activeHospObj().short} · ${activeFilterLabel()}`;
+  }
+
+  function renderAll() {
+    const isIpd = state.tab === 'ipd';
+    const unitLabel = isIpd ? 'ราย' : 'ครั้ง';
+    const hospObj = activeHospObj();
+
+    document.getElementById('claimRoot').classList.toggle('is-ipd', isIpd);
+    document.getElementById('claimTabInput').value = state.tab;
+
+    document.querySelectorAll('.claim-mode-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.claimTab === state.tab);
+    });
+
+    const monthSuffix = DATA.month
+      ? ' เดือน' + ['','มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'][DATA.month]
+      : '';
+    document.getElementById('claimZoneTitle').innerHTML =
+      `<i class="fa-solid fa-chart-column me-2"></i>จัดเก็บรายได้${isIpd ? 'ผู้ป่วยใน (IPD)' : 'ผู้ป่วยนอก (OPD)'} · ${hospObj.short} · ${DATA.yearName}${monthSuffix}`;
+
+    const caseHdr = `ทั้งหมด (${unitLabel})`;
+    document.getElementById('kpiCaseLabel').textContent = `ส่งเคลม / ทั้งหมด (${unitLabel})`;
+    document.getElementById('thHospCaseTotal').textContent = caseHdr;
+    document.getElementById('thFundCaseTotal').textContent = caseHdr;
+    document.getElementById('thMonthCaseTotal').textContent = caseHdr;
+
+    renderTopFilters();
+
+    const rowsPeriodAllHosp = rawRows().filter(matchesMonth);
+    const rowsPeriodScope = rowsPeriodAllHosp.filter(matchesHosp);
+    const rowsKpi = rowsPeriodScope.filter(matchesFundFilter);
+
+    // 1. 4 KPI Cards (ตามหน่วยบริการ + กองทุน + ช่วงเวลาที่เลือก)
+    const kpi = emptyAgg();
+    rowsKpi.forEach(r => addAgg(kpi, r));
+
+    document.getElementById('kpiCaseClaim').textContent = fmtInt(kpi.cc);
+    document.getElementById('kpiCaseTotal').textContent = fmtInt(kpi.ct);
+    document.getElementById('kpiClaimPct').textContent = fmtPct(kpi.cc, kpi.ct);
+    document.getElementById('kpiAdjrw').textContent = fmtRw(kpi.rt);
+    document.getElementById('kpiIncClaim').textContent = fmtMoney(kpi.ic);
+    document.getElementById('kpiIncTotal').textContent = fmtMoney(kpi.it);
+    document.getElementById('kpiIncReceive').textContent = fmtMoney(kpi.ir);
+    document.getElementById('kpiRecPct').textContent = fmtPct(kpi.ir, kpi.ic);
+    document.getElementById('kpiRecPerRw').textContent = kpi.rc > 0 ? fmtInt(kpi.ir / kpi.rc) : '–';
+
+    const diffVal = kpi.ir - kpi.ic;
+    const diffEl = document.getElementById('kpiDiff');
+    diffEl.textContent = (diffVal > 0 ? '+' : '') + fmtMoney(diffVal);
+    diffEl.className = 'claim-kpi-val ' + (diffVal > 0 ? 'text-success' : (diffVal < 0 ? 'text-danger' : 'text-secondary'));
+
+    // 2A. ตารางเทียบ 7 รพ. (แสดงเมื่อดู "ทั้งจังหวัด", ซ่อนเมื่อเจาะ รพ. เดี่ยวเพื่อไม่ให้รก)
+    const hospSec = document.getElementById('hospCompareSection');
+    hospSec.classList.toggle('d-none', state.hosp !== 'ALL');
+    if (state.hosp === 'ALL') {
+      renderHospCompare(rowsPeriodAllHosp.filter(matchesFundFilter), isIpd, unitLabel, monthSuffix);
+    }
+
+    // 2B. กราฟและตารางรายเดือน (ทั้งปีงบ ของหน่วยบริการ + กองทุนที่เลือก)
+    renderMonthly(rawRows().filter(r => matchesHosp(r) && matchesFundFilter(r)), isIpd, unitLabel, hospObj);
+
+    // 3. ตารางแยกตามกองทุน/สิทธิ (ของหน่วยบริการที่เลือก)
+    renderFundTable(rowsPeriodScope, isIpd, unitLabel, monthSuffix, hospObj);
+  }
+
+  function renderHospCompare(rows, isIpd, unitLabel, monthSuffix) {
+    const byHosp = {};
+    DATA.hospitals.forEach(h => { byHosp[h.code] = emptyAgg(); });
+    rows.forEach(r => {
+      const code = String(r.h);
+      if (!byHosp[code]) byHosp[code] = emptyAgg();
+      addAgg(byHosp[code], r);
+    });
+
+    const total = emptyAgg();
+    const filterName = activeFilterLabel();
+    const title = `เทียบจัดเก็บรายได้${isIpd ? ' IPD' : ' OPD'} (${filterName}) ราย รพ. ${DATA.yearName}${monthSuffix}`;
+    document.getElementById('hospCompareTitle').innerHTML = `<i class="fa-solid fa-hospital me-2"></i>${title}`;
+
+    const headers = isIpd
+      ? ['โรงพยาบาล', `ทั้งหมด (${unitLabel})`, 'ส่งเคลม', '% ส่งเคลม', 'AdjRW', 'ค่ารักษา (บาท)', 'เรียกเก็บ (บาท)', 'ชดเชยจริง (บาท)', 'ส่วนต่าง (บาท)', '% ชดเชย', 'ชดเชย/AdjRW']
+      : ['โรงพยาบาล', `ทั้งหมด (${unitLabel})`, 'ส่งเคลม', '% ส่งเคลม', 'ค่ารักษา (บาท)', 'เรียกเก็บ (บาท)', 'ชดเชยจริง (บาท)', 'ส่วนต่าง (บาท)', '% ชดเชย'];
+
+    const exportRows = [];
+    let html = '';
+
+    DATA.hospitals.forEach(h => {
+      const s = byHosp[h.code];
+      addAgg(total, s);
+      const diff = s.ir - s.ic;
+      const perRw = s.rc > 0 ? s.ir / s.rc : null;
+
+      html += `<tr class="claim-clickable" data-hosp-row="${h.code}">
+        <td class="fw-semibold">${h.short}</td>
+        <td class="text-end">${fmtInt(s.ct)}</td>
+        <td class="text-end">${fmtInt(s.cc)}</td>
+        <td class="text-end">${pctCellHtml(s.cc, s.ct, 85)}</td>
+        <td class="text-end ipd-only">${fmtRw(s.rt)}</td>
+        <td class="text-end">${fmtMoney(s.it)}</td>
+        <td class="text-end text-primary fw-semibold">${fmtMoney(s.ic)}</td>
+        <td class="text-end text-success fw-semibold">${fmtMoney(s.ir)}</td>
+        <td class="text-end">${diffHtml(s.ir, s.ic)}</td>
+        <td class="text-end">${pctCellHtml(s.ir, s.ic, 80)}</td>
+        <td class="text-end ipd-only">${perRw !== null ? fmtInt(perRw) : '–'}</td>
+      </tr>`;
+
+      exportRows.push(isIpd
+        ? [h.short, s.ct, s.cc, s.ct > 0 ? Number(((s.cc / s.ct) * 100).toFixed(2)) : 0, Number(s.rt.toFixed(4)), s.it, s.ic, s.ir, Number(diff.toFixed(2)), s.ic > 0 ? Number(((s.ir / s.ic) * 100).toFixed(2)) : 0, perRw !== null ? Math.round(perRw) : 0]
+        : [h.short, s.ct, s.cc, s.ct > 0 ? Number(((s.cc / s.ct) * 100).toFixed(2)) : 0, s.it, s.ic, s.ir, Number(diff.toFixed(2)), s.ic > 0 ? Number(((s.ir / s.ic) * 100).toFixed(2)) : 0]);
+    });
+
+    const totPerRw = total.rc > 0 ? total.ir / total.rc : null;
+    html += `<tr class="claim-row-total">
+      <td>ทั้งจังหวัด</td>
+      <td class="text-end">${fmtInt(total.ct)}</td>
+      <td class="text-end">${fmtInt(total.cc)}</td>
+      <td class="text-end">${fmtPct(total.cc, total.ct)}</td>
+      <td class="text-end ipd-only">${fmtRw(total.rt)}</td>
+      <td class="text-end">${fmtMoney(total.it)}</td>
+      <td class="text-end text-primary">${fmtMoney(total.ic)}</td>
+      <td class="text-end text-success">${fmtMoney(total.ir)}</td>
+      <td class="text-end">${diffHtml(total.ir, total.ic)}</td>
+      <td class="text-end">${fmtPct(total.ir, total.ic)}</td>
+      <td class="text-end ipd-only">${totPerRw !== null ? fmtInt(totPerRw) : '–'}</td>
+    </tr>`;
+
+    exportRows.push(isIpd
+      ? ['ทั้งจังหวัด', total.ct, total.cc, total.ct > 0 ? Number(((total.cc / total.ct) * 100).toFixed(2)) : 0, Number(total.rt.toFixed(4)), total.it, total.ic, total.ir, Number((total.ir - total.ic).toFixed(2)), total.ic > 0 ? Number(((total.ir / total.ic) * 100).toFixed(2)) : 0, totPerRw !== null ? Math.round(totPerRw) : 0]
+      : ['ทั้งจังหวัด', total.ct, total.cc, total.ct > 0 ? Number(((total.cc / total.ct) * 100).toFixed(2)) : 0, total.it, total.ic, total.ir, Number((total.ir - total.ic).toFixed(2)), total.ic > 0 ? Number(((total.ir / total.ic) * 100).toFixed(2)) : 0]);
+
+    document.getElementById('hospCompareBody').innerHTML = html;
+    lastHospExport = { title, headers, rows: exportRows };
+  }
+
+  function renderMonthly(rows, isIpd, unitLabel, hospObj) {
+    const updMap = isIpd ? DATA.ipdUpdated : DATA.opdUpdated;
+    let lastAt = null;
+    if (state.hosp === 'ALL') {
+      const vals = Object.values(updMap || {}).filter(Boolean).sort();
+      lastAt = vals.length ? vals[vals.length - 1] : null;
+    } else {
+      lastAt = updMap[state.hosp] || null;
+    }
+
+    const scopeTitle = state.hosp === 'ALL' ? hospObj.full : `[${hospObj.code}] ${hospObj.full}`;
+    const title = `แนวโน้มรายเดือน · ${scopeTitle} · ${isIpd ? 'IPD' : 'OPD'} (${activeFilterLabel()}) ${DATA.yearName}`;
+    document.getElementById('monthlyTitle').textContent = title;
+    document.getElementById('monthlyUpdated').textContent = lastAt ? ('อัปเดตข้อมูลล่าสุดจาก RiMS: ' + lastAt) : 'ยังไม่มีข้อมูลการส่งจาก RiMS';
+
+    const byMonth = {};
+    DATA.months.forEach(m => { byMonth[m.ym] = emptyAgg(); });
+    rows.forEach(r => {
+      if (!byMonth[r.ym]) byMonth[r.ym] = emptyAgg();
+      addAgg(byMonth[r.ym], r);
+    });
+
+    const headers = isIpd
+      ? ['เดือน', `ทั้งหมด (${unitLabel})`, 'ส่งเคลม', '% ส่งเคลม', 'AdjRW', 'ค่ารักษา (บาท)', 'เรียกเก็บ (บาท)', 'ชดเชยจริง (บาท)', 'ส่วนต่าง (บาท)', '% ชดเชย', 'ชดเชย/AdjRW']
+      : ['เดือน', `ทั้งหมด (${unitLabel})`, 'ส่งเคลม', '% ส่งเคลม', 'ค่ารักษา (บาท)', 'เรียกเก็บ (บาท)', 'ชดเชยจริง (บาท)', 'ส่วนต่าง (บาท)', '% ชดเชย'];
+
+    const labels = [];
+    const seriesClaim = [];
+    const seriesRec = [];
+    const total = emptyAgg();
+    const exportRows = [];
+    let html = '';
+
+    DATA.months.forEach(m => {
+      const s = byMonth[m.ym];
+      addAgg(total, s);
+      labels.push(m.label);
+      seriesClaim.push(Number(s.ic.toFixed(2)));
+      seriesRec.push(Number(s.ir.toFixed(2)));
+
+      const perRw = s.rc > 0 ? s.ir / s.rc : null;
+      const highlight = DATA.month && DATA.month === m.no ? 'claim-selected' : '';
+
+      html += `<tr class="${highlight}">
+        <td class="fw-semibold">${m.label}</td>
+        <td class="text-end">${fmtInt(s.ct)}</td>
+        <td class="text-end">${fmtInt(s.cc)}</td>
+        <td class="text-end">${pctCellHtml(s.cc, s.ct, 85)}</td>
+        <td class="text-end ipd-only">${fmtRw(s.rt)}</td>
+        <td class="text-end">${fmtMoney(s.it)}</td>
+        <td class="text-end text-primary fw-semibold">${fmtMoney(s.ic)}</td>
+        <td class="text-end text-success fw-semibold">${fmtMoney(s.ir)}</td>
+        <td class="text-end">${diffHtml(s.ir, s.ic)}</td>
+        <td class="text-end">${pctCellHtml(s.ir, s.ic, 80)}</td>
+        <td class="text-end ipd-only">${perRw !== null ? fmtInt(perRw) : '–'}</td>
+      </tr>`;
+
+      exportRows.push(isIpd
+        ? [m.label, s.ct, s.cc, s.ct > 0 ? Number(((s.cc / s.ct) * 100).toFixed(2)) : 0, Number(s.rt.toFixed(4)), s.it, s.ic, s.ir, Number((s.ir - s.ic).toFixed(2)), s.ic > 0 ? Number(((s.ir / s.ic) * 100).toFixed(2)) : 0, perRw !== null ? Math.round(perRw) : 0]
+        : [m.label, s.ct, s.cc, s.ct > 0 ? Number(((s.cc / s.ct) * 100).toFixed(2)) : 0, s.it, s.ic, s.ir, Number((s.ir - s.ic).toFixed(2)), s.ic > 0 ? Number(((s.ir / s.ic) * 100).toFixed(2)) : 0]);
+    });
+
+    const totPerRw = total.rc > 0 ? total.ir / total.rc : null;
+    html += `<tr class="claim-row-total">
+      <td>รวมทั้งปี</td>
+      <td class="text-end">${fmtInt(total.ct)}</td>
+      <td class="text-end">${fmtInt(total.cc)}</td>
+      <td class="text-end">${fmtPct(total.cc, total.ct)}</td>
+      <td class="text-end ipd-only">${fmtRw(total.rt)}</td>
+      <td class="text-end">${fmtMoney(total.it)}</td>
+      <td class="text-end text-primary">${fmtMoney(total.ic)}</td>
+      <td class="text-end text-success">${fmtMoney(total.ir)}</td>
+      <td class="text-end">${diffHtml(total.ir, total.ic)}</td>
+      <td class="text-end">${fmtPct(total.ir, total.ic)}</td>
+      <td class="text-end ipd-only">${totPerRw !== null ? fmtInt(totPerRw) : '–'}</td>
+    </tr>`;
+
+    exportRows.push(isIpd
+      ? ['รวมทั้งปี', total.ct, total.cc, total.ct > 0 ? Number(((total.cc / total.ct) * 100).toFixed(2)) : 0, Number(total.rt.toFixed(4)), total.it, total.ic, total.ir, Number((total.ir - total.ic).toFixed(2)), total.ic > 0 ? Number(((total.ir / total.ic) * 100).toFixed(2)) : 0, totPerRw !== null ? Math.round(totPerRw) : 0]
+      : ['รวมทั้งปี', total.ct, total.cc, total.ct > 0 ? Number(((total.cc / total.ct) * 100).toFixed(2)) : 0, total.it, total.ic, total.ir, Number((total.ir - total.ic).toFixed(2)), total.ic > 0 ? Number(((total.ir / total.ic) * 100).toFixed(2)) : 0]);
+
+    document.getElementById('monthlyTableBody').innerHTML = html;
+    lastMonthExport = { title, headers, rows: exportRows };
+
+    const ctx = document.getElementById('claimMonthlyChart').getContext('2d');
+    if (monthlyChart) {
+      monthlyChart.destroy();
+    }
+    monthlyChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'ยอดเรียกเก็บ (บาท)',
+            data: seriesClaim,
+            backgroundColor: 'rgba(37, 99, 235, 0.78)',
+            borderRadius: 5,
+            maxBarThickness: 28,
           },
-          colors: [themeColors.primary, themeColors.secondary],
-          stroke: {
-            curve: 'smooth',
-            width: 2.5
+          {
+            label: 'รับชดเชยจริง STM (บาท)',
+            data: seriesRec,
+            backgroundColor: 'rgba(22, 163, 74, 0.82)',
+            borderRadius: 5,
+            maxBarThickness: 28,
           },
-          markers: {
-            size: 4,
-            strokeWidth: 2,
-            hover: {
-              size: 6
-            }
-          },
-          fill: {
-            type: 'gradient',
-            gradient: {
-              shadeIntensity: 1,
-              opacityFrom: 0.3,
-              opacityTo: 0.02,
-              stops: [0, 90, 100]
-            }
-          },
-          dataLabels: { enabled: false },
-          xaxis: {
-            categories: months,
-            labels: {
-              style: {
-                colors: '#64748b',
-                fontSize: '11px'
-              }
-            },
-            axisBorder: { show: false },
-            axisTicks: { show: false }
-          },
-          yaxis: {
-            labels: {
-              formatter: function (value) {
-                return value.toLocaleString('th-TH', { maximumFractionDigits: 0 });
-              },
-              style: {
-                colors: '#64748b',
-                fontSize: '10px'
-              }
-            }
-          },
-          grid: {
-            borderColor: '#f1f5f9',
-            strokeDashArray: 4,
-            padding: {
-              left: 5,
-              right: 5,
-              bottom: 0
-            }
-          },
-          legend: {
-            show: true,
-            position: 'top',
-            horizontalAlign: 'center',
-            fontSize: '11px',
-            markers: {
-              radius: 12
-            }
-          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'top', align: 'end', labels: { usePointStyle: true, boxWidth: 10 } },
           tooltip: {
-            theme: 'light',
-            y: {
-              formatter: function (val) {
-                return val.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' บาท';
-              }
-            }
-          }
-        };
-
-        const chart = new ApexCharts(document.querySelector(`#${containerId}`), options);
-        chart.render();
-      }
-
-      const hospitals = [
-        { id: '10985', name: 'โรงพยาบาลชานุมาน' },
-        { id: '10986', name: 'โรงพยาบาลปทุมราชวงศา' },
-        { id: '10987', name: 'โรงพยาบาลพนา' },
-        { id: '10988', name: 'โรงพยาบาลเสนางคนิคม' },
-        { id: '10989', name: 'โรงพยาบาลหัวตะพาน' },
-        { id: '10990', name: 'โรงพยาบาลลืออำนาจ' },
-        { id: '10703', name: 'โรงพยาบาลอำนาจเจริญ' }
-      ];
-
-      hospitals.forEach(hosp => {
-        $(`#table${hosp.id}`).DataTable({
-          "dom": "Brt",
-          "destroy": true,
-          "responsive": false,
-          "autoWidth": false,
-          "pageLength": 13,
-          "lengthChange": false,
-          "searching": false,
-          "ordering": false,
-          "info": false,
-          "paging": false,
-          "language": {
-            "emptyTable": "ไม่มีข้อมูล",
-            "zeroRecords": "ไม่พบข้อมูล",
-            "search": "ค้นหา:"
+            callbacks: {
+              label: c => `${c.dataset.label}: ${fmtMoney(c.parsed.y)} บาท`,
+            },
           },
-          "buttons": [
-            {
-              extend: 'excelHtml5',
-              text: '<i class="bi bi-file-earmark-excel me-1"></i> Excel',
-              className: 'btn btn-excel btn-sm rounded-pill px-3 shadow-sm',
-              title: `ข้อมูลจัดเก็บรายได้_${hosp.name}_${hosp.id}_{{$budget_year}}`
-            }
-          ],
-          "initComplete": function() {
-            this.api().buttons().container().detach().appendTo($(`#btn-${hosp.id}`));
-          }
-        });
+        },
+        scales: {
+          x: { grid: { display: false } },
+          y: {
+            beginAtZero: true,
+            suggestedMax: Math.max(...seriesClaim, ...seriesRec, 0) > 0 ? undefined : 10000,
+            grid: { color: '#f1f5f9' },
+            ticks: {
+              callback: v => v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : (v >= 1000 ? (v / 1000).toFixed(0) + 'K' : v),
+            },
+          },
+        },
+      },
+    });
+  }
 
-        // Initialize Charts
-        const data = claimData[hosp.id];
-        if (data && data.length > 0) {
-          const months = data.map(item => item.month);
-          const colors = hospColors[hosp.id] || { primary: '#3b82f6', secondary: '#10b981' };
+  function renderFundTable(rowsScope, isIpd, unitLabel, monthSuffix, hospObj) {
+    const funds = currentFunds();
+    const byFund = {};
+    Object.keys(funds).forEach(k => { byFund[k] = emptyAgg(); });
+    rowsScope.forEach(r => {
+      if (!byFund[r.g]) byFund[r.g] = emptyAgg();
+      addAgg(byFund[r.g], r);
+    });
 
-          // 1. PPFS Chart
-          const ppfsClaim = data.map(item => parseFloat(item.inc_ppfs_claim) || 0);
-          const ppfsReceive = data.map(item => parseFloat(item.inc_ppfs_receive) || 0);
-          createClaimChart(`chart_${hosp.id}_ppfs`, months, ppfsClaim, ppfsReceive, colors);
+    const catsOrder = (CATS_BY_TAB[state.tab] || []).filter(c => c.key !== 'all');
+    const total = emptyAgg();
+    const title = `สรุปแยกตามกองทุน/สิทธิ · ${hospObj.short} · ${isIpd ? 'IPD' : 'OPD'} ${DATA.yearName}${monthSuffix}`;
+    document.getElementById('fundTableTitle').innerHTML = `<i class="fa-solid fa-layer-group me-2"></i>${title} <span class="fw-normal small text-secondary">(คลิกแถวหมวดหรือกองทุนเพื่อดูกราฟและรายเดือนด้านล่าง)</span>`;
 
-          // 2. CR Chart
-          const crClaim = data.map(item => parseFloat(item.inc_uccr_claim) || 0);
-          const crReceive = data.map(item => parseFloat(item.inc_uccr_receive) || 0);
-          createClaimChart(`chart_${hosp.id}_cr`, months, crClaim, crReceive, colors);
+    const headers = isIpd
+      ? ['กองทุน / สิทธิ', `ทั้งหมด (${unitLabel})`, 'ส่งเคลม', '% ส่งเคลม', 'AdjRW', 'ค่ารักษา (บาท)', 'เรียกเก็บ (บาท)', 'ชดเชยจริง (บาท)', 'ส่วนต่าง (บาท)', '% ชดเชย', 'ชดเชย/AdjRW']
+      : ['กองทุน / สิทธิ', `ทั้งหมด (${unitLabel})`, 'ส่งเคลม', '% ส่งเคลม', 'ค่ารักษา (บาท)', 'เรียกเก็บ (บาท)', 'ชดเชยจริง (บาท)', 'ส่วนต่าง (บาท)', '% ชดเชย'];
 
-          // 3. Herb Chart
-          const herbClaim = data.map(item => parseFloat(item.inc_herb_claim) || 0);
-          const herbReceive = data.map(item => parseFloat(item.inc_herb_receive) || 0);
-          createClaimChart(`chart_${hosp.id}_herb`, months, herbClaim, herbReceive, colors);
-        }
-      });
+    const exportRows = [];
+    let html = '';
 
-      // ปุ่มส่งออก Excel สำหรับตารางใน Modal วันนี้
-      [
-        { table: '#tableModalPpfs', btn: '#btn-modal-ppfs', title: 'PP_Fee_Schedule_วันนี้' },
-        { table: '#tableModalCr', btn: '#btn-modal-cr', title: 'UC_บริการเฉพาะ_CR_วันนี้' },
-        { table: '#tableModalHerb', btn: '#btn-modal-herb', title: 'UC_สมุนไพร_32_รายการ_วันนี้' },
-      ].forEach(cfg => {
-        if ($(cfg.table).length) {
-          const dt = $(cfg.table).DataTable({
-            dom: 'rt',
-            ordering: false,
-            paging: false,
-            info: false,
-            lengthChange: false,
-            buttons: [{
-              extend: 'excelHtml5',
-              text: '<i class="bi bi-file-earmark-excel"></i> Excel',
-              className: 'btn btn-success btn-sm rounded-pill px-3',
-              title: cfg.title
-            }]
-          });
-          dt.buttons().container().appendTo(cfg.btn);
-        }
+    catsOrder.forEach(cat => {
+      const fundKeys = Object.keys(funds).filter(k => funds[k].cat === cat.key);
+      if (!fundKeys.length) return;
+
+      const catSum = emptyAgg();
+      fundKeys.forEach(k => addAgg(catSum, byFund[k]));
+      const catPerRw = catSum.rc > 0 ? catSum.ir / catSum.rc : null;
+      const catSelected = !state.fund && state.cat === cat.key ? 'claim-selected' : '';
+
+      html += `<tr class="claim-row-cat claim-clickable ${catSelected}" data-cat-row="${cat.key}">
+        <td>${cat.label}</td>
+        <td class="text-end">${fmtInt(catSum.ct)}</td>
+        <td class="text-end">${fmtInt(catSum.cc)}</td>
+        <td class="text-end">${fmtPct(catSum.cc, catSum.ct)}</td>
+        <td class="text-end ipd-only">${fmtRw(catSum.rt)}</td>
+        <td class="text-end">${fmtMoney(catSum.it)}</td>
+        <td class="text-end">${fmtMoney(catSum.ic)}</td>
+        <td class="text-end">${fmtMoney(catSum.ir)}</td>
+        <td class="text-end">${diffHtml(catSum.ir, catSum.ic)}</td>
+        <td class="text-end">${fmtPct(catSum.ir, catSum.ic)}</td>
+        <td class="text-end ipd-only">${catPerRw !== null ? fmtInt(catPerRw) : '–'}</td>
+      </tr>`;
+
+      fundKeys.forEach(k => {
+        const s = byFund[k];
+        addAgg(total, s);
+        const perRw = s.rc > 0 ? s.ir / s.rc : null;
+        const selected = state.fund === k ? 'claim-selected' : '';
+        const dim = s.ct === 0 && s.it === 0 && s.ir === 0 ? 'text-secondary' : '';
+
+        html += `<tr class="claim-clickable ${selected}" data-fund-row="${k}">
+          <td class="ps-4 ${dim}">${funds[k].label}</td>
+          <td class="text-end ${dim}">${fmtInt(s.ct)}</td>
+          <td class="text-end ${dim}">${fmtInt(s.cc)}</td>
+          <td class="text-end">${pctCellHtml(s.cc, s.ct, 85)}</td>
+          <td class="text-end ipd-only ${dim}">${fmtRw(s.rt)}</td>
+          <td class="text-end ${dim}">${fmtMoney(s.it)}</td>
+          <td class="text-end ${dim}">${fmtMoney(s.ic)}</td>
+          <td class="text-end ${dim}">${fmtMoney(s.ir)}</td>
+          <td class="text-end">${diffHtml(s.ir, s.ic)}</td>
+          <td class="text-end">${pctCellHtml(s.ir, s.ic, 80)}</td>
+          <td class="text-end ipd-only ${dim}">${perRw !== null ? fmtInt(perRw) : '–'}</td>
+        </tr>`;
+
+        exportRows.push(isIpd
+          ? [funds[k].label, s.ct, s.cc, s.ct > 0 ? Number(((s.cc / s.ct) * 100).toFixed(2)) : 0, Number(s.rt.toFixed(4)), s.it, s.ic, s.ir, Number((s.ir - s.ic).toFixed(2)), s.ic > 0 ? Number(((s.ir / s.ic) * 100).toFixed(2)) : 0, perRw !== null ? Math.round(perRw) : 0]
+          : [funds[k].label, s.ct, s.cc, s.ct > 0 ? Number(((s.cc / s.ct) * 100).toFixed(2)) : 0, s.it, s.ic, s.ir, Number((s.ir - s.ic).toFixed(2)), s.ic > 0 ? Number(((s.ir / s.ic) * 100).toFixed(2)) : 0]);
       });
     });
-  </script>
-@endpush
 
+    const totPerRw = total.rc > 0 ? total.ir / total.rc : null;
+    const allSelected = !state.fund && state.cat === 'all' ? 'claim-selected' : '';
+    html += `<tr class="claim-row-total claim-clickable ${allSelected}" data-all-fund-row="1">
+      <td>รวมทุกกองทุน</td>
+      <td class="text-end">${fmtInt(total.ct)}</td>
+      <td class="text-end">${fmtInt(total.cc)}</td>
+      <td class="text-end">${fmtPct(total.cc, total.ct)}</td>
+      <td class="text-end ipd-only">${fmtRw(total.rt)}</td>
+      <td class="text-end">${fmtMoney(total.it)}</td>
+      <td class="text-end text-primary">${fmtMoney(total.ic)}</td>
+      <td class="text-end text-success">${fmtMoney(total.ir)}</td>
+      <td class="text-end">${diffHtml(total.ir, total.ic)}</td>
+      <td class="text-end">${fmtPct(total.ir, total.ic)}</td>
+      <td class="text-end ipd-only">${totPerRw !== null ? fmtInt(totPerRw) : '–'}</td>
+    </tr>`;
+
+    exportRows.push(isIpd
+      ? ['รวมทุกกองทุน', total.ct, total.cc, total.ct > 0 ? Number(((total.cc / total.ct) * 100).toFixed(2)) : 0, Number(total.rt.toFixed(4)), total.it, total.ic, total.ir, Number((total.ir - total.ic).toFixed(2)), total.ic > 0 ? Number(((total.ir / total.ic) * 100).toFixed(2)) : 0, totPerRw !== null ? Math.round(totPerRw) : 0]
+      : ['รวมทุกกองทุน', total.ct, total.cc, total.ct > 0 ? Number(((total.cc / total.ct) * 100).toFixed(2)) : 0, total.it, total.ic, total.ir, Number((total.ir - total.ic).toFixed(2)), total.ic > 0 ? Number(((total.ir / total.ic) * 100).toFixed(2)) : 0]);
+
+    document.getElementById('fundSummaryBody').innerHTML = html;
+    lastFundExport = { title, headers, rows: exportRows };
+  }
+
+  // สร้างไฟล์ .xlsx แท้ด้วย JSZip (ไม่ใช้ literal xml tag ตามกฎ short_open_tag)
+  async function downloadXlsx(filename, headers, rows) {
+    if (typeof JSZip === 'undefined') {
+      alert('ไม่พบไลบรารี JSZip สำหรับส่งออก Excel');
+      return;
+    }
+    const xmlDecl = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>';
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const colName = idx => {
+      let n = idx + 1, s = '';
+      while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+      return s;
+    };
+
+    const allRows = [headers, ...rows];
+    let sheetRowsXml = '';
+    allRows.forEach((row, rIdx) => {
+      const rNum = rIdx + 1;
+      let cells = '';
+      row.forEach((val, cIdx) => {
+        const ref = colName(cIdx) + rNum;
+        if (typeof val === 'number' && !isNaN(val) && rIdx > 0) {
+          cells += `<c r="${ref}"><v>${val}</v></c>`;
+        } else {
+          cells += `<c r="${ref}" t="inlineStr"><is><t>${esc(val)}</t></is></c>`;
+        }
+      });
+      sheetRowsXml += `<row r="${rNum}">${cells}</row>`;
+    });
+
+    const zip = new JSZip();
+    zip.file('[Content_Types].xml', xmlDecl + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+    zip.file('_rels/.rels', xmlDecl + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    zip.file('xl/_rels/workbook.xml.rels', xmlDecl + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+    zip.file('xl/workbook.xml', xmlDecl + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Claim" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    zip.file('xl/worksheets/sheet1.xml', xmlDecl + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRowsXml}</sheetData></worksheet>`);
+
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (filename || 'aopod_claim').replace(/[\\/:*?"<>|]/g, '_') + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // Events
+  document.querySelectorAll('.claim-mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (state.tab === btn.dataset.claimTab) return;
+      state.tab = btn.dataset.claimTab;
+      state.cat = 'all';
+      state.fund = null;
+      const u = new URL(window.location.href);
+      u.searchParams.set('tab', state.tab);
+      history.replaceState(null, '', u.toString());
+      renderAll();
+    });
+  });
+
+  document.getElementById('claimHospChips').addEventListener('click', e => {
+    const btn = e.target.closest('[data-hosp]');
+    if (!btn) return;
+    state.hosp = String(btn.dataset.hosp);
+    renderAll();
+  });
+
+  document.getElementById('claimResetFilterBtn').addEventListener('click', () => {
+    state.cat = 'all';
+    state.fund = null;
+    renderAll();
+  });
+
+  document.getElementById('hospCompareBody').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-hosp-row]');
+    if (!tr) return;
+    state.hosp = String(tr.dataset.hospRow);
+    renderAll();
+    document.getElementById('claimRoot').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  document.getElementById('fundSummaryBody').addEventListener('click', e => {
+    const allTr = e.target.closest('tr[data-all-fund-row]');
+    if (allTr) {
+      state.cat = 'all';
+      state.fund = null;
+      renderAll();
+      return;
+    }
+    const fundTr = e.target.closest('tr[data-fund-row]');
+    if (fundTr) {
+      const g = fundTr.dataset.fundRow;
+      state.fund = (state.fund === g) ? null : g;
+      state.cat = 'all';
+      renderAll();
+      return;
+    }
+    const catTr = e.target.closest('tr[data-cat-row]');
+    if (catTr) {
+      const c = catTr.dataset.catRow;
+      state.fund = null;
+      state.cat = (state.cat === c) ? 'all' : c;
+      renderAll();
+    }
+  });
+
+  document.getElementById('exportHospCompareBtn').addEventListener('click', () => {
+    downloadXlsx(lastHospExport.title, lastHospExport.headers, lastHospExport.rows);
+  });
+  document.getElementById('exportFundTableBtn').addEventListener('click', () => {
+    downloadXlsx(lastFundExport.title, lastFundExport.headers, lastFundExport.rows);
+  });
+  document.getElementById('exportMonthlyBtn').addEventListener('click', () => {
+    downloadXlsx(lastMonthExport.title, lastMonthExport.headers, lastMonthExport.rows);
+  });
+
+  renderAll();
+});
+</script>
+@endpush
