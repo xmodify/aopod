@@ -313,6 +313,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const fmtMoney = v => Number(v || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const fmtNum = v => Number(v || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
     const fmtInt = v => Math.round(Number(v || 0)).toLocaleString('th-TH');
+    const TH_SHORT_MONTHS = ['', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const fmtThaiDateShort = d => {
+        const s = String(d ?? '').trim();
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (!m) return s || '-';
+        const y = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10);
+        const day = parseInt(m[3], 10);
+        const be = y > 2400 ? y : y + 543;
+        return `${day} ${TH_SHORT_MONTHS[mo] || m[2]} ${be}`;
+    };
 
     const cmp = (a, b, isNum, dir) => {
         const av = a ?? '', bv = b ?? '';
@@ -767,7 +778,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const sk = st.liveSort.key, sd = st.liveSort.dir;
             const isNum = ['qty', 'sum_price', 'sum_cost'].includes(sk);
-            list.sort((a, b) => cmp(a[sk], b[sk], isNum, sd));
+            list.sort((a, b) => {
+                if (sk === 'rxdate') {
+                    return cmp(`${a.rxdate || ''} ${a.rxtime || ''}`, `${b.rxdate || ''} ${b.rxtime || ''}`, false, sd);
+                }
+                return cmp(a[sk], b[sk], isNum, sd);
+            });
             st.liveFiltered = list;
 
             liveModalEl.querySelectorAll('th[data-live-sort]').forEach(th => {
@@ -783,7 +799,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
             $id('oduLiveTbody').innerHTML = list.map(r => `<tr class="small">
-                <td class="font-monospace text-nowrap">${esc(r.rxdate)} <span class="text-muted">${esc(r.rxtime || '')}</span></td>
+                <td class="text-nowrap"><span class="fw-semibold text-dark">${esc(fmtThaiDateShort(r.rxdate))}</span> <span class="text-muted font-monospace">${esc(r.rxtime || '')}</span></td>
                 <td><span class="badge ${r.service_type === 'IPD' ? 'bg-danger bg-opacity-10 text-danger' : 'bg-primary bg-opacity-10 text-primary'}">${esc(r.service_type)}</span></td>
                 <td class="font-monospace text-nowrap">
                     <div class="fw-semibold">${esc(r.hn)}</div>
@@ -813,7 +829,7 @@ document.addEventListener('DOMContentLoaded', () => {
             $id('oduLiveSearch').value = '';
             $id('oduLiveKpis').innerHTML = '';
             $id('oduLiveTitle').textContent = 'กำลังดึงรายเคสสดจาก HOSxP...';
-            $id('oduLiveSubtitle').textContent = `ช่วงวันที่ ${range.start_date} ถึง ${range.end_date}`;
+            $id('oduLiveSubtitle').textContent = `ช่วงวันที่ ${fmtThaiDateShort(range.start_date)} ถึง ${fmtThaiDateShort(range.end_date)}`;
             $id('oduLiveHospBadge').textContent = hospcode;
             $id('oduLiveTbody').innerHTML = '<tr><td colspan="10" class="text-center py-5 text-muted"><div class="spinner-border spinner-border-sm text-success me-2"></div>กำลังติดต่อ Agent ของโรงพยาบาล...</td></tr>';
 
@@ -872,7 +888,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (typeof XLSX === 'undefined') { alert('กรุณารอไลบรารี XLSX โหลดสักครู่'); return; }
             const data = [['วันที่สั่ง', 'เวลา', 'ประเภท', 'HN', 'VN', 'AN', 'ชื่อผู้ป่วย', 'icode', 'ชื่อยา', 'จำนวน', 'หน่วย', 'มูลค่าขาย (บาท)', 'ต้นทุน (บาท)', 'สิทธิ', 'แพทย์ผู้สั่ง', 'แพทย์ OPOH']];
             st.liveFiltered.forEach(r => {
-                data.push([r.rxdate, r.rxtime || '', r.service_type, r.hn, r.vn, r.an, r.patient_name, r.icode, r.drug_name, r.qty, r.units, r.sum_price, r.sum_cost, r.pttype_name, r.doctor_name, r.is_opoh_doctor === 'Y' ? 'ใช่' : 'ไม่ใช่']);
+                data.push([fmtThaiDateShort(r.rxdate), r.rxtime || '', r.service_type, r.hn, r.vn, r.an, r.patient_name, r.icode, r.drug_name, r.qty, r.units, r.sum_price, r.sum_cost, r.pttype_name, r.doctor_name, r.is_opoh_doctor === 'Y' ? 'ใช่' : 'ไม่ใช่']);
             });
             const ws = XLSX.utils.aoa_to_sheet(data);
             const wb = XLSX.utils.book_new();
