@@ -173,8 +173,8 @@
             </li>
             <li class="nav-item flex-fill" role="presentation">
                 <button class="nav-link w-100 py-3 fw-bold rounded-3 text-center" id="tab-queries-link" data-bs-toggle="pill" data-bs-target="#tab-queries" type="button" role="tab" aria-controls="tab-queries" aria-selected="false">
-                    <i class="fa-solid fa-code me-2"></i> คำสั่ง SQL ดึงข้อมูลส่วนกลาง (Remote Query Engine)
-                    <span class="badge bg-warning text-dark ms-2 rounded-pill shadow-sm" id="badgeQueriesVersionNav">{{ $queriesVersion }}</span>
+                    <i class="fa-solid fa-code me-2"></i> คำสั่ง SQL ดึงข้อมูล &amp; ตรวจสอบ (Navicat)
+                    <span class="badge bg-warning text-dark ms-2 rounded-pill shadow-sm" id="badgeQueriesVersionNav">v{{ $latestAgentVersion }}</span>
                 </button>
             </li>
             <li class="nav-item flex-fill" role="presentation">
@@ -476,216 +476,38 @@
                 </div>
             </div>
 
-            <!-- TAB 2: CENTRAL REMOTE QUERY ENGINE -->
+            <!-- TAB 2: SQL CATALOG & NAVICAT RUNNER (READ-ONLY) -->
             <div class="tab-pane fade" id="tab-queries" role="tabpanel" aria-labelledby="tab-queries-link">
-                <form id="agentQueriesForm">
-                    @csrf
-                    <div class="row g-4">
-                        
-                        <!-- Compact Sub-Toolbar -->
-                        <div class="col-12">
-                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 p-2.5 px-3 bg-white rounded-3 border shadow-xs">
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <button type="button" class="btn btn-sm btn-primary fw-bold py-1.5 px-3 rounded-pill shadow-xs" data-bs-toggle="modal" data-bs-target="#ppIcd10Modal" style="background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%); border: none;">
-                                        <i class="fa-solid fa-list-check me-1.5"></i> รหัสโรค PP (<code>@{{PP_ICD10_LIST}}</code>)
-                                        <span class="badge bg-white text-primary ms-1.5 rounded-pill shadow-xs" id="badgePpCount">{{ count($ppIcd10List) }} รหัส</span>
-                                    </button>
-                                    <span class="badge bg-light text-secondary border py-1.5 px-2.5 rounded-pill" style="font-size: 0.78rem;" title="รหัส รพ. ประจำเครื่อง สำหรับระบุ In-CUP">
-                                        <code>@{{HOSPCODE}}</code> = รหัส รพ. ประจำเครื่อง (In-CUP)
-                                    </span>
-                                    <span class="badge bg-light text-secondary border py-1.5 px-2.5 rounded-pill" style="font-size: 0.78rem;" title="รหัส รพ. ทั้งหมดในจังหวัด สำหรับแยกในจังหวัด/ต่างอำเภอ และต่างจังหวัด">
-                                        <code>@{{PROVINCE_HOSPCODES}}</code> = รหัส รพ. ในจังหวัด
-                                    </span>
-                                </div>
-                                <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                    <span class="badge bg-success bg-opacity-10 text-success rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
-                                        <i class="fa-solid fa-bolt me-1"></i> Hot-Reload
-                                    </span>
-                                    <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
-                                        เวอร์ชัน: <b class="text-dark font-monospace" id="badgeQueriesVersion">{{ $queriesVersion }}</b>
-                                    </span>
-                                </div>
+                <div class="row g-4">
+                    <!-- Compact Sub-Toolbar -->
+                    <div class="col-12">
+                        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 p-2.5 px-3 bg-white rounded-3 border shadow-xs">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <button type="button" class="btn btn-sm btn-primary fw-bold py-1.5 px-3 rounded-pill shadow-xs" data-bs-toggle="modal" data-bs-target="#ppIcd10Modal" style="background: linear-gradient(135deg, #0d6efd 0%, #0b5ed7 100%); border: none;">
+                                    <i class="fa-solid fa-list-check me-1.5"></i> รหัสโรค PP (<code>@{{PP_ICD10_LIST}}</code>)
+                                    <span class="badge bg-white text-primary ms-1.5 rounded-pill shadow-xs" id="badgePpCount">{{ count($ppIcd10List) }} รหัส</span>
+                                </button>
+                                <span class="badge bg-light text-secondary border py-1.5 px-2.5 rounded-pill" style="font-size: 0.78rem;" title="รหัส รพ. ประจำเครื่อง สำหรับระบุ In-CUP">
+                                    <code>@{{HOSPCODE}}</code> = รหัส รพ. ประจำเครื่อง (In-CUP)
+                                </span>
+                                <span class="badge bg-light text-secondary border py-1.5 px-2.5 rounded-pill" style="font-size: 0.78rem;" title="รหัส รพ. ทั้งหมดในจังหวัด สำหรับแยกในจังหวัด/ต่างอำเภอ และต่างจังหวัด">
+                                    <code>@{{PROVINCE_HOSPCODES}}</code> = รหัส รพ. ในจังหวัด
+                                </span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
+                                    <i class="fa-solid fa-lock me-1"></i> ดูอย่างเดียว (แก้ที่โค้ด Agent)
+                                </span>
+                                <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1" style="font-size: 0.75rem;">
+                                    Agent: <b class="text-dark font-monospace">v{{ $latestAgentVersion }}</b>
+                                </span>
                             </div>
                         </div>
-
-                        <!-- 1. OPD Query Editor -->
-                        <div class="col-12">
-                            <div class="glass-card bg-white p-4 rounded-4 border shadow-sm">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <div>
-                                        <h6 class="fw-bold text-dark mb-0">
-                                            <i class="fa-solid fa-stethoscope text-primary me-2"></i> 1. คำสั่ง SQL สรุปผู้ป่วยนอก (OPD Query)
-                                        </h6>
-                                        <small class="text-secondary">ใช้ดึงข้อมูลสถิติผู้ป่วยนอก รายรับ และการส่งต่อ รายวันจากตาราง <code>ovst</code>, <code>vn_stat</code>, <code>referin</code>, <code>referout</code></small>
-                                    </div>
-                                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" onclick="copyTextarea('query_opd')">
-                                        <i class="fa-solid fa-copy me-1"></i> คัดลอก SQL
-                                    </button>
-                                </div>
-
-                                <div class="sql-editor-container mt-2">
-                                    <div class="sql-editor-header text-secondary small">
-                                        <span><i class="fa-solid fa-file-code text-primary me-1"></i> query_opd.sql</span>
-                                        <span class="text-muted" style="font-size: 0.75rem;">พารามิเตอร์: <code>(startDate, endDate) x 4</code></span>
-                                    </div>
-                                    <textarea name="query_opd" id="query_opd" class="sql-editor-textarea" rows="14" required>{{ $queries['opd'] }}</textarea>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 2. IPD Query Editor -->
-                        <div class="col-12">
-                            <div class="glass-card bg-white p-4 rounded-4 border shadow-sm">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <div>
-                                        <h6 class="fw-bold text-dark mb-0">
-                                            <i class="fa-solid fa-bed text-success me-2"></i> 2. คำสั่ง SQL สรุปผู้ป่วยใน (IPD Query)
-                                        </h6>
-                                        <small class="text-secondary">ใช้ดึงข้อมูลสถิติผู้ป่วยใน วันนอน อัตราครองเตียง CMI และรายรับ รายวันจากตาราง <code>ipt</code>, <code>an_stat</code></small>
-                                    </div>
-                                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" onclick="copyTextarea('query_ipd')">
-                                        <i class="fa-solid fa-copy me-1"></i> คัดลอก SQL
-                                    </button>
-                                </div>
-
-                                <div class="sql-editor-container mt-2">
-                                    <div class="sql-editor-header text-secondary small">
-                                        <span><i class="fa-solid fa-file-code text-success me-1"></i> query_ipd.sql</span>
-                                        <span class="text-muted" style="font-size: 0.75rem;">พารามิเตอร์: <code>(bedQty, startDate, endDate)</code></span>
-                                    </div>
-                                    <textarea name="query_ipd" id="query_ipd" class="sql-editor-textarea" rows="12" required>{{ $queries['ipd'] }}</textarea>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 3. Refer Query Editor -->
-                        <div class="col-12 col-lg-6">
-                            <div class="glass-card bg-white p-4 rounded-4 border shadow-sm h-100 d-flex flex-column justify-content-between">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <div>
-                                            <h6 class="fw-bold text-dark mb-0">
-                                                <i class="fa-solid fa-truck-medical text-danger me-2"></i> 3. คำสั่ง SQL ส่งต่อผู้ป่วย (Refer Query)
-                                            </h6>
-                                            <small class="text-secondary">ใช้ดึงยอด Refer In / Refer Out / Refer Back จากตาราง <code>referout</code>, <code>referin</code>, <code>refer_reply</code></small>
-                                        </div>
-                                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5" onclick="copyTextarea('query_refer')">
-                                            <i class="fa-solid fa-copy"></i>
-                                        </button>
-                                    </div>
-
-                                    <div class="sql-editor-container mt-2">
-                                        <div class="sql-editor-header text-secondary small">
-                                            <span><i class="fa-solid fa-file-code text-danger me-1"></i> query_refer.sql</span>
-                                            <span class="text-muted" style="font-size: 0.75rem;">พารามิเตอร์: <code>(startDate, endDate) x 2</code></span>
-                                        </div>
-                                        <textarea name="query_refer" id="query_refer" class="sql-editor-textarea" rows="10" required>{{ $queries['refer'] ?? '' }}</textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 4. Operation Query Editor -->
-                        <div class="col-12 col-lg-6">
-                            <div class="glass-card bg-white p-4 rounded-4 border shadow-sm h-100 d-flex flex-column justify-content-between">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <div>
-                                            <h6 class="fw-bold text-dark mb-0">
-                                                <i class="fa-solid fa-heart-pulse text-purple me-2"></i> 4. คำสั่ง SQL ผ่าตัด (Operation Query)
-                                            </h6>
-                                            <small class="text-secondary">ใช้ดึงยอดการทำหัตถการผ่าตัดจากตาราง <code>operation_list</code></small>
-                                        </div>
-                                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5" onclick="copyTextarea('query_operation')">
-                                            <i class="fa-solid fa-copy"></i>
-                                        </button>
-                                    </div>
-
-                                    <div class="sql-editor-container mt-2">
-                                        <div class="sql-editor-header text-secondary small">
-                                            <span><i class="fa-solid fa-file-code text-purple me-1"></i> query_operation.sql</span>
-                                            <span class="text-muted" style="font-size: 0.75rem;">พารามิเตอร์: <code>(startDate, endDate)</code></span>
-                                        </div>
-                                        <textarea name="query_operation" id="query_operation" class="sql-editor-textarea" rows="10" required>{{ $queries['operation'] ?? '' }}</textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 5. Bed Total Query Editor -->
-                        <div class="col-12 col-lg-6">
-                            <div class="glass-card bg-white p-4 rounded-4 border shadow-sm h-100 d-flex flex-column justify-content-between">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <div>
-                                            <h6 class="fw-bold text-dark mb-0">
-                                                <i class="fa-solid fa-chart-pie text-info me-2"></i> 5. คำสั่งเตียงรวม รพ. (Bed Total)
-                                            </h6>
-                                            <small class="text-secondary">ดึงจำนวนเตียงที่เปิดใช้และเตียงครอง Real-time</small>
-                                        </div>
-                                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5" onclick="copyTextarea('query_bed_total')">
-                                            <i class="fa-solid fa-copy"></i>
-                                        </button>
-                                    </div>
-
-                                    <div class="sql-editor-container mt-2">
-                                        <div class="sql-editor-header text-secondary small">
-                                            <span><i class="fa-solid fa-file-code text-info me-1"></i> query_bed_total.sql</span>
-                                            <span class="text-muted" style="font-size: 0.75rem;">พารามิเตอร์: <code>(bedQty)</code></span>
-                                        </div>
-                                        <textarea name="query_bed_total" id="query_bed_total" class="sql-editor-textarea" rows="9" required>{{ $queries['bed_total'] }}</textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 6. Bed Department Query Editor -->
-                        <div class="col-12 col-lg-6">
-                            <div class="glass-card bg-white p-4 rounded-4 border shadow-sm h-100 d-flex flex-column justify-content-between">
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
-                                        <div>
-                                            <h6 class="fw-bold text-dark mb-0">
-                                                <i class="fa-solid fa-building-user text-warning me-2"></i> 6. คำสั่งเตียงแยกแผนก (Bed Department)
-                                            </h6>
-                                            <small class="text-secondary">ดึงเตียงและผู้ป่วยครองแยกตาม <code>export_code</code></small>
-                                        </div>
-                                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-2.5" onclick="copyTextarea('query_bed_dep')">
-                                            <i class="fa-solid fa-copy"></i>
-                                        </button>
-                                    </div>
-
-                                    <div class="sql-editor-container mt-2">
-                                        <div class="sql-editor-header text-secondary small">
-                                            <span><i class="fa-solid fa-file-code text-warning me-1"></i> query_bed_dep.sql</span>
-                                            <span class="text-muted" style="font-size: 0.75rem;">พารามิเตอร์: <code>none</code></span>
-                                        </div>
-                                        <textarea name="query_bed_dep" id="query_bed_dep" class="sql-editor-textarea" rows="9" required>{{ $queries['bed_dep'] }}</textarea>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Bottom Action Bar -->
-                        <div class="col-12">
-                            <div class="glass-card bg-white p-4 rounded-4 border shadow-sm">
-                                <div class="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <button type="button" class="btn btn-outline-danger px-4 py-2.5 fw-bold" id="btnResetQueries" style="border-radius: 12px;">
-                                            <i class="fa-solid fa-rotate-left me-1"></i> คืนค่าคำสั่ง SQL มาตรฐาน
-                                        </button>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <button type="submit" class="btn btn-primary px-5 py-2.5 fw-bold" id="btnSaveQueries" style="border-radius: 12px; background: linear-gradient(135deg, #18a573 0%, #128259 100%); border: none; box-shadow: 0 4px 15px rgba(24, 165, 115, 0.35);">
-                                            <i class="fa-solid fa-floppy-disk me-2"></i> บันทึกและกระจายคำสั่ง SQL ไปยัง Agent ทุก รพ.
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
                     </div>
-                </form>
+
+                    <!-- All SQL Commands Catalog & Navicat Runner -->
+                    @include('admin.agents_sql_tools')
+                </div>
             </div>
 
             <!-- TAB 3: AGENT SCHEDULE POLICY -->
@@ -1732,92 +1554,6 @@ $(document).ready(function() {
         }
     });
 
-    // Save Dynamic SQL Queries
-    $('#agentQueriesForm').on('submit', function(e) {
-        e.preventDefault();
-        
-        Swal.fire({
-            title: 'ยืนยันบันทึกและกระจายคำสั่ง SQL?',
-            html: 'คำสั่ง SQL ชุดนี้จะถูกส่งไปยัง Agent ทุกโรงพยาบาลในจังหวัดทันที โดย Agent จะ Hot-Reload ใช้งานอัตโนมัติภายใน 1 นาที',
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonText: '<i class="fa-solid fa-floppy-disk me-1"></i> ยืนยันบันทึก',
-            cancelButtonText: 'ยกเลิก',
-            confirmButtonColor: '#18a573'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const btn = $('#btnSaveQueries');
-                btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin me-1"></i> กำลังบันทึก...');
-
-                $.ajax({
-                    url: "{{ route('manage.agents.update-queries') }}",
-                    method: 'POST',
-                    data: $('#agentQueriesForm').serialize(),
-                    success: function(res) {
-                        $('#badgeQueriesVersion').text(res.version);
-                        $('#badgeQueriesVersionNav').text(res.version);
-                        Swal.fire({
-                            title: 'บันทึกสำเร็จ!',
-                            text: res.message,
-                            icon: 'success',
-                            confirmButtonColor: '#18a573'
-                        });
-                    },
-                    error: function(xhr) {
-                        let errMsg = xhr.responseJSON?.message || 'ไม่สามารถบันทึกคำสั่ง SQL ได้';
-                        Swal.fire('เกิดข้อผิดพลาด', errMsg, 'error');
-                    },
-                    complete: function() {
-                        btn.prop('disabled', false).html('<i class="fa-solid fa-floppy-disk me-2"></i> บันทึกและกระจายคำสั่ง SQL ไปยัง Agent ทุก รพ.');
-                    }
-                });
-            }
-        });
-    });
-
-    // Reset Dynamic SQL Queries to default
-    $('#btnResetQueries').on('click', function() {
-        Swal.fire({
-            title: 'คืนค่าคำสั่ง SQL มาตรฐาน?',
-            text: 'คำสั่ง SQL ทั้ง 4 รายการจะถูกรีเซ็ตกลับเป็นค่ามาตรฐานเริ่มต้นที่สร้างมาพร้อมระบบ',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: '<i class="fa-solid fa-rotate-left me-1"></i> ยืนยันคืนค่ามาตรฐาน',
-            cancelButtonText: 'ยกเลิก',
-            confirmButtonColor: '#dc3545'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                $.ajax({
-                    url: "{{ route('manage.agents.reset-queries') }}",
-                    method: 'POST',
-                    data: { _token: "{{ csrf_token() }}" },
-                    success: function(res) {
-                        if (res.queries) {
-                            $('#query_opd').val(res.queries.opd);
-                            $('#query_ipd').val(res.queries.ipd);
-                            $('#query_refer').val(res.queries.refer);
-                            $('#query_operation').val(res.queries.operation);
-                            $('#query_bed_total').val(res.queries.bed_total);
-                            $('#query_bed_dep').val(res.queries.bed_dep);
-                        }
-                        $('#badgeQueriesVersion').text(res.version);
-                        $('#badgeQueriesVersionNav').text(res.version);
-                        Swal.fire({
-                            title: 'คืนค่าสำเร็จ!',
-                            text: res.message,
-                            icon: 'success',
-                            confirmButtonColor: '#18a573'
-                        });
-                    },
-                    error: function(xhr) {
-                        let errMsg = xhr.responseJSON?.message || 'ไม่สามารถคืนค่าได้';
-                        Swal.fire('เกิดข้อผิดพลาด', errMsg, 'error');
-                    }
-                });
-            }
-        });
-    });
-
     // Live update count in PP ICD-10 modal textarea
     function updatePpCountDisplay() {
         const raw = $('#ppIcd10Textarea').val() || '';
@@ -1842,6 +1578,9 @@ $(document).ready(function() {
                 $('#ppLiveCountNum').text(res.count);
                 if (res.codes) {
                     $('#ppIcd10Textarea').val(res.codes.join(', '));
+                    if (window.AOPOD_SQL_CONTEXT) {
+                        window.AOPOD_SQL_CONTEXT.pp_icd10_list = res.codes;
+                    }
                 }
                 $('#ppIcd10Modal').modal('hide');
                 Swal.fire({
@@ -1880,6 +1619,9 @@ $(document).ready(function() {
                     success: function(res) {
                         if (res.codes) {
                             $('#ppIcd10Textarea').val(res.codes.join(', '));
+                            if (window.AOPOD_SQL_CONTEXT) {
+                                window.AOPOD_SQL_CONTEXT.pp_icd10_list = res.codes;
+                            }
                         }
                         $('#badgePpCount').text(res.count + ' รหัส');
                         $('#ppLiveCountNum').text(res.count);

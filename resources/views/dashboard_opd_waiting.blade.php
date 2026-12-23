@@ -118,6 +118,9 @@
   #waitingTime.wt-er-mode.wt-today-er-kpi .wt-today-er-overview { display: none; }
   #waitingTime:not(.wt-er-mode) #wtTodayErKpiBox, #waitingTime:not(.wt-today-er-kpi) #wtTodayErKpiBox { display: none; }
   #waitingTime #wtTodayErKpiTable tbody tr[data-code] { cursor: pointer; }
+  #waitingTime #wtRoomsTable tbody tr[data-depcode] { cursor: pointer; }
+  #waitingTime #wtRoomsTable tbody tr[data-depcode]:hover > td { background-color: #eff6ff; }
+  #waitingTime #wtRoomsTable tbody tr.wt-room-active > td { background-color: #dbeafe !important; font-weight: 600; }
   #waitingTime #wtTodayErKpiTable tbody td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
   #waitingTime #wtTodayErKpiTable tbody tr.table-light > td { background: #e3eefc; font-weight: 700; border-top: 2px solid #93b8ea; }
   #wtErModal:not(.wt-all) .wt-er-extra { display: none; }
@@ -198,7 +201,7 @@
 
 @include('layouts.partials.dashboard_zones')
 
-<div id="waitingTime" data-url="{{ url('web/opd/waiting-data') }}" @class(['wt-er-mode' => ($dept ?? 'OPD') === 'ER'])>
+<div id="waitingTime" data-url="{{ url('web/opd/waiting-data') }}" data-room-url="{{ url('web/opd/waiting-room-data') }}" @class(['wt-er-mode' => ($dept ?? 'OPD') === 'ER'])>
 
 <!-- HERO -->
 <header class="pt-4 pb-3">
@@ -639,6 +642,9 @@
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
             <h6 class="fw-bold wt-heading mb-0"><i class="fa-solid fa-door-open me-2"></i><span id="wtRoomsTitle"></span></h6>
             <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 d-none" id="wtRoomReset">
+                <i class="fa-solid fa-rotate-left me-1"></i> ดูรวมทั้งคลินิก
+              </button>
               <button type="button" class="btn btn-sm btn-outline-secondary wt-toggle" aria-pressed="false">ดูทุกคอลัมน์</button>
               <button type="button" class="btn btn-success btn-sm rounded-pill px-3 wt-excel" data-excel-table="wtRoomsTable" data-excel-title="wtRoomsTitle"><i class="bi bi-file-earmark-excel"></i> Excel</button>
             </div>
@@ -1005,22 +1011,101 @@ document.addEventListener('DOMContentLoaded', () => {
     clinicCards('wtTodayCards', source.today.rows);
   }
 
+  // ห้องตรวจย่อยที่เลือกเจาะดูในกราฟรายชั่วโมง/Heatmap/ตารางย้อนหลัง (null = ดูรวมทั้งกลุ่มคลินิก)
+  let selectedRoom = null;
+  let roomRequestNo = 0;
+  const roomCache = new Map();
+
+  function roomCacheKey(hospcode, depcode) {
+    return [hospcode, depcode, $id('wtYear').value, $id('wtMonth').value || '', $id('wtDayType').value].join('|');
+  }
+
+  async function selectSubRoom(hospcode, depcode, depname) {
+    if (!depcode) {
+      selectedRoom = null;
+      renderHospital();
+      return;
+    }
+    if (selectedRoom && selectedRoom.hospcode === hospcode && selectedRoom.depcode === depcode) {
+      selectedRoom = null;
+      renderHospital();
+      return;
+    }
+    const key = roomCacheKey(hospcode, depcode);
+    if (roomCache.has(key)) {
+      selectedRoom = Object.assign({ hospcode, depcode, depname }, roomCache.get(key));
+      renderHospital();
+      return;
+    }
+    const mine = ++roomRequestNo;
+    const params = new URLSearchParams({
+      budget_year: $id('wtYear').value,
+      day_type: $id('wtDayType').value,
+      hospcode,
+      depcode,
+    });
+    if ($id('wtMonth').value) params.set('month', $id('wtMonth').value);
+    $id('wtStatus').textContent = `กำลังโหลดข้อมูลห้องตรวจ ${depname}...`;
+    try {
+      const res = await fetch(root.dataset.roomUrl + '?' + params, { headers: { Accept: 'application/json' } });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || 'HTTP ' + res.status);
+      if (mine !== roomRequestNo) return;
+      roomCache.set(key, { rows: json.rows || [], hours: json.hours || [] });
+      selectedRoom = { hospcode, depcode, depname, rows: json.rows || [], hours: json.hours || [] };
+      $id('wtStatus').textContent = '';
+      renderHospital();
+    } catch (e) {
+      if (mine === roomRequestNo) $id('wtStatus').textContent = 'โหลดข้อมูลห้องตรวจไม่สำเร็จ: ' + e.message;
+    }
+  }
+
   // ตารางรายห้องตรวจ ใช้หัวตารางเดียวกับตารางเทียบ รพ.
-  function renderRooms(tableId, rooms, picked, sum = '') {
+  function renderRooms(tableId, rooms, picked, sum = '', opts = null) {
     const target = $id(tableId);
     target.tHead.innerHTML = $id('wtCompareTable').tHead.innerHTML;
     target.tHead.rows[0].cells[0].textContent = 'ห้องตรวจ';
     target.tHead.querySelectorAll('th').forEach(th => th.classList.remove('bg-warning-subtle'));
+    const clickable = opts && opts.clickable;
+    const activeDep = opts ? (opts.activeDepcode || '') : '';
     target.tBodies[0].innerHTML = rooms.length
-      ? rooms.map(r => compareRow(false, escapeHtml(r.depname || r.depcode), picked ? '' : escapeHtml(clinicName(r.clinic_code)), total([r]))).join('')
+      ? rooms.map(r => {
+          const rawName = r.depname || r.depcode;
+          const isActive = clickable && activeDep === r.depcode;
+          const labelHtml = (isActive ? '<i class="fa-solid fa-filter text-primary me-1"></i>' : '') + escapeHtml(rawName);
+          let html = compareRow(false, labelHtml, picked ? '' : escapeHtml(clinicName(r.clinic_code)), total([r]));
+          if (clickable) {
+            html = html.replace(/^<tr/, `<tr data-depcode="${escapeHtml(r.depcode)}" data-depname="${escapeHtml(rawName)}" class="${isActive ? 'wt-room-active' : ''}" title="คลิกเพื่อดูกราฟรายชั่วโมงและ Heatmap เฉพาะห้องนี้"`);
+          }
+          return html;
+        }).join('')
       : `<tr><td colspan="${target.tHead.rows[0].cells.length}" class="text-secondary">ไม่มีข้อมูล</td></tr>`;
-    if (rooms.length) target.tBodies[0].insertAdjacentHTML('beforeend', sum);
+    if (rooms.length && sum) {
+      let sumHtml = sum;
+      if (clickable) {
+        sumHtml = sumHtml.replace(/^<tr/, `<tr data-depcode="" data-depname="" title="คลิกเพื่อกลับไปดูรวมทั้งคลินิก"`);
+      }
+      target.tBodies[0].insertAdjacentHTML('beforeend', sumHtml);
+    }
   }
 
   onCard('wtClinicTabs', code => {
     clinic = code;
+    selectedRoom = null;
     render();
     $id('wtClinicTabs').querySelector(`[data-clinic="${CSS.escape(code)}"]`)?.focus();
+  });
+
+  $id('wtRoomsTable').addEventListener('click', e => {
+    const tr = e.target.closest('tbody tr[data-depcode]');
+    if (!tr || !data) return;
+    const code = selected().dataset.code;
+    selectSubRoom(code, tr.dataset.depcode, tr.dataset.depname || tr.dataset.depcode);
+  });
+  $id('wtRoomReset')?.addEventListener('click', () => {
+    if (!selectedRoom) return;
+    selectedRoom = null;
+    renderHospital();
   });
   // การ์ดวันนี้: เปิด modal ของคลินิกนั้น โดยไม่เปลี่ยนตัวกรองย้อนหลัง
   onCard('wtTodayCards', code => {
@@ -1457,21 +1542,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const version = data.hospitals.find(h => h.hospcode === code)?.version;
     const yearName = $id('wtYear').selectedOptions[0].textContent.trim();
     const monthName = $id('wtMonth').value ? ' เดือน' + $id('wtMonth').selectedOptions[0].textContent.trim() : '';
-    const title = `[${code}] ข้อมูลระยะเวลารอคอย ${deptLabel()} โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
+    const activeRoom = (selectedRoom && selectedRoom.hospcode === code && dept() === 'OPD' && byClinic()) ? selectedRoom : null;
+    const scopeLabel = activeRoom ? `${deptLabel()} • ${activeRoom.depname}` : deptLabel();
+    const title = `[${code}] ข้อมูลระยะเวลารอคอย ${scopeLabel} โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
 
     $id('wtPanel').style.setProperty('--hosp', pill.dataset.color);
     $id('wtTitle').textContent = title + (version ? ` [${version.toUpperCase()}]` : '');
-    $id('wtHourTitle').textContent = `[${code}] ระยะเวลารอคอย ${deptLabel()} รายชั่วโมง โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
+    $id('wtHourTitle').textContent = `[${code}] ระยะเวลารอคอย ${scopeLabel} รายชั่วโมง โรงพยาบาล${pill.dataset.name} ${yearName}${monthName}${dayLabel()}`;
     $id('wtHospUpdate').textContent = 'Update ' + dateTime(data.updated[code]);
 
     const match = r => r.hospcode === code && r.dept_type === dept();
-    const rows = data.history.rows.filter(match);
+    const clinicRowsAll = data.history.rows.filter(match);
+    const rows = activeRoom ? activeRoom.rows : clinicRowsAll;
     const periods = [...new Set(rows.map(r => r.period))].sort();
     const byPeriod = periods.map(p => total(rows.filter(r => r.period === p)));
     renderTrend(periods, byPeriod);
     renderTable(periods, byPeriod, total(rows), title);
 
-    const hourRows = data.history.hours.filter(match);
+    const hourRows = activeRoom ? activeRoom.hours : data.history.hours.filter(match);
     const byHour = hourTotals(hourRows);
     const histStep = stepOf('wtHistStep');
     const visitLabel = $id('wtMonth').value ? 'จำนวนคนที่มา (รวมทั้งเดือน)' : 'จำนวนคนที่มา (รวมทั้งปีงบ)';
@@ -1482,9 +1570,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!byClinic()) return;
     clinicTabs(code);
     const reason = emptyReason(code);
-    $id('wtRoomsTitle').textContent = `เวลาเฉลี่ยรายจุดบริการ แยกห้องตรวจ ${clinic ? clinicName(clinic) + ' ' : ''}รพ.${pill.dataset.name}${reason ? ` (${reason})` : ''}`;
+    $id('wtRoomReset')?.classList.toggle('d-none', !activeRoom);
+    $id('wtRoomsTitle').textContent = `เวลาเฉลี่ยรายจุดบริการ แยกห้องตรวจ ${clinic ? clinicName(clinic) + ' ' : ''}รพ.${pill.dataset.name}${activeRoom ? ` (กำลังแสดง: ${activeRoom.depname})` : ' (คลิกชื่อห้องตรวจเพื่อแยกดู)'}${reason ? ` (${reason})` : ''}`;
     renderRooms('wtRoomsTable', data.history.rooms.filter(r => r.hospcode === code), clinic,
-      compareRow(null, clinic ? 'รวม ' + escapeHtml(clinicName(clinic)) : 'รวมทุกคลินิก', '', total(rows)));
+      compareRow(null, clinic ? 'รวม ' + escapeHtml(clinicName(clinic)) : 'รวมทุกคลินิก', '', total(clinicRowsAll)),
+      { clickable: true, activeDepcode: activeRoom ? activeRoom.depcode : '' });
   }
 
   // ---------- Modal ของวันนี้ ----------
@@ -2318,6 +2408,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!res.ok) throw new Error(json.message || 'HTTP ' + res.status);
       if (mine !== requestNo) return; // มีคำขอใหม่กว่าแล้ว
       source = json;
+      selectedRoom = null;
+      roomCache.clear();
       render();
     } catch (e) {
       if (mine === requestNo) $id('wtStatus').textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + e.message;
@@ -2326,6 +2418,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   pills.forEach(pill => pill.addEventListener('click', () => {
     pills.forEach(p => p.classList.toggle('active', p === pill));
+    selectedRoom = null;
     if (data) renderHospitalPanel();
   }));
   const syncDeptState = () => {

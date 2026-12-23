@@ -55,7 +55,7 @@ FROM (
     FROM (
       SELECT
         o.vn, o.vstdate, o.main_dep AS depcode,
-        CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+        'OPD' AS hosp_type,
         IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), st.service1) AS ws_to,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), NULL) AS sc_from,
@@ -95,7 +95,8 @@ FROM (
         GROUP BY vn
       ) ost ON ost.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
-        AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95')))
+        AND er.vn IS NULL
+        AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
     ) x
 ) y
 LEFT JOIN kskdepartment k ON k.depcode = y.depcode

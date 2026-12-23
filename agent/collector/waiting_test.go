@@ -17,8 +17,8 @@ func TestWaitingQueriesUseOneDateRange(t *testing.T) {
 				if n := strings.Count(q, "?"); n == 0 || n != 2*strings.Count(q, "BETWEEN ? AND ?") {
 					t.Errorf("%s: placeholders must be date-range pairs, got %d", name, n)
 				}
-				if !strings.Contains(q, "er_regist") {
-					t.Errorf("%s: ER must come from er_regist", name)
+				if !strings.Contains(q, "er_regist") || !strings.Contains(q, "er.vn IS NULL") {
+					t.Errorf("%s: OPD waiting queries must exclude ER via er_regist (er.vn IS NULL)", name)
 				}
 				if strings.Contains(q, "%!") {
 					t.Errorf("%s: unexpected content:\n%s", name, q)
@@ -42,8 +42,8 @@ func TestWaitingVersionRules(t *testing.T) {
 		if strings.Contains(v3, "'08:00:00'") || strings.Contains(xe4, "'08:00:00'") {
 			t.Error("OPD must start at the real card time, no 08:00 cut")
 		}
-		if !strings.Contains(v3, "er.vn IS NULL OR (") {
-			t.Error("V3 doctor-time filter must apply to ER only")
+		if !strings.Contains(v3, "er.vn IS NULL") {
+			t.Error("V3 steps query must exclude ER (OPD only)")
 		}
 		if !strings.Contains(v3, "TIMEDIFF(x.s19, x.s12)") || strings.Contains(v3, "service16") {
 			t.Error("V3 drug wait follows the region query: service12 to service19")
@@ -88,8 +88,11 @@ func TestOpdExcludesDialysis(t *testing.T) {
 
 func TestWaitingRecordsCoverEveryDay(t *testing.T) {
 	b := newWaitingBuilder()
-	b.hour("2026-12-02", 23, "ER").WaitDoctorCnt = 4
-	b.day("2026-12-02T00:00:00+07:00", "ER").LabCnt = 3
+	b.hour("2026-12-02", 23, "OPD").WaitDoctorCnt = 4
+	b.day("2026-12-02T00:00:00+07:00", "OPD").LabCnt = 3
+	// แถว ER เก่าที่อาจหลุดเข้ามาต้องไม่ถูกส่งใน daily/hours อีกต่อไป (ER ส่งผ่าน er_levels เท่านั้น)
+	b.day("2026-12-02", "ER").LabCnt = 9
+	b.hour("2026-12-02", 23, "ER").WaitDoctorCnt = 9
 
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	got := b.records(start, start.AddDate(0, 0, 2))
@@ -100,21 +103,24 @@ func TestWaitingRecordsCoverEveryDay(t *testing.T) {
 	if got[0].Daily == nil || got[0].Hours == nil || len(got[0].Daily) != 0 {
 		t.Error("empty day must be sent as empty arrays, not null")
 	}
-	if len(got[1].Daily) != 1 || got[1].Daily[0].DeptType != "ER" || got[1].Daily[0].LabCnt != 3 {
+	if len(got[1].Daily) != 1 || got[1].Daily[0].DeptType != "OPD" || got[1].Daily[0].LabCnt != 3 {
 		t.Errorf("unexpected second day: %+v", got[1])
+	}
+	if len(got[1].Hours) != 1 || got[1].Hours[0].DeptType != "OPD" || got[1].Hours[0].WaitDoctorCnt != 4 {
+		t.Errorf("unexpected second day hours: %+v", got[1].Hours)
 	}
 }
 
 func TestWaitingHourKeepsSteps(t *testing.T) {
 	b := newWaitingBuilder()
-	b.hour("2026-12-01", 2, "ER").WaitDoctorSum = 12.5
+	b.hour("2026-12-01", 2, "OPD").WaitDoctorSum = 12.5
 	day := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 
 	raw, err := json.Marshal(b.records(day, day)[0].Hours[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"visit_hour":2`, `"dept_type":"ER"`, `"wait_doctor_sum":12.5`} {
+	for _, want := range []string{`"visit_hour":2`, `"dept_type":"OPD"`, `"wait_doctor_sum":12.5`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("missing %s in %s", want, raw)
 		}
@@ -245,8 +251,8 @@ func TestScreeningThatSpansLabResultIsNotCounted(t *testing.T) {
 			t.Errorf("%s: missing screen_from", name)
 		}
 	}
-	if !strings.Contains(v3StepsQuery(false), "er.vn IS NULL AND EXISTS (SELECT 1 FROM lab_head lb") {
-		t.Error("v3: ER screening must not be filtered by lab results")
+	if !strings.Contains(v3StepsQuery(false), "EXISTS (SELECT 1 FROM lab_head lb") {
+		t.Error("v3: OPD screening must exclude visits that span lab results")
 	}
 }
 

@@ -1,0 +1,305 @@
+ER แยกตามความรุนแรง (HOSxP V3 และ XE4 ใช้ query เดียวกัน เพราะใช้ตาราง er_regist)
+
+-- ตรงกับ erLevelQueryFor() ใน agent/collector/waiting.go (เวอร์ชันปัจจุบันของหน้าเว็บ)
+-- นับทุก visit ที่อยู่ใน er_regist (ยึด ovst)
+-- ระดับความรุนแรง: แปลงจาก er_emergency_type.export_code (1-5) ก่อน หากไม่มีจึง fallback ไปใช้ er.er_emergency_type (0 = ไม่ระบุ)
+-- เวลาออก ER: ใช้ COALESCE(er.leave_datetime, er.finish_time) เพื่อให้ รพ. ที่ไม่บันทึก leave_datetime (เช่น V3) คำนวณระยะเวลาอยู่ ER ได้
+--
+-- ช่วงเวลา (นาที) นับเฉพาะรายที่มีเวลาทั้งต้นและปลาย และปลาย >= ต้น:
+--   register     ขึ้นบัตร -> เข้า ER           ovst.vsttime -> enter_er_time       (ไม่เกิน 10 ชม.)
+--   triage       เข้า ER -> คัดแยก            enter_er_time -> triage_datetime    (ไม่เกิน 10 ชม.)
+--   wait_doctor  เข้า ER -> พบแพทย์           enter_er_time -> doctor_tx_time     (ไม่เกิน 10 ชม.)
+--   doctor       พบแพทย์ -> ตรวจเสร็จ         doctor_tx_time -> finish_time       (ไม่เกิน 24 ชม.)
+--   stay         เข้า ER -> ออก ER            enter_er_time -> COALESCE(leave_datetime, finish_time) (ไม่เกิน 24 ชม.)
+--   stay_max     ค่านานสุดของ stay
+--
+-- เกณฑ์ผ่านเวลา ER (ฐานคือจำนวนรายที่คิดเวลาช่วงนั้นได้):
+--   Triage ทันเกณฑ์     <= 4 นาที (240 วินาที)
+--   พบแพทย์ทันเกณฑ์     ระดับ 1 <= 1 นาที, ระดับ 2 <= 10 นาที, ระดับ 3 <= 30 นาที, ระดับ 4 <= 60 นาที, ระดับ 5/ไม่ระบุ <= 120 นาที
+--   อยู่ ER ทันเกณฑ์    <= 120 นาที (7,200 วินาที)
+--
+-- ช่วง 20-70-30-120 นาที (คิดแยกทีละช่วงตามข้อมูลที่มีจริง):
+--   20 นาที  เข้า ER -> พบแพทย์          (ฐาน = ราย: รอแพทย์ตรวจ)
+--   70 นาที  พบแพทย์ -> ตัดสินใจ dispo   (รุ่นเก่าไม่มี disposition_decision_datetime ใช้ finish_time แทน)
+--   30 นาที  ตัดสินใจ dispo -> ออก ER    (er.leave_datetime)
+--   120 นาที เข้า ER -> ออก ER           (ฐาน = ราย: อยู่ ER)
+--
+-- วิธีใช้: แก้ช่วงวันที่ @start_date / @end_date แล้วรัน Query 1 (หรือ Query 2 ถ้าไม่มีคอลัมน์ disposition_decision_datetime)
+
+SET @start_date = '2026-12-01';
+SET @end_date   = '2026-12-31';
+
+-- =====================================================================
+-- Query 1: HOSxP รุ่นใหม่ (มีคอลัมน์ er_regist.disposition_decision_datetime)
+-- ตรงกับ erLevelQueryFor(true)
+-- =====================================================================
+SELECT
+  o.vstdate AS 'วันที่',
+  CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END AS 'ระดับความรุนแรง',
+  COUNT(*) AS 'จำนวนราย',
+
+  ROUND(AVG(CASE WHEN er.enter_er_time IS NOT NULL AND TIMESTAMP(o.vstdate, o.vsttime) IS NOT NULL
+                  AND er.enter_er_time >= TIMESTAMP(o.vstdate, o.vsttime)
+                  AND TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) END) / 60.0, 1) AS 'ขึ้นบัตร->เข้า ER (นาที)',
+  COUNT(CASE WHEN er.enter_er_time IS NOT NULL AND TIMESTAMP(o.vstdate, o.vsttime) IS NOT NULL
+              AND er.enter_er_time >= TIMESTAMP(o.vstdate, o.vsttime)
+              AND TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) <= 36000
+             THEN 1 END) AS 'ราย: ขึ้นบัตร->เข้า ER',
+
+  ROUND(AVG(CASE WHEN er.triage_datetime IS NOT NULL AND er.enter_er_time IS NOT NULL
+                  AND er.triage_datetime >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) END) / 60.0, 1) AS 'เข้า ER->คัดแยก (นาที)',
+  COUNT(CASE WHEN er.triage_datetime IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.triage_datetime >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 36000
+             THEN 1 END) AS 'ราย: คัดแยก',
+  COUNT(CASE WHEN er.triage_datetime IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.triage_datetime >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 36000
+              AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 240
+             THEN 1 END) AS 'คัดแยกทันเกณฑ์ (<=4 น.)',
+
+  ROUND(AVG(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+                  AND er.doctor_tx_time >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) END) / 60.0, 1) AS 'รอแพทย์ตรวจ (นาที)',
+  COUNT(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.doctor_tx_time >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+             THEN 1 END) AS 'ราย: รอแพทย์ตรวจ',
+  COUNT(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.doctor_tx_time >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <=
+                  CASE (CASE WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+                             WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+                             ELSE 0 END)
+                    WHEN 1 THEN 60 WHEN 2 THEN 600 WHEN 3 THEN 1800 WHEN 4 THEN 3600 ELSE 7200
+                  END
+             THEN 1 END) AS 'พบแพทย์ทันเกณฑ์ (ราย)',
+
+  ROUND(AVG(CASE WHEN er.finish_time IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+                  AND er.finish_time >= er.doctor_tx_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) END) / 60.0, 1) AS 'ตรวจรักษา (นาที)',
+  COUNT(CASE WHEN er.finish_time IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+              AND er.finish_time >= er.doctor_tx_time
+              AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+             THEN 1 END) AS 'ราย: ตรวจรักษา',
+
+  ROUND(AVG(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+                  AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) END) / 60.0, 1) AS 'เข้า->ออก ER (นาที)',
+  COUNT(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+             THEN 1 END) AS 'ราย: อยู่ ER',
+  COALESCE(MAX(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+                     AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+                     AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+                    THEN TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) END), 0) / 60.0 AS 'นานสุด (นาที)',
+  COUNT(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 7200
+             THEN 1 END) AS 'อยู่ ER <=120 น. (ราย)',
+
+  -- ช่วง 20-70-30-120 นาที
+  COUNT(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.doctor_tx_time >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 1200
+             THEN 1 END) AS 'P20 ผ่าน (<=20 น.)',
+  ROUND(AVG(CASE WHEN COALESCE(er.disposition_decision_datetime, er.finish_time) IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+                  AND COALESCE(er.disposition_decision_datetime, er.finish_time) >= er.doctor_tx_time
+                  AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.disposition_decision_datetime, er.finish_time), er.doctor_tx_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(COALESCE(er.disposition_decision_datetime, er.finish_time), er.doctor_tx_time)) END) / 60.0, 1) AS 'P70 เฉลี่ย (นาที)',
+  COUNT(CASE WHEN COALESCE(er.disposition_decision_datetime, er.finish_time) IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+              AND COALESCE(er.disposition_decision_datetime, er.finish_time) >= er.doctor_tx_time
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.disposition_decision_datetime, er.finish_time), er.doctor_tx_time)) <= 86400
+             THEN 1 END) AS 'ราย: P70',
+  COUNT(CASE WHEN COALESCE(er.disposition_decision_datetime, er.finish_time) IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+              AND COALESCE(er.disposition_decision_datetime, er.finish_time) >= er.doctor_tx_time
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.disposition_decision_datetime, er.finish_time), er.doctor_tx_time)) <= 86400
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.disposition_decision_datetime, er.finish_time), er.doctor_tx_time)) <= 4200
+             THEN 1 END) AS 'P70 ผ่าน (<=70 น.)',
+  ROUND(AVG(CASE WHEN er.leave_datetime IS NOT NULL AND COALESCE(er.disposition_decision_datetime, er.finish_time) IS NOT NULL
+                  AND er.leave_datetime >= COALESCE(er.disposition_decision_datetime, er.finish_time)
+                  AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, COALESCE(er.disposition_decision_datetime, er.finish_time))) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.leave_datetime, COALESCE(er.disposition_decision_datetime, er.finish_time))) END) / 60.0, 1) AS 'P30 เฉลี่ย (นาที)',
+  COUNT(CASE WHEN er.leave_datetime IS NOT NULL AND COALESCE(er.disposition_decision_datetime, er.finish_time) IS NOT NULL
+              AND er.leave_datetime >= COALESCE(er.disposition_decision_datetime, er.finish_time)
+              AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, COALESCE(er.disposition_decision_datetime, er.finish_time))) <= 86400
+             THEN 1 END) AS 'ราย: P30',
+  COUNT(CASE WHEN er.leave_datetime IS NOT NULL AND COALESCE(er.disposition_decision_datetime, er.finish_time) IS NOT NULL
+              AND er.leave_datetime >= COALESCE(er.disposition_decision_datetime, er.finish_time)
+              AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, COALESCE(er.disposition_decision_datetime, er.finish_time))) <= 86400
+              AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, COALESCE(er.disposition_decision_datetime, er.finish_time))) <= 1800
+             THEN 1 END) AS 'P30 ผ่าน (<=30 น.)'
+FROM ovst o
+LEFT JOIN er_regist er ON er.vn = o.vn
+LEFT JOIN er_emergency_type et ON et.er_emergency_type = er.er_emergency_type
+WHERE o.vstdate BETWEEN @start_date AND @end_date
+  AND er.vn IS NOT NULL
+GROUP BY o.vstdate,
+  CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END
+ORDER BY o.vstdate,
+  (CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END) = 0,
+  (CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END);
+
+
+-- =====================================================================
+-- Query 2: HOSxP รุ่นเก่า (ไม่มีคอลัมน์ er_regist.disposition_decision_datetime)
+-- ตรงกับ erLevelQueryFor(false) — ใช้ er.finish_time แทนช่วงตัดสินใจ
+-- =====================================================================
+SELECT
+  o.vstdate AS 'วันที่',
+  CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END AS 'ระดับความรุนแรง',
+  COUNT(*) AS 'จำนวนราย',
+
+  ROUND(AVG(CASE WHEN er.enter_er_time IS NOT NULL AND TIMESTAMP(o.vstdate, o.vsttime) IS NOT NULL
+                  AND er.enter_er_time >= TIMESTAMP(o.vstdate, o.vsttime)
+                  AND TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) END) / 60.0, 1) AS 'ขึ้นบัตร->เข้า ER (นาที)',
+  COUNT(CASE WHEN er.enter_er_time IS NOT NULL AND TIMESTAMP(o.vstdate, o.vsttime) IS NOT NULL
+              AND er.enter_er_time >= TIMESTAMP(o.vstdate, o.vsttime)
+              AND TIME_TO_SEC(TIMEDIFF(er.enter_er_time, TIMESTAMP(o.vstdate, o.vsttime))) <= 36000
+             THEN 1 END) AS 'ราย: ขึ้นบัตร->เข้า ER',
+
+  ROUND(AVG(CASE WHEN er.triage_datetime IS NOT NULL AND er.enter_er_time IS NOT NULL
+                  AND er.triage_datetime >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) END) / 60.0, 1) AS 'เข้า ER->คัดแยก (นาที)',
+  COUNT(CASE WHEN er.triage_datetime IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.triage_datetime >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 36000
+             THEN 1 END) AS 'ราย: คัดแยก',
+  COUNT(CASE WHEN er.triage_datetime IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.triage_datetime >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 36000
+              AND TIME_TO_SEC(TIMEDIFF(er.triage_datetime, er.enter_er_time)) <= 240
+             THEN 1 END) AS 'คัดแยกทันเกณฑ์ (<=4 น.)',
+
+  ROUND(AVG(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+                  AND er.doctor_tx_time >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+                 THEN TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) END) / 60.0, 1) AS 'รอแพทย์ตรวจ (นาที)',
+  COUNT(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.doctor_tx_time >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+             THEN 1 END) AS 'ราย: รอแพทย์ตรวจ',
+  COUNT(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.doctor_tx_time >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <=
+                  CASE (CASE WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+                             WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+                             ELSE 0 END)
+                    WHEN 1 THEN 60 WHEN 2 THEN 600 WHEN 3 THEN 1800 WHEN 4 THEN 3600 ELSE 7200
+                  END
+             THEN 1 END) AS 'พบแพทย์ทันเกณฑ์ (ราย)',
+
+  ROUND(AVG(CASE WHEN er.finish_time IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+                  AND er.finish_time >= er.doctor_tx_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) END) / 60.0, 1) AS 'ตรวจรักษา (นาที)',
+  COUNT(CASE WHEN er.finish_time IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+              AND er.finish_time >= er.doctor_tx_time
+              AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+             THEN 1 END) AS 'ราย: ตรวจรักษา',
+
+  ROUND(AVG(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+                  AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+                  AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) END) / 60.0, 1) AS 'เข้า->ออก ER (นาที)',
+  COUNT(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+             THEN 1 END) AS 'ราย: อยู่ ER',
+  COALESCE(MAX(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+                     AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+                     AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+                    THEN TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) END), 0) / 60.0 AS 'นานสุด (นาที)',
+  COUNT(CASE WHEN COALESCE(er.leave_datetime, er.finish_time) IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND COALESCE(er.leave_datetime, er.finish_time) >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 86400
+              AND TIME_TO_SEC(TIMEDIFF(COALESCE(er.leave_datetime, er.finish_time), er.enter_er_time)) <= 7200
+             THEN 1 END) AS 'อยู่ ER <=120 น. (ราย)',
+
+  -- ช่วง 20-70-30-120 นาที (ใช้ finish_time แทน disposition_decision_datetime)
+  COUNT(CASE WHEN er.doctor_tx_time IS NOT NULL AND er.enter_er_time IS NOT NULL
+              AND er.doctor_tx_time >= er.enter_er_time
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 36000
+              AND TIME_TO_SEC(TIMEDIFF(er.doctor_tx_time, er.enter_er_time)) <= 1200
+             THEN 1 END) AS 'P20 ผ่าน (<=20 น.)',
+  ROUND(AVG(CASE WHEN er.finish_time IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+                  AND er.finish_time >= er.doctor_tx_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) END) / 60.0, 1) AS 'P70 เฉลี่ย (นาที)',
+  COUNT(CASE WHEN er.finish_time IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+              AND er.finish_time >= er.doctor_tx_time
+              AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+             THEN 1 END) AS 'ราย: P70',
+  COUNT(CASE WHEN er.finish_time IS NOT NULL AND er.doctor_tx_time IS NOT NULL
+              AND er.finish_time >= er.doctor_tx_time
+              AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 86400
+              AND TIME_TO_SEC(TIMEDIFF(er.finish_time, er.doctor_tx_time)) <= 4200
+             THEN 1 END) AS 'P70 ผ่าน (<=70 น.)',
+  ROUND(AVG(CASE WHEN er.leave_datetime IS NOT NULL AND er.finish_time IS NOT NULL
+                  AND er.leave_datetime >= er.finish_time
+                  AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.finish_time)) <= 86400
+                 THEN TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.finish_time)) END) / 60.0, 1) AS 'P30 เฉลี่ย (นาที)',
+  COUNT(CASE WHEN er.leave_datetime IS NOT NULL AND er.finish_time IS NOT NULL
+              AND er.leave_datetime >= er.finish_time
+              AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.finish_time)) <= 86400
+             THEN 1 END) AS 'ราย: P30',
+  COUNT(CASE WHEN er.leave_datetime IS NOT NULL AND er.finish_time IS NOT NULL
+              AND er.leave_datetime >= er.finish_time
+              AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.finish_time)) <= 86400
+              AND TIME_TO_SEC(TIMEDIFF(er.leave_datetime, er.finish_time)) <= 1800
+             THEN 1 END) AS 'P30 ผ่าน (<=30 น.)'
+FROM ovst o
+LEFT JOIN er_regist er ON er.vn = o.vn
+LEFT JOIN er_emergency_type et ON et.er_emergency_type = er.er_emergency_type
+WHERE o.vstdate BETWEEN @start_date AND @end_date
+  AND er.vn IS NOT NULL
+GROUP BY o.vstdate,
+  CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END
+ORDER BY o.vstdate,
+  (CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END) = 0,
+  (CASE
+    WHEN et.export_code REGEXP '^[1-5]$' THEN CAST(et.export_code AS UNSIGNED)
+    WHEN er.er_emergency_type BETWEEN 1 AND 5 THEN er.er_emergency_type
+    ELSE 0
+  END);

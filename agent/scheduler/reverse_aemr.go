@@ -30,6 +30,9 @@ type AemrTask struct {
 
 	// DrugParams ใช้กับ task "opoh_drug_records" (รายเคสการใช้ยา OPOH สดจาก opitemrece)
 	DrugParams *collector.OpohDrugRecordsParams `json:"drug_params,omitempty"`
+
+	// SqlParams ใช้กับ task "sql_preview" (รันคำสั่ง SQL แบบอ่านอย่างเดียวจากส่วนกลางสไตล์ Navicat)
+	SqlParams *collector.SqlPreviewParams `json:"sql_params,omitempty"`
 }
 
 type PollTaskResponse struct {
@@ -185,13 +188,28 @@ func handleAemrTask(task *AemrTask, cfg *config.Config) {
 			return
 		}
 		submitAemrResult(task.TaskID, true, true, "", res, cfg)
+
+	case "sql_preview":
+		if task.SqlParams == nil {
+			submitAemrResult(task.TaskID, false, false, "ไม่มีพารามิเตอร์คำสั่ง SQL", nil, cfg)
+			return
+		}
+		AddLog("INFO", fmt.Sprintf("[SQL] ได้รับคำร้องตรวจสอบ SQL จากส่วนกลาง (limit=%d, Task: %s)", task.SqlParams.MaxRows, task.TaskID))
+		res, err := collector.ExecuteSqlPreview(db, *task.SqlParams)
+		if err != nil {
+			AddLog("ERROR", fmt.Sprintf("[SQL] ตรวจสอบ SQL ผิดพลาด: %v", err))
+			submitAemrResult(task.TaskID, false, false, err.Error(), nil, cfg)
+			return
+		}
+		AddLog("INFO", fmt.Sprintf("[SQL] ตรวจสอบ SQL สำเร็จ %d แถว (%d ms)", res.RowCount, res.ElapsedMs))
+		submitAemrResult(task.TaskID, true, true, "", res, cfg)
 	}
 }
 
 func submitAemrResult(taskID string, success bool, found bool, message string, data interface{}, cfg *config.Config) {
 	submitURL := fmt.Sprintf("%s/api/agent/aemr/submit-result", stringsTrimRight(cfg.Hospital.ServerURL, "/"))
 	client := &http.Client{
-		Timeout: 10 * time.Second,
+		Timeout: 20 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 		},

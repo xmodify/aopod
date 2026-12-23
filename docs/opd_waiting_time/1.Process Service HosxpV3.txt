@@ -1,19 +1,21 @@
-1.Process Service รพ. (HOSxP V4 / XE4) - นิยามใหม่
+1.Process Service รพ. (HOSxP V3) - นิยามใหม่
 
--- OPD : นับจากเวลาขึ้นบัตรจริง (vsttime) แยกเวลารอออกจากเวลาให้บริการ
---       คัดกรองและตรวจใช้เวลาเริ่ม-จบจาก ovst_service_time (OPD-SCREEN, OPD-DOCTOR)
---       จ่ายยาเสร็จใช้ ovst_service_time (OPD-RX-DISPENSE) ถ้าไม่มีใช้ service_time.service7 แล้วจึง rx_stat.review_finish_datetime
---       ตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออกจาก OPD
--- ER  : คงนิยามเดิม แยก ER จาก er_regist
+-- OPD : นับจากเวลาขึ้นบัตรจริง (vsttime) ไม่ตัดที่ 08:00 นับทุก visit และแยกเวลารอออกจากเวลาให้บริการ
+-- เฉพาะ OPD (ตัดผู้ป่วย ER จาก er_regist และตัดเคสฟอกเลือด doctor_operation icd9 3995 / 39.95 ออก)
+-- ข้อมูล ER แยกไปใช้ไฟล์ 3.ER แยกตามความรุนแรง.txt (ตาราง er_regist)
 -- ซักประวัติ OPD: ไม่นับรายที่ผล Lab ออกระหว่างที่ยังไม่ปิดซักประวัติ (เวลานั้นคือการรอผล Lab ซึ่งมีคอลัมน์แยกแล้ว)
 --       และ "รอแพทย์ตรวจ" ของรายนั้นนับจากเวลาที่ผล Lab ใบสุดท้ายในช่วงนั้นออก
 -- OPD: แสดงค่าเฉลี่ยจากทุกรายที่คิดเวลาช่วงนั้นได้ ไม่มีเกณฑ์ขั้นต่ำ เหมือนหน้ารายงาน (ดูจำนวนรายที่คอลัมน์ ราย: ...)
 -- คอลัมน์ "ราย: ..." = จำนวนรายที่คิดเวลาช่วงนั้นได้
--- ทุกช่วงคิดทีละ VN แล้วจึงเฉลี่ย ไม่เกิน 600 นาที, OPD ถือว่า 00:00:00 ไม่ได้บันทึก
--- ผลบวกของแต่ละช่วงไม่เท่าเวลารวม เพราะจำนวนรายที่บันทึกเวลาไม่เท่ากัน
 -- เวลารวม OPD = ขึ้นบัตรจนรับยา ถ้าไม่มียานับถึงแพทย์ตรวจ (เวลารอ Lab / X-ray ระหว่างนั้นรวมอยู่ด้วย)
 -- เวลารวมเกิน 2 ชม. (%) = รายที่เวลารวมมากกว่า 120 นาที จากรายที่คิดเวลารวมได้
--- Query 1 = แถวรวม OPD / ER, Query 2 = OPD แยกรายแผนก (ท้ายไฟล์)
+-- Query 1 = แถวรวม OPD, Query 2 = OPD แยกรายแผนก (ท้ายไฟล์)
+-- ทุกช่วงคิดทีละ VN แล้วจึงเฉลี่ย ไม่เกิน 600 นาที, เวลา 00:00:00 ถือว่าไม่ได้บันทึก
+-- ผลบวกของแต่ละช่วงไม่เท่าเวลารวม เพราะจำนวนรายที่บันทึกเวลาไม่เท่ากัน
+--
+-- vsttime = ขึ้นบัตร, service4 = เริ่มคัดกรอง, service11 = คัดกรองเสร็จ, service5 = แพทย์เริ่มตรวจ,
+-- service12 = ตรวจเสร็จ, service19 = ห้องยาคีย์รายการยาเสร็จ
+-- รอรับยาและจุดสิ้นสุดเวลารวมใช้ service19 (ห้องยาคีย์รายการเสร็จ) ถ้าไม่มีใช้ service7 (จ่ายยาเสร็จ) แทน เพราะหลาย รพ. V3 ไม่บันทึก service19 (ตรงกับ agent/collector/waiting.go)
 
 SET @start_date = '2025-10-01';
 SET @end_date   = '2026-09-30';
@@ -24,7 +26,7 @@ SELECT
   @year_th                 AS 'ปี พ.ศ.',
   st_agg.total_visits      AS 'ผู้ป่วย',
   st_agg.avg_wait_screen AS 'รอซักประวัติ (นาที)',
-  IF(st_agg.hosp_type = 'OPD', st_agg.avg_screen, er_screen.avg_screen) AS 'ซักประวัติ (นาที)',
+  st_agg.avg_screen AS 'ซักประวัติ (นาที)',
   st_agg.avg_wait_doctor AS 'รอแพทย์ตรวจ (นาที)',
   st_agg.avg_doctor AS 'ตรวจรักษา (นาที)',
   st_agg.avg_rx AS 'รอรับยา (นาที)',
@@ -62,81 +64,52 @@ FROM (
   FROM (
     SELECT
       x.hosp_type,
-      IF(x.ws_to >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.ws_to, x.vt)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.ws_to, x.vt)) / 60.0, NULL) AS wait_screen,
+      -- OPD นับช่วง 0 นาทีด้วย ส่วน ER ต้องมากกว่า 0
+      IF(x.s4 >= x.vt AND (x.hosp_type = 'OPD' OR x.s4 > x.vt) AND TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) / 60.0, NULL) AS wait_screen,
       x.spans_lab,
-      IF(x.spans_lab = 0 AND x.sc_to >= x.sc_from AND TIME_TO_SEC(TIMEDIFF(x.sc_to, x.sc_from)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.sc_to, x.sc_from)) / 60.0, NULL) AS screen,
-      IF(x.dr_from >= x.wd_from AND TIME_TO_SEC(TIMEDIFF(x.dr_from, x.wd_from)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.dr_from, x.wd_from)) / 60.0, NULL) AS wait_doctor,
-      IF(x.dr_to >= x.dr_from AND TIME_TO_SEC(TIMEDIFF(x.dr_to, x.dr_from)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.dr_to, x.dr_from)) / 60.0, NULL) AS doctor,
-      IF(x.rx_to >= x.dr_to AND TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_to)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_to)) / 60.0, NULL) AS rx,
+      IF(x.spans_lab = 0 AND x.s11 >= x.s4 AND (x.hosp_type = 'OPD' OR x.s11 > x.s4) AND TIME_TO_SEC(TIMEDIFF(x.s11, x.s4)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s11, x.s4)) / 60.0, NULL) AS screen,
+      IF(x.s5 >= x.wd_from AND (x.hosp_type = 'OPD' OR x.s5 > x.wd_from) AND TIME_TO_SEC(TIMEDIFF(x.s5, x.wd_from)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s5, x.wd_from)) / 60.0, NULL) AS wait_doctor,
+      IF(x.s12 >= x.s5 AND (x.hosp_type = 'OPD' OR x.s12 > x.s5) AND TIME_TO_SEC(TIMEDIFF(x.s12, x.s5)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s12, x.s5)) / 60.0, NULL) AS doctor,
+      IF(x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) / 60.0, NULL) AS rx,
       IF(x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
          TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL) AS total
     FROM (
       SELECT
-        CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+        'OPD' AS hosp_type,
         IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
-        IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), st.service1) AS ws_to,
-        IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')), NULL) AS sc_from,
-        IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),'')), NULL) AS sc_to,
-        (er.vn IS NULL AND EXISTS (SELECT 1 FROM lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate
-                  AND lb.report_time > TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),''))
-                  AND lb.report_time <= TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),'')))) AS spans_lab,
+        NULLIF(st.service4 , '00:00:00') AS s4,
+        NULLIF(st.service11, '00:00:00') AS s11,
         IF(er.vn IS NULL, COALESCE((SELECT MAX(lb.report_time) FROM lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate
-                    AND lb.report_time > TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),''))
-                    AND lb.report_time <= TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),''))), TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),''))),
-                          COALESCE(st.service1, st.service3)) AS wd_from,
-        IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|', 1),'')), st.service2) AS dr_from,
-        IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|',-1),'')), st.service5) AS dr_to,
-        IF(er.vn IS NULL, COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
-                          IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)), st.service7) AS rx_to,
-        IF(er.vn IS NULL,
-           COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
-                    IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL), NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
-                    NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')),
-           COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1)) AS et
+                    AND lb.report_time > NULLIF(st.service4, '00:00:00')
+                    AND lb.report_time <= NULLIF(st.service11, '00:00:00')), NULLIF(st.service11, '00:00:00')), NULLIF(st.service11, '00:00:00')) AS wd_from,
+        (er.vn IS NULL AND EXISTS (SELECT 1 FROM lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate
+                  AND lb.report_time > NULLIF(st.service4, '00:00:00')
+                  AND lb.report_time <= NULLIF(st.service11, '00:00:00'))) AS spans_lab,
+        NULLIF(st.service5 , '00:00:00') AS s5,
+        NULLIF(st.service12, '00:00:00') AS s12,
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00')) AS s19,
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00'),
+                 NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00')) AS et
       FROM ovst o
       LEFT JOIN service_time st ON st.vn = o.vn
       LEFT JOIN er_regist er ON er.vn = o.vn
-      LEFT JOIN rx_stat rs ON rs.vn = o.vn
-      -- หนึ่ง visit มีได้หลายแถว ใช้แถวที่เริ่มแรกสุดของแต่ละกิจกรรม
-      LEFT JOIN (
-        SELECT vn,
-          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-SCREEN' AND service_begin_datetime IS NOT NULL
-                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS screen_pair,
-          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-DOCTOR' AND service_begin_datetime IS NOT NULL
-                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS doctor_pair,
-          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-RX-DISPENSE' AND service_begin_datetime IS NOT NULL
-                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS rx_pair
-        FROM ovst_service_time
-        WHERE service_date BETWEEN @start_date AND @end_date
-          AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
-        GROUP BY vn
-      ) ost ON ost.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
-        AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95')))
+        AND er.vn IS NULL
+        AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
     ) x
   ) y
   GROUP BY y.hosp_type
 ) st_agg
 
--- ซักประวัติของ ER คงนิยามเดิม (service_time_second)
-LEFT JOIN (
-  SELECT 'ER' AS hosp_type, ROUND(AVG(ost.service_time_second / 60.0), 1) AS avg_screen
-  FROM ovst_service_time ost
-  JOIN er_regist er ON er.vn = ost.vn
-  WHERE ost.service_date BETWEEN @start_date AND @end_date
-    AND ost.service_time_second BETWEEN 1 AND 36000
-    AND ost.ovst_service_time_type_code = 'OPD-SCREEN'
-) er_screen ON er_screen.hosp_type = st_agg.hosp_type
-
--- รอผล Lab : สั่งตรวจ -> รายงานผล (วันเดียวกัน 1-600 นาที) เฉพาะรายที่สั่งตรวจ
+-- รอผล Lab : สั่งตรวจ -> รายงานผล (วันเดียวกัน 1-600 นาที) เฉพาะราย OPD ที่สั่งตรวจ
 LEFT JOIN (
   SELECT
-    CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+    'OPD' AS hosp_type,
     ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1) AS avg_lab
   FROM lab_head lh
   JOIN ovst o ON o.vn = lh.vn
@@ -146,36 +119,35 @@ LEFT JOIN (
     AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL
     AND lh.report_time >= lh.order_time
     AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000
-    AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95')))
-  GROUP BY CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END
+    AND er.vn IS NULL
+    AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95'))
 ) lab_agg ON lab_agg.hosp_type = st_agg.hosp_type
 
--- รอ X-ray : สั่ง -> รายงานผล ถ้าไม่มี (XE4 ส่วนใหญ่ไม่บันทึก report_time) ใช้ accept แล้ว confirm_radiology
+-- รอ X-ray : OPD นับ สั่ง -> ถ่ายเสร็จ (examined)
 LEFT JOIN (
   SELECT
-    z.hosp_type,
+    'OPD' AS hosp_type,
     ROUND(AVG(TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) / 60.0), 1) AS avg_xray
   FROM (
     SELECT
-      CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
       xr.request_date,
-      xr.request_time AS start_time,
-      IF(xr.report_time IS NOT NULL, xr.report_date, IF(xr.accept_time IS NOT NULL, xr.accept_date, xr.confirm_radiology_date)) AS end_date,
-      COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time) AS end_time
+      xr.examined_date AS end_date,
+      NULLIF(xr.request_time ,'00:00:00') AS start_time,
+      NULLIF(xr.examined_time,'00:00:00') AS end_time
     FROM xray_report xr
     JOIN ovst o ON o.vn = xr.vn
     LEFT JOIN er_regist er ON er.vn = xr.vn
     WHERE xr.request_date BETWEEN @start_date AND @end_date
-      AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95')))
+      AND er.vn IS NULL
+      AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95'))
   ) z
   WHERE z.end_date = z.request_date
     AND z.start_time IS NOT NULL AND z.end_time IS NOT NULL
     AND z.end_time >= z.start_time
     AND TIME_TO_SEC(TIMEDIFF(z.end_time, z.start_time)) BETWEEN 60 AND 36000
-  GROUP BY z.hosp_type
 ) xray_agg ON xray_agg.hosp_type = st_agg.hosp_type
 
-ORDER BY FIELD(st_agg.hosp_type, 'OPD', 'ER');
+ORDER BY st_agg.hosp_type;
 
 -- =====================================================================
 -- Query 2 : OPD แยกรายแผนก (ovst.main_dep) ช่วงวันที่เดียวกับ Query 1
@@ -227,55 +199,39 @@ FROM (
   FROM (
     SELECT
       x.depcode,
-      IF(x.sc_from >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.sc_from, x.vt)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.sc_from, x.vt)) / 60.0, NULL) AS wait_screen,
       x.spans_lab,
-      IF(x.spans_lab = 0 AND x.sc_to >= x.sc_from AND TIME_TO_SEC(TIMEDIFF(x.sc_to, x.sc_from)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.sc_to, x.sc_from)) / 60.0, NULL) AS screen,
-      IF(x.dr_from >= x.wd_from AND TIME_TO_SEC(TIMEDIFF(x.dr_from, x.wd_from)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.dr_from, x.wd_from)) / 60.0, NULL) AS wait_doctor,
-      IF(x.dr_to >= x.dr_from AND TIME_TO_SEC(TIMEDIFF(x.dr_to, x.dr_from)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.dr_to, x.dr_from)) / 60.0, NULL) AS doctor,
-      IF(x.rx_to >= x.dr_to AND TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_to)) <= 36000,
-         TIME_TO_SEC(TIMEDIFF(x.rx_to, x.dr_to)) / 60.0, NULL) AS rx,
+      IF(x.s4 >= x.vt AND TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s4, x.vt)) / 60.0, NULL) AS wait_screen,
+      IF(x.spans_lab = 0 AND x.s11 >= x.s4 AND TIME_TO_SEC(TIMEDIFF(x.s11, x.s4)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s11, x.s4)) / 60.0, NULL) AS screen,
+      IF(x.s5 >= x.wd_from AND TIME_TO_SEC(TIMEDIFF(x.s5, x.wd_from)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s5, x.wd_from)) / 60.0, NULL) AS wait_doctor,
+      IF(x.s12 >= x.s5 AND TIME_TO_SEC(TIMEDIFF(x.s12, x.s5)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s12, x.s5)) / 60.0, NULL) AS doctor,
+      IF(x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000,
+         TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) / 60.0, NULL) AS rx,
       IF(x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
          TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL) AS total
     FROM (
       SELECT
         o.main_dep AS depcode,
         NULLIF(o.vsttime, '00:00:00') AS vt,
-        TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),'')) AS sc_from,
-        TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),'')) AS sc_to,
+        NULLIF(st.service4 , '00:00:00') AS s4,
+        NULLIF(st.service11, '00:00:00') AS s11,
         COALESCE((SELECT MAX(lb.report_time) FROM lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate
-                    AND lb.report_time > TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),''))
-                    AND lb.report_time <= TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),''))), TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),''))) AS wd_from,
+                    AND lb.report_time > NULLIF(st.service4, '00:00:00')
+                    AND lb.report_time <= NULLIF(st.service11, '00:00:00')), NULLIF(st.service11, '00:00:00')) AS wd_from,
+        NULLIF(st.service5 , '00:00:00') AS s5,
+        NULLIF(st.service12, '00:00:00') AS s12,
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00')) AS s19,
         EXISTS (SELECT 1 FROM lab_head lb WHERE lb.vn = o.vn AND lb.report_date = o.vstdate
-                  AND lb.report_time > TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|', 1),''))
-                  AND lb.report_time <= TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),''))) AS spans_lab,
-        TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|', 1),'')) AS dr_from,
-        TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|',-1),'')) AS dr_to,
-        COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
-                 IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)) AS rx_to,
-        COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
-                 IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL), NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
-                 NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')) AS et
+                  AND lb.report_time > NULLIF(st.service4, '00:00:00')
+                  AND lb.report_time <= NULLIF(st.service11, '00:00:00')) AS spans_lab,
+        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00'),
+                 NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00')) AS et
       FROM ovst o
       LEFT JOIN service_time st ON st.vn = o.vn
       LEFT JOIN er_regist er ON er.vn = o.vn
-      LEFT JOIN rx_stat rs ON rs.vn = o.vn
-      LEFT JOIN (
-        SELECT vn,
-          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-SCREEN' AND service_begin_datetime IS NOT NULL
-                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS screen_pair,
-          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-DOCTOR' AND service_begin_datetime IS NOT NULL
-                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS doctor_pair,
-          MIN(CASE WHEN ovst_service_time_type_code = 'OPD-RX-DISPENSE' AND service_begin_datetime IS NOT NULL
-                   THEN CONCAT(service_begin_datetime, '|', COALESCE(service_end_datetime, '')) END) AS rx_pair
-        FROM ovst_service_time
-        WHERE service_date BETWEEN @start_date AND @end_date
-          AND ovst_service_time_type_code IN ('OPD-SCREEN', 'OPD-DOCTOR', 'OPD-RX-DISPENSE')
-        GROUP BY vn
-      ) ost ON ost.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
         AND er.vn IS NULL
         AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
@@ -310,9 +266,9 @@ LEFT JOIN (
     SELECT
       o.main_dep AS depcode,
       xr.request_date,
-      xr.request_time AS start_time,
-      IF(xr.report_time IS NOT NULL, xr.report_date, IF(xr.accept_time IS NOT NULL, xr.accept_date, xr.confirm_radiology_date)) AS end_date,
-      COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time) AS end_time
+      NULLIF(xr.request_time, '00:00:00') AS start_time,
+      xr.examined_date AS end_date,
+      NULLIF(xr.examined_time, '00:00:00') AS end_time
     FROM xray_report xr
     JOIN ovst o ON o.vn = xr.vn
     LEFT JOIN er_regist er ON er.vn = xr.vn

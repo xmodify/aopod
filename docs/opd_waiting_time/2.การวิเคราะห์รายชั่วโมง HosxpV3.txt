@@ -1,8 +1,8 @@
 2.การวิเคราะห์รายชั่วโมง (HOSxP V3) - นิยามใหม่
 
 -- ชั่วโมงนับตามเวลาขึ้นบัตร (vsttime) ครบ 24 ชั่วโมง นิยามช่วงเวลาเหมือนไฟล์ 1.Process Service (ใหม่)
--- OPD ไม่ตัดที่ 08:00 และนับทุก visit, ER คงนิยามเดิม
--- OPD ตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
+-- เฉพาะ OPD: ไม่ตัดที่ 08:00 และนับทุก visit (ตัดผู้ป่วย ER จาก er_regist และเคสฟอกเลือด doctor_operation icd9 3995 / 39.95 ออก)
+-- ข้อมูล ER แยกไปใช้ไฟล์ 3.ER แยกตามความรุนแรง.txt (ตาราง er_regist)
 -- OPD: แสดงค่าเฉลี่ยจากทุกรายที่คิดเวลาช่วงนั้นได้ ไม่มีเกณฑ์ขั้นต่ำ เหมือนหน้ารายงาน (ดูจำนวนรายที่คอลัมน์ ราย: ...)
 -- รอแพทย์ตรวจ OPD: รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ นับจากเวลาที่ผล Lab ออก
 -- รอผล Lab / รอ X-ray (เฉพาะ OPD) นับตามชั่วโมงขึ้นบัตรของ visit ที่สั่งตรวจ เหมือน agent
@@ -18,9 +18,7 @@ SELECT
   agg.opd_rx                          AS 'OPD รอรับยา (นาที)',
   lab_h.opd_lab                       AS 'OPD รอผล Lab (นาที)',
   xray_h.opd_xray                     AS 'OPD รอ X-ray (นาที)',
-  agg.opd_total                       AS 'OPD เวลารวม (นาที)',
-  COALESCE(agg.er_visits, 0)          AS 'ER จำนวนราย',
-  agg.er_total                        AS 'ER เวลารวม (นาที)'
+  agg.opd_total                       AS 'OPD เวลารวม (นาที)'
 FROM (
   SELECT 0 AS hr UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL
   SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL
@@ -40,13 +38,10 @@ LEFT JOIN (
     ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.s19 > x.s12 AND TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) <= 36000,
                  TIME_TO_SEC(TIMEDIFF(x.s19, x.s12)) / 60.0, NULL)), 1) AS opd_rx,
     ROUND(AVG(IF(x.hosp_type = 'OPD' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
-                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS opd_total,
-    SUM(x.hosp_type = 'ER') AS er_visits,
-    ROUND(AVG(IF(x.hosp_type = 'ER' AND x.et > x.vt AND TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) BETWEEN 1 AND 36000,
-                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS er_total
+                 TIME_TO_SEC(TIMEDIFF(x.et, x.vt)) / 60.0, NULL)), 1) AS opd_total
   FROM (
     SELECT
-      CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+      'OPD' AS hosp_type,
       IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
       NULLIF(st.service4 , '00:00:00') AS s4,
       NULLIF(st.service11, '00:00:00') AS s11,
@@ -62,8 +57,8 @@ LEFT JOIN (
     LEFT JOIN service_time st ON st.vn = o.vn
     LEFT JOIN er_regist er ON er.vn = o.vn
     WHERE o.vstdate BETWEEN @start_date AND @end_date
-      AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5,'00:00:00') IS NOT NULL))
-      AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95')))
+      AND er.vn IS NULL
+      AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
   ) x
   WHERE x.vt IS NOT NULL
   GROUP BY HOUR(x.vt)

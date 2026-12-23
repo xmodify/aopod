@@ -58,7 +58,7 @@ FROM (
     FROM (
       SELECT
         o.vn, o.vstdate, o.main_dep AS depcode,
-        CASE WHEN er.vn IS NOT NULL THEN 'ER' ELSE 'OPD' END AS hosp_type,
+        'OPD' AS hosp_type,
         IF(er.vn IS NULL, NULLIF(o.vsttime, '00:00:00'), st.vsttime) AS vt,
         NULLIF(st.service4 , '00:00:00') AS s4,
         NULLIF(st.service11, '00:00:00') AS s11,
@@ -77,8 +77,8 @@ FROM (
       LEFT JOIN service_time st ON st.vn = o.vn
       LEFT JOIN er_regist er ON er.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
-        AND (er.vn IS NULL OR (st.vsttime IS NOT NULL AND NULLIF(st.service5,'00:00:00') IS NOT NULL))
-        AND (er.vn IS NOT NULL OR NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95')))
+        AND er.vn IS NULL
+        AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
     ) x
 ) y
 LEFT JOIN kskdepartment k ON k.depcode = y.depcode

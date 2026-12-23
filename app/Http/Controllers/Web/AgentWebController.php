@@ -142,7 +142,11 @@ class AgentWebController extends Controller
         $schedules = \App\Models\AgentSchedule::orderBy('hospcode')->get();
         $latestAgentVersion = self::getLatestAgentVersion();
 
-        return view('admin.agents', compact('agentList', 'settings', 'queries', 'queriesVersion', 'ppIcd10List', 'globalSchedule', 'schedules', 'latestAgentVersion'));
+        $catalogService = app(\App\Services\AgentSqlCatalogService::class);
+        $sqlCatalog = $catalogService->getCatalog($queries);
+        $sqlContext = $catalogService->getContextData($ppIcd10List, MainSetting::get('opoh_hub_hospcode', '10703'));
+
+        return view('admin.agents', compact('agentList', 'settings', 'queries', 'queriesVersion', 'ppIcd10List', 'globalSchedule', 'schedules', 'latestAgentVersion', 'sqlCatalog', 'sqlContext'));
     }
 
     /**
@@ -940,6 +944,92 @@ SQL,
         return response()->json([
             'status'  => 'success',
             'message' => 'ล้างประวัติข้อผิดพลาดเรียบร้อยแล้ว',
+        ]);
+    }
+
+    /**
+     * คืนรายการคำสั่ง SQL ทั้งหมดของระบบพร้อมตัวแปรสำหรับแทนค่าส่งให้ รพ. รันใน Navicat
+     */
+    public function sqlCatalog()
+    {
+        $catalogService = app(\App\Services\AgentSqlCatalogService::class);
+        $queries = self::getActiveQueries();
+        $ppIcd10List = self::getPpIcd10List();
+
+        return response()->json([
+            'status'  => 'success',
+            'catalog' => $catalogService->getCatalog($queries),
+            'context' => $catalogService->getContextData($ppIcd10List, MainSetting::get('opoh_hub_hospcode', '10703')),
+        ]);
+    }
+
+    /**
+     * ส่งคำสั่ง SQL แบบอ่านอย่างเดียวไปรันสดผ่าน Agent ของ รพ. แล้วคืนผลลัพธ์รูปแบบตารางสไตล์ Navicat
+     */
+    public function sqlPreview(Request $request)
+    {
+        $request->validate([
+            'hospcode' => 'required|string|max:20',
+            'sql'      => 'required|string|max:200000',
+            'max_rows' => 'nullable|integer|min:1|max:2000',
+        ]);
+
+        $hospcode = trim($request->input('hospcode'));
+        $hospital = Hospital::where('hospcode', $hospcode)->first();
+        if (!$hospital) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'ไม่พบรหัสโรงพยาบาลที่เลือก',
+            ], 404);
+        }
+
+        $sql = (string) $request->input('sql');
+        $maxRows = (int) $request->input('max_rows', 500);
+
+        $catalogService = app(\App\Services\AgentSqlCatalogService::class);
+        $check = $catalogService->validateReadOnlySql($sql);
+        if (!$check['ok']) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $check['error'],
+            ], 422);
+        }
+
+        $heartbeat = Cache::get("agent_heartbeat_{$hospcode}");
+        $isOnline = $heartbeat && !empty($heartbeat['updated_at']) && (time() - strtotime($heartbeat['updated_at'])) < 150;
+        if (!$isOnline) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => "Agent ของ {$hospital->name} ({$hospcode}) ยังไม่ได้เชื่อมต่อ (ออฟไลน์) สามารถกด 'คัดลอก Navicat' เพื่อส่งให้ รพ. รันเองแทนได้",
+            ], 409);
+        }
+
+        $agentVersion = trim((string) ($heartbeat['version'] ?? ''));
+        if ($agentVersion !== '' && version_compare($agentVersion, '1.1.18', '<')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => "Agent ของ {$hospital->name} ({$hospcode}) เป็นเวอร์ชัน v{$agentVersion} ซึ่งยังไม่รองรับการรัน SQL จากส่วนกลาง กรุณาอัปเดตเป็น v1.1.18 ขึ้นไปก่อน (หรือกด 'คัดลอก Navicat' แทน)",
+            ], 409);
+        }
+
+        // Prevent PHP timeout during Zero-Port long-poll wait
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(60);
+        }
+
+        $res = $catalogService->executeOnAgent($hospcode, $check['sql'], $maxRows, 30);
+        if (!$res['success']) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $res['message'],
+            ], 502);
+        }
+
+        return response()->json([
+            'status'   => 'success',
+            'hospcode' => $hospcode,
+            'hospital' => $hospital->name ?? $hospcode,
+            'result'   => $res['data'],
         ]);
     }
 }

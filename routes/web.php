@@ -27,6 +27,7 @@ Route::get('web/bed_dep/{hospcode}', [DashboardController::class, 'bed_dep']);
 Route::match(['get','post'],'web/opd', [DashboardOPDController::class, 'index'])->name('web.opd');
 Route::get('web/opd/waiting', [\App\Http\Controllers\Web\DashboardOpdWaitingController::class, 'index'])->name('web.opd.waiting');
 Route::get('web/opd/waiting-data', [\App\Http\Controllers\Web\DashboardOpdWaitingController::class, 'data'])->name('web.opd.waiting-data');
+Route::get('web/opd/waiting-room-data', [\App\Http\Controllers\Web\DashboardOpdWaitingController::class, 'roomData'])->name('web.opd.waiting-room-data');
 Route::match(['get','post'],'web/claim', [DashboardClaimController::class, 'index']);
 Route::match(['get','post'],'web/refer', [DashboardReferController::class, 'index']);
 Route::match(['get','post'],'web/operation', [DashboardOperationController::class, 'index']);
@@ -107,6 +108,8 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::post('/manage/agents/remote-update', [\App\Http\Controllers\Web\AgentWebController::class, 'dispatchRemoteUpdate'])->name('manage.agents.remote-update');
     Route::post('/manage/agents/queries', [\App\Http\Controllers\Web\AgentWebController::class, 'updateQueries'])->name('manage.agents.update-queries');
     Route::post('/manage/agents/queries/reset', [\App\Http\Controllers\Web\AgentWebController::class, 'resetQueries'])->name('manage.agents.reset-queries');
+    Route::get('/manage/agents/sql-catalog', [\App\Http\Controllers\Web\AgentWebController::class, 'sqlCatalog'])->name('manage.agents.sql-catalog');
+    Route::post('/manage/agents/sql-preview', [\App\Http\Controllers\Web\AgentWebController::class, 'sqlPreview'])->name('manage.agents.sql-preview');
     Route::post('/manage/agents/lookup-icd10', [\App\Http\Controllers\Web\AgentWebController::class, 'updatePpIcd10'])->name('manage.agents.update-icd10');
     Route::post('/manage/agents/lookup-icd10/reset', [\App\Http\Controllers\Web\AgentWebController::class, 'resetPpIcd10'])->name('manage.agents.reset-icd10');
     Route::post('/manage/agents/{hcode}/token', [\App\Http\Controllers\Web\AgentWebController::class, 'issueToken'])->name('manage.agents.issue-token');

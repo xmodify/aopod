@@ -150,6 +150,84 @@ class DashboardOpdWaitingController extends Controller
         ]);
     }
 
+    /**
+     * GET /web/opd/waiting-room-data?budget_year=2570&month=12&hospcode=10703&depcode=010
+     * ดึงข้อมูลราย period และรายชั่วโมงเฉพาะห้องตรวจย่อย 1 ห้อง (ใช้ตอนคลิกชื่อห้องตรวจในตารางแยกห้องตรวจ)
+     */
+    public function roomData(Request $request)
+    {
+        $request->validate([
+            'budget_year' => ['required', 'integer'],
+            'month'       => ['nullable', 'integer', 'between:1,12'],
+            'day_type'    => ['nullable', 'in:all,work,off'],
+            'hospcode'    => ['required', 'string', 'max:20'],
+            'depcode'     => ['required', 'string', 'max:30'],
+        ]);
+
+        if (!Schema::hasTable('opd_waiting_dep') || !Schema::hasTable('opd_waiting_dep_hour')) {
+            return response()->json(['message' => 'ยังไม่มีตารางระยะเวลารอคอยรายห้องตรวจ'], 503);
+        }
+
+        $year = DB::table('budget_year')->where('LEAVE_YEAR_ID', $request->integer('budget_year'))->first();
+        if (!$year) {
+            return response()->json(['message' => 'ไม่พบปีงบประมาณ'], 404);
+        }
+
+        $start = substr($year->DATE_BEGIN, 0, 10);
+        $end = substr($year->DATE_END, 0, 10);
+        $unit = 'month';
+
+        if ($request->filled('month')) {
+            $month = $request->integer('month');
+            $calendarYear = (int) substr($start, 0, 4) + ($month >= (int) substr($start, 5, 2) ? 0 : 1);
+            $start = sprintf('%04d-%02d-01', $calendarYear, $month);
+            $end = date('Y-m-t', strtotime($start));
+            $unit = 'day';
+        }
+
+        $period = $unit === 'month' ? 'SUBSTR(vstdate, 1, 7)' : 'SUBSTR(vstdate, 1, 10)';
+        $dayType = $request->input('day_type') ?: 'all';
+        $hospcode = trim((string) $request->input('hospcode'));
+        $depcode = trim((string) $request->input('depcode'));
+
+        $rows = $this->ofDayType(
+            DB::table('opd_waiting_dep')
+                ->where('hospcode', $hospcode)
+                ->where('depcode', $depcode)
+                ->whereBetween('vstdate', [$start, $end]),
+            $start,
+            $end,
+            $dayType
+        )
+            ->selectRaw("{$period} AS period, 'OPD' AS dept_type, " . $this->sums('opd_waiting_dep'))
+            ->groupBy(DB::raw($period))
+            ->orderBy('period')
+            ->get();
+
+        $hours = $this->ofDayType(
+            DB::table('opd_waiting_dep_hour')
+                ->where('hospcode', $hospcode)
+                ->where('depcode', $depcode)
+                ->whereBetween('vstdate', [$start, $end]),
+            $start,
+            $end,
+            $dayType
+        )
+            ->select('visit_hour')
+            ->selectRaw("{$period} AS period, 'OPD' AS dept_type, " . $this->sums('opd_waiting_dep_hour'))
+            ->groupBy('visit_hour', DB::raw($period))
+            ->orderBy('period')
+            ->orderBy('visit_hour')
+            ->get();
+
+        return response()->json([
+            'hospcode' => $hospcode,
+            'depcode'  => $depcode,
+            'rows'     => $rows,
+            'hours'    => $hours,
+        ]);
+    }
+
     private function holidays(string $start, string $end): array
     {
         if (!Schema::hasTable('holiday')) {
@@ -189,7 +267,7 @@ class DashboardOpdWaitingController extends Controller
         return $this->summarize('opd_waiting_hour', 'opd_waiting_dep_hour', $byClinic, $start, $end, $period, $dayType, ['visit_hour']);
     }
 
-    /** byClinic: ใช้ตารางเดิมเฉพาะแถว ER แล้วต่อด้วย OPD จากตารางรายห้อง */
+    /** ข้อมูลจากตาราง opd_waiting_* เฉพาะ OPD (ER ใช้ er_waiting_time เท่านั้น) */
     private function summarize(string $table, string $roomTable, bool $byClinic, string $start, string $end, ?string $period, string $dayType, array $extra = []): Collection
     {
         $finish = fn(Builder $q) => $q
@@ -198,16 +276,14 @@ class DashboardOpdWaitingController extends Controller
             ->when($extra, fn(Builder $q) => $q->orderBy('visit_hour'))
             ->get();
 
-        $rows = $finish(
-            $this->ofDayType(DB::table($table)->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType)
-                ->when($byClinic, fn(Builder $q) => $q->where('dept_type', 'ER'))
-                ->select('hospcode', 'dept_type')
-                ->selectRaw($this->sums($table))
-                ->groupBy('hospcode', 'dept_type')
-        );
-
         if (!$byClinic) {
-            return $rows;
+            return $finish(
+                $this->ofDayType(DB::table($table)->whereBetween('vstdate', [$start, $end]), $start, $end, $dayType)
+                    ->where('dept_type', 'OPD')
+                    ->select('hospcode', 'dept_type')
+                    ->selectRaw($this->sums($table))
+                    ->groupBy('hospcode', 'dept_type')
+            );
         }
 
         $mapped = $finish(
@@ -244,7 +320,7 @@ class DashboardOpdWaitingController extends Controller
                 ->groupBy('hospcode', 'dept_type')
         );
 
-        return $rows->concat($mapped)->concat($fallback)->values();
+        return $mapped->concat($fallback)->values();
     }
 
     /** รายห้องตรวจที่จับคู่แล้ว รวมทั้งช่วง */
