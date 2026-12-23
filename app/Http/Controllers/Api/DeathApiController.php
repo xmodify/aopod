@@ -29,12 +29,36 @@ class DeathApiController extends Controller
             ], 401);
         }
 
-        // Validate token in hospitals table
-        $hospital = Hospital::where('token_api', $token)->where('is_active', true)->first();
+        // Validate token via Sanctum hashed personal_access_tokens first
+        $hospital = null;
+        $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($token);
+        if ($accessToken
+            && $accessToken->tokenable instanceof Hospital
+            && $accessToken->tokenable->is_active
+            && ($accessToken->can('death:read') || $accessToken->can('ingest'))) {
+            $hospital = $accessToken->tokenable;
+        }
+
+        // Backward-compatible fallback: compare decrypted token_api in constant time
+        if (!$hospital) {
+            $activeHospitals = Hospital::where('is_active', true)->get();
+            foreach ($activeHospitals as $candidate) {
+                $stored = $candidate->getDecryptedTokenApi();
+                if ($stored !== null && $stored !== '' && hash_equals($stored, $token)) {
+                    $hospital = $candidate;
+                    break;
+                }
+            }
+        }
 
         // Fallback to Sanctum auth if needed
         if (!$hospital && auth('sanctum')->check()) {
-            $hospital = auth('sanctum')->user();
+            $authUser = auth('sanctum')->user();
+            if ($authUser instanceof Hospital
+                && $authUser->is_active
+                && ($authUser->tokenCan('death:read') || $authUser->tokenCan('ingest'))) {
+                $hospital = $authUser;
+            }
         }
 
         if (!$hospital) {

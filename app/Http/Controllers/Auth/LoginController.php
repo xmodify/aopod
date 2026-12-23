@@ -22,7 +22,17 @@ class LoginController extends Controller
             'password' => ['required'],
         ]);
 
+        // Per-email + IP rate limiting to mitigate distributed brute-force attempts
+        $throttleKey = 'login:' . mb_strtolower(trim($credentials['email'])) . '|' . $request->ip();
+        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = \Illuminate\Support\Facades\RateLimiter::availableIn($throttleKey);
+            return back()->withErrors([
+                'email' => "พยายามเข้าสู่ระบบผิดพลาดหลายครั้ง กรุณารออีก {$seconds} วินาที",
+            ])->onlyInput('email');
+        }
+
         if (Auth::guard('web')->attempt($credentials)) {
+            \Illuminate\Support\Facades\RateLimiter::clear($throttleKey);
             $user = Auth::guard('web')->user();
 
             if (!$user || !$user->isActive()) {
@@ -39,7 +49,7 @@ class LoginController extends Controller
 
             $mophAlertActive = \App\Models\MainSetting::get('moph_alert_active', config('moph.alert.active', 'N'));
 
-            if ($mophAlertActive === 'Y' && !empty($user->cid)) {
+            if ($mophAlertActive === 'Y') {
                 session(['moph_alert_2fa_verified' => false]);
                 return redirect()->route('auth.2fa.index');
             }
@@ -47,6 +57,8 @@ class LoginController extends Controller
             session(['moph_alert_2fa_verified' => true]);
             return redirect()->intended(route('manage.index'));
         }
+
+        \Illuminate\Support\Facades\RateLimiter::hit($throttleKey, 60);
 
         return back()->withErrors([
             'email' => 'อีเมลหรือรหัสผ่านไม่ถูกต้อง',
@@ -77,9 +89,23 @@ class LoginController extends Controller
 
         $user = Auth::guard('web')->user();
         if ($user) {
-            $user->password = \Illuminate\Support\Facades\Hash::make($request->new_password);
-            // Save user
-            \App\Models\User::where('id', $user->getAuthIdentifier())->update(['password' => $user->password]);
+            $newHash = \Illuminate\Support\Facades\Hash::make($request->new_password);
+            \App\Models\User::where('id', $user->getAuthIdentifier())->update(['password' => $newHash]);
+
+            $currentSessionId = $request->session()->getId();
+            $request->session()->regenerate();
+
+            if (config('session.driver') === 'database') {
+                try {
+                    \Illuminate\Support\Facades\DB::table(config('session.table', 'sessions'))
+                        ->where('user_id', $user->getAuthIdentifier())
+                        ->where('id', '!=', $currentSessionId)
+                        ->delete();
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Failed to revoke other sessions on password change.');
+                }
+            }
+
             return back()->with('success', 'เปลี่ยนรหัสผ่านสำเร็จแล้ว');
         }
 

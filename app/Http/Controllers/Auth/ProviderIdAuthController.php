@@ -58,8 +58,8 @@ class ProviderIdAuthController extends Controller
 
         if (empty($sessionState) || empty($callbackState) || !hash_equals($sessionState, $callbackState)) {
             Log::warning('Provider ID SSO State Mismatch', [
-                'session_state' => $sessionState,
-                'callback_state' => $callbackState,
+                'has_session_state' => !empty($sessionState),
+                'has_callback_state' => !empty($callbackState),
             ]);
             return $this->returnAuthResponse(false, 'CSRF State ไม่ถูกต้อง หรือเซสชันหมดอายุ กรุณาลองเข้าสู่ระบบใหม่อีกครั้ง');
         }
@@ -87,7 +87,7 @@ class ProviderIdAuthController extends Controller
             $position = $profileData['position'] ?? ($profileData['position_name'] ?? ($profileData['title'] ?? null));
 
             if (empty($hashCid)) {
-                Log::warning('Provider ID Profile without hash_cid', ['profile' => $profileData]);
+                Log::warning('Provider ID Profile without hash_cid');
                 return $this->returnAuthResponse(false, 'ไม่พบข้อมูล hash_cid จากระบบ Provider ID');
             }
 
@@ -100,7 +100,7 @@ class ProviderIdAuthController extends Controller
                 ->first();
 
             if (!$user) {
-                Log::notice('Provider ID User not found for hash_cid', ['hash_cid' => $hashCid]);
+                Log::notice('Provider ID User not found or inactive in AOPOD');
                 return $this->returnAuthResponse(false, 'เลขบัตรประชาชนของท่านยังไม่ผ่านการลงทะเบียน หรือบัญชีถูกระงับการใช้งานในระบบ AOPOD');
             }
 
@@ -165,10 +165,8 @@ class ProviderIdAuthController extends Controller
             return $this->returnAuthResponse(true, 'เข้าสู่ระบบสำเร็จ ยินดีต้อนรับ ' . $user->name, route('manage.index'));
 
         } catch (\Exception $e) {
-            Log::error('Provider ID SSO Callback Error: ' . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-            ]);
-            return $this->returnAuthResponse(false, $e->getMessage());
+            Log::error('Provider ID SSO Callback Error: ' . $e->getMessage());
+            return $this->returnAuthResponse(false, 'เกิดข้อผิดพลาดในการเข้าสู่ระบบด้วย Provider ID กรุณาลองใหม่อีกครั้งหรือติดต่อผู้ดูแลระบบ');
         }
     }
 

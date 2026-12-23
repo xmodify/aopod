@@ -89,7 +89,7 @@ class ProviderIdService
         $redirectUri = $this->getRedirectUri();
         $tokenUrl = config('moph.health_id.token_url', 'https://moph.id.th/api/v1/token');
 
-        $response = Http::withoutVerifying()->asForm()->post($tokenUrl, [
+        $response = Http::asForm()->post($tokenUrl, [
             'grant_type' => 'authorization_code',
             'code' => $code,
             'redirect_uri' => $redirectUri,
@@ -126,7 +126,7 @@ class ProviderIdService
         $secretKey = $this->getConfig('provider_id_secret_key');
         $tokenUrl = config('moph.provider_id.token_url', 'https://provider.id.th/api/v1/services/token');
 
-        $response = Http::withoutVerifying()->post($tokenUrl, [
+        $response = Http::post($tokenUrl, [
             'client_id' => $clientId,
             'secret_key' => $secretKey,
             'token_by' => 'Health ID',
@@ -166,7 +166,7 @@ class ProviderIdService
         $secretKey = $this->getConfig('provider_id_secret_key');
         $profileUrl = config('moph.provider_id.profile_url', 'https://provider.id.th/api/v1/services/profile');
 
-        $response = Http::withoutVerifying()->withHeaders([
+        $response = Http::withHeaders([
             'Authorization' => 'Bearer ' . $providerToken,
             'client-id' => $clientId,
             'secret-key' => $secretKey,

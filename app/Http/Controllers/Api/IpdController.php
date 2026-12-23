@@ -120,13 +120,13 @@ class IpdController extends Controller
                 DB::commit();
             } catch (\Throwable $e) {
                 DB::rollBack();
-                // หากล้มเหลวทั้งก้อน ให้ส่งรายละเอียด error กลับ
+                \Illuminate\Support\Facades\Log::error('IPD ingest error: ' . $e->getMessage());
                 return response()->json([
                     'hospcode' => $hospcode,
                     'created'  => 0,
                     'updated'  => 0,
                     'errors'   => [
-                        ['message' => $e->getMessage()]
+                        ['message' => 'Failed to save IPD data']
                     ],
                 ], 500);
             }

@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    'aopod_agent' => [
+        'url' => env('AOPOD_AGENT_URL', 'http://127.0.0.1:8989'),
+    ],
+
+    'smartemr' => [
+        'url' => env('SMART_EMR_URL', 'http://192.168.16.13:8080/api/smartemr'),
+        'send_logs' => (bool) env('SMART_EMR_SEND_LOGS', false),
+    ],
+
 ];

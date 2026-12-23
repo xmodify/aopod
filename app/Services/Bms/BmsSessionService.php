@@ -27,8 +27,7 @@ class BmsSessionService
 
         return Cache::remember($cacheKey, now()->addMinutes(30), function () use ($sessionId) {
             try {
-                $response = Http::withoutVerifying()
-                    ->timeout(12)
+                $response = Http::timeout(12)
                     ->get($this->pasteJsonUrl, [
                         'Action' => 'GET',
                         'code' => $sessionId,
@@ -127,6 +126,11 @@ class BmsSessionService
             throw new Exception("ข้อมูล URL หรือ Session Code สำหรับ BMS Tunnel ไม่สมบูรณ์");
         }
 
+        if (!$this->isAllowedBmsUrl($bmsUrl)) {
+            Log::warning("Blocked disallowed BMS tunnel URL: {$bmsUrl}");
+            throw new Exception("URL ของ BMS Tunnel ไม่ผ่านการตรวจสอบความปลอดภัย");
+        }
+
         $formattedParams = [];
         foreach ($params as $key => $val) {
             $formattedParams[$key] = [
@@ -146,8 +150,7 @@ class BmsSessionService
         }
 
         // ยิงผ่าน Tunnel URL
-        $response = Http::withoutVerifying()
-            ->withHeaders([
+        $response = Http::withHeaders([
                 'Authorization' => "Bearer {$bmsSessionCode}",
                 'Accept'        => 'application/json',
                 'User-Agent'    => 'AOPOD-Client',
@@ -156,19 +159,20 @@ class BmsSessionService
             ->post("{$bmsUrl}/api/sql", $payload);
 
         if (!$response->successful()) {
-            // Fallback: ลองยิง direct URL ถ้ากำลังรันอยู่ในเครื่องเดียวกับ HOSxP
+            // Fallback: ลองยิง direct URL ถ้ากำลังรันอยู่ในเครื่องเดียวกับ HOSxP (เฉพาะ localhost เท่านั้น)
             if (!empty($sessionData['bms_direct_url'])) {
                 $directUrl = rtrim($sessionData['bms_direct_url'], '/');
-                $directResponse = Http::withoutVerifying()
-                    ->withHeaders([
-                        'Authorization' => "Bearer {$bmsSessionCode}",
-                        'Accept'        => 'application/json',
-                    ])
-                    ->timeout(10)
-                    ->post("{$directUrl}/api/sql", $payload);
+                if ($this->isAllowedBmsUrl($directUrl, true)) {
+                    $directResponse = Http::withHeaders([
+                            'Authorization' => "Bearer {$bmsSessionCode}",
+                            'Accept'        => 'application/json',
+                        ])
+                        ->timeout(10)
+                        ->post("{$directUrl}/api/sql", $payload);
 
-                if ($directResponse->successful() && ($directResponse->json()['MessageCode'] ?? null) === 200) {
-                    return $directResponse->json()['data'] ?? [];
+                    if ($directResponse->successful() && ($directResponse->json()['MessageCode'] ?? null) === 200) {
+                        return $directResponse->json()['data'] ?? [];
+                    }
                 }
             }
 
@@ -192,8 +196,7 @@ class BmsSessionService
         $bmsSessionCode = $sessionData['bms_session_code'] ?? '';
         $path = $id ? "{$bmsUrl}/api/rest/{$table}/{$id}" : "{$bmsUrl}/api/rest/{$table}";
 
-        $response = Http::withoutVerifying()
-            ->withHeaders([
+        $response = Http::withHeaders([
                 'Authorization' => "Bearer {$bmsSessionCode}",
                 'Accept'        => 'application/json',
             ])
@@ -215,8 +218,7 @@ class BmsSessionService
         $bmsUrl = rtrim($sessionData['bms_url'] ?? '', '/');
         $bmsSessionCode = $sessionData['bms_session_code'] ?? '';
 
-        $response = Http::withoutVerifying()
-            ->withHeaders([
+        $response = Http::withHeaders([
                 'Authorization' => "Bearer {$bmsSessionCode}",
             ])
             ->timeout(15)
@@ -236,7 +238,7 @@ class BmsSessionService
     {
         $bmsUrl = rtrim($sessionData['bms_url'] ?? '', '/');
         try {
-            $response = Http::withoutVerifying()->timeout(5)->get("{$bmsUrl}/api/Status");
+            $response = Http::timeout(5)->get("{$bmsUrl}/api/Status");
             return $response->successful();
         } catch (\Throwable $e) {
             return false;
@@ -249,8 +251,7 @@ class BmsSessionService
     public function lookupIcd11(string $sessionId, string $query): array
     {
         try {
-            $response = Http::withoutVerifying()
-                ->withHeaders(['Authorization' => "Bearer {$sessionId}"])
+            $response = Http::withHeaders(['Authorization' => "Bearer {$sessionId}"])
                 ->timeout(12)
                 ->get("{$this->aiGatewayUrl}/v1/icd11/lookup", [
                     'q' => $query,
@@ -422,6 +423,11 @@ class BmsSessionService
                 }
             } catch (\Throwable $e) {
                 Log::warning("BMS verifyDoctorEligibility query error: " . $e->getMessage());
+                return [
+                    'allowed' => false,
+                    'reason'  => 'ไม่สามารถตรวจสอบสถานะและสิทธิ์บุคลากรจากระบบ HOSxP ได้ในขณะนี้',
+                    'doctor'  => null,
+                ];
             }
         }
 
@@ -449,13 +455,14 @@ class BmsSessionService
             $code = $doctorCode;
         }
 
-        // 2. ตรวจสอบกับกลุ่มตำแหน่งที่อนุญาต (allowed_positions: Whitelist Approach)
+        // 2. ตรวจสอบกับกลุ่มตำแหน่งที่อนุญาต (allowed_positions: Whitelist Approach — ตรวจเฉพาะตำแหน่ง ไม่รวมชื่อ)
         $allowedPositions = $moduleConfig['allowed_positions'] 
             ?? $moduleConfig['allowed_keywords'] 
             ?? $moduleConfig['allowed_provider_positions'] 
             ?? [];
 
-        $isMatch = !empty($allowedPositions) && preg_match('/(' . implode('|', array_map('preg_quote', $allowedPositions)) . ')/u', $position . ' ' . $name);
+        $quotedPositions = array_map(fn($p) => preg_quote((string) $p, '/'), $allowedPositions);
+        $isMatch = !empty($quotedPositions) && preg_match('/(' . implode('|', $quotedPositions) . ')/u', $position);
 
         if (!$isMatch) {
             return [
@@ -519,5 +526,33 @@ class BmsSessionService
         }
 
         return false;
+    }
+
+    /**
+     * ตรวจสอบความปลอดภัยของ URL ที่ได้รับจาก BMS PasteJSON เพื่อป้องกัน SSRF
+     */
+    protected function isAllowedBmsUrl(string $url, bool $allowLocalOnly = false): bool
+    {
+        $parts = parse_url($url);
+        if (!$parts || empty($parts['scheme']) || empty($parts['host'])) {
+            return false;
+        }
+
+        $scheme = strtolower($parts['scheme']);
+        $host = strtolower($parts['host']);
+
+        if ($allowLocalOnly) {
+            return in_array($scheme, ['http', 'https'], true) && in_array($host, ['127.0.0.1', 'localhost', '::1'], true);
+        }
+
+        if ($scheme !== 'https') {
+            return false;
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+
+        return $host !== 'localhost';
     }
 }

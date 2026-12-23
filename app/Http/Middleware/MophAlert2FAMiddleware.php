@@ -17,8 +17,8 @@ class MophAlert2FAMiddleware
      */
     public function handle(Request $request, Closure $next)
     {
-        // 1. Exclude AJAX, JSON, and static asset requests to prevent duplicate redirects
-        if ($request->ajax() || $request->wantsJson() || preg_match('/\.(ico|png|jpg|jpeg|gif|css|js|svg|map|woff|woff2|ttf|eot)$/i', $request->path())) {
+        // 1. Exclude static asset requests only (do NOT bypass AJAX/JSON for unverified 2FA sessions)
+        if (preg_match('/\.(ico|png|jpg|jpeg|gif|css|js|svg|map|woff|woff2|ttf|eot)$/i', $request->path())) {
             return $next($request);
         }
 
@@ -38,8 +38,15 @@ class MophAlert2FAMiddleware
             return $next($request);
         }
 
-        // 5. If logged in but 2FA is not verified yet, redirect to 2FA verification page
-        if (session('moph_alert_2fa_verified') === false) {
+        // 5. Fail-closed: require explicit true verification flag
+        if (session('moph_alert_2fa_verified') !== true) {
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json([
+                    'success'  => false,
+                    'message'  => 'กรุณายืนยันตัวตนสองขั้นตอน (2FA) ก่อนดำเนินการ',
+                    'redirect' => route('auth.2fa.index'),
+                ], 403);
+            }
             return redirect()->route('auth.2fa.index');
         }
 

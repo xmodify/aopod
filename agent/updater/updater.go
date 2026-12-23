@@ -1,10 +1,13 @@
 package updater
 
 import (
-	"crypto/tls"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -128,9 +131,6 @@ func PerformSelfUpdate(downloadURL, targetVersion, taskID string) error {
 
 	client := &http.Client{
 		Timeout: 90 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
 	}
 
 	req, err := http.NewRequest("GET", downloadURL, nil)
@@ -138,7 +138,8 @@ func PerformSelfUpdate(downloadURL, targetVersion, taskID string) error {
 		logMsg("ERROR", fmt.Sprintf("[Auto-Update] ❌ สร้างคำขอดาวน์โหลดล้มเหลว: %v", err))
 		return fmt.Errorf("create request failed: %w", err)
 	}
-	if cfg.Hospital.Token != "" {
+	// Only attach Bearer token when downloading from the configured AOPOD Server origin
+	if cfg.Hospital.Token != "" && sameOrigin(downloadURL, cfg.Hospital.ServerURL) {
 		req.Header.Set("Authorization", "Bearer "+cfg.Hospital.Token)
 	}
 
@@ -168,6 +169,17 @@ func PerformSelfUpdate(downloadURL, targetVersion, taskID string) error {
 		return fmt.Errorf("save download file failed: %w", err)
 	}
 
+	// Verify SHA-256 checksum if provided by server header (X-AOPOD-SHA256)
+	expectedSha := strings.ToLower(strings.TrimSpace(resp.Header.Get("X-AOPOD-SHA256")))
+	if expectedSha != "" {
+		if actualSha, hashErr := fileSHA256(tempExe); hashErr != nil || actualSha != expectedSha {
+			_ = os.Remove(tempExe)
+			logMsg("ERROR", "[Auto-Update] ❌ ค่า SHA-256 ของไฟล์ไม่ตรงกับเซิร์ฟเวอร์ ยกเลิกการอัปเดต")
+			return fmt.Errorf("SHA-256 checksum mismatch, update aborted")
+		}
+		logMsg("INFO", "[Auto-Update] ✅ ตรวจสอบ SHA-256 Checksum ถูกต้อง")
+	}
+
 	if written < 1000000 { // Must be at least 1MB
 		_ = os.Remove(tempExe)
 		logMsg("ERROR", fmt.Sprintf("[Auto-Update] ❌ ขนาดไฟล์ที่ดาวน์โหลดเล็กเกินไป (%d bytes) ยกเลิกการอัปเดต", written))
@@ -192,8 +204,11 @@ func PerformSelfUpdate(downloadURL, targetVersion, taskID string) error {
 	// 2. Acknowledge task completion before swapping and restarting
 	if taskID != "" && cfg.Hospital.ServerURL != "" && cfg.Hospital.Token != "" {
 		ackURL := fmt.Sprintf("%s/api/agent/task/complete", strings.TrimRight(cfg.Hospital.ServerURL, "/"))
-		ackPayload := fmt.Sprintf(`{"task_id":"%s","hospcode":"%s"}`, taskID, cfg.Hospital.Code)
-		ackReq, _ := http.NewRequest("POST", ackURL, strings.NewReader(ackPayload))
+		ackBytes, _ := json.Marshal(map[string]string{
+			"task_id":  taskID,
+			"hospcode": cfg.Hospital.Code,
+		})
+		ackReq, _ := http.NewRequest("POST", ackURL, strings.NewReader(string(ackBytes)))
 		ackReq.Header.Set("Content-Type", "application/json")
 		ackReq.Header.Set("Authorization", "Bearer "+cfg.Hospital.Token)
 		if ackResp, err := client.Do(ackReq); err == nil {
@@ -251,4 +266,29 @@ func PerformSelfUpdate(downloadURL, targetVersion, taskID string) error {
 	os.Exit(0)
 
 	return nil
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func sameOrigin(targetURL, baseURL string) bool {
+	if targetURL == "" || baseURL == "" {
+		return false
+	}
+	u1, err1 := url.Parse(targetURL)
+	u2, err2 := url.Parse(baseURL)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	return strings.EqualFold(u1.Scheme, u2.Scheme) && strings.EqualFold(u1.Host, u2.Host)
 }

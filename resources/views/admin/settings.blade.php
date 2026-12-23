@@ -372,7 +372,7 @@
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label fw-semibold text-secondary small">Health ID Client Secret <span class="text-danger">*</span></label>
-                                        <input type="password" name="health_id_client_secret" class="form-control" value="{{ $mophSettings['health_id_client_secret'] ?? '' }}" placeholder="กรอก Health ID Client Secret" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
+                                        <input type="password" name="health_id_client_secret" class="form-control" value="" autocomplete="new-password" placeholder="{{ !empty($mophSettings['has_health_id_client_secret']) ? 'บันทึกไว้แล้ว (เว้นว่างไว้หากไม่ต้องการเปลี่ยน)' : 'กรอก Health ID Client Secret' }}" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
                                     </div>
                                 </div>
 
@@ -385,7 +385,7 @@
                                     </div>
                                     <div class="col-md-6">
                                         <label class="form-label fw-semibold text-secondary small">Provider ID Secret Key <span class="text-danger">*</span></label>
-                                        <input type="password" name="provider_id_secret_key" class="form-control" value="{{ $mophSettings['provider_id_secret_key'] ?? '' }}" placeholder="กรอก Provider ID Secret Key" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
+                                        <input type="password" name="provider_id_secret_key" class="form-control" value="" autocomplete="new-password" placeholder="{{ !empty($mophSettings['has_provider_id_secret_key']) ? 'บันทึกไว้แล้ว (เว้นว่างไว้หากไม่ต้องการเปลี่ยน)' : 'กรอก Provider ID Secret Key' }}" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
                                     </div>
                                 </div>
 
@@ -429,7 +429,7 @@
                                         </div>
                                         <div class="col-md-6">
                                             <label class="form-label fw-semibold text-secondary small">MOPH Alert Secret Key</label>
-                                            <input type="password" name="moph_alert_client_secret" class="form-control" value="{{ $mophSettings['moph_alert_client_secret'] ?? '' }}" placeholder="กรอก MOPH Alert Secret Key" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
+                                            <input type="password" name="moph_alert_client_secret" class="form-control" value="" autocomplete="new-password" placeholder="{{ !empty($mophSettings['has_moph_alert_client_secret']) ? 'บันทึกไว้แล้ว (เว้นว่างไว้หากไม่ต้องการเปลี่ยน)' : 'กรอก MOPH Alert Secret Key' }}" style="border-radius: 12px; padding: 0.6rem 0.8rem;">
                                         </div>
                                     </div>
                                 </div>

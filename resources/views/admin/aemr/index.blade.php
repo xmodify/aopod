@@ -1569,7 +1569,7 @@
             const data = await response.json();
 
             if (!data.success) {
-                document.getElementById('modalMedTableBody').innerHTML = `<tr><td colspan="5" class="text-danger text-center py-3">${data.message || 'เกิดข้อผิดพลาดในการโหลดข้อมูล'}</td></tr>`;
+                document.getElementById('modalMedTableBody').innerHTML = `<tr><td colspan="5" class="text-danger text-center py-3">${escapeHtml(data.message || 'เกิดข้อผิดพลาดในการโหลดข้อมูล')}</td></tr>`;
                 return;
             }
 
@@ -1617,7 +1617,7 @@
             renderModalTabs(currentModalMode, data);
 
         } catch (err) {
-            document.getElementById('modalMedTableBody').innerHTML = `<tr><td colspan="5" class="text-danger text-center py-3">โหลดข้อมูลล้มเหลว: ${err.message}</td></tr>`;
+            document.getElementById('modalMedTableBody').innerHTML = `<tr><td colspan="5" class="text-danger text-center py-3">โหลดข้อมูลล้มเหลว: ${escapeHtml(err.message || 'เกิดข้อผิดพลาด')}</td></tr>`;
         }
     }
 

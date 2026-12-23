@@ -113,8 +113,11 @@ class AemrWebController extends Controller
             Log::warning("Failed to write EMR audit log: " . $e->getMessage());
         }
 
-        // Also write to standard application log
-        Log::info("[A-EMR Audit] User: {$userName} (Role: {$userRole}, Hosp: {$userHospCode}) searched CID: {$cid}, Status: {$status}, Reason: {$reason}, Latency: {$latencyMs}ms");
+        // Also write to standard application log with masked CID (PDPA-safe)
+        $maskedCid = strlen($cid) >= 4
+            ? str_repeat('X', max(0, strlen($cid) - 4)) . substr($cid, -4)
+            : 'XXXX';
+        Log::info("[A-EMR Audit] User: {$userName} (Role: {$userRole}, Hosp: {$userHospCode}) searched CID: {$maskedCid}, Status: {$status}, Latency: {$latencyMs}ms");
 
         return response()->json($result);
     }
@@ -311,7 +314,7 @@ class AemrWebController extends Controller
             ]);
 
             foreach ($records as $log) {
-                fputcsv($file, [
+                fputcsv($file, array_map([$this, 'sanitizeCsvCell'], [
                     $log->id,
                     $log->created_at ? $log->created_at->format('Y-m-d H:i:s') : '',
                     $log->user_name . ' (' . ($log->username ?? '-') . ')',
@@ -327,13 +330,28 @@ class AemrWebController extends Controller
                     $log->http_status_code,
                     $log->response_time_ms,
                     $log->record_count,
-                ]);
+                ]));
             }
 
             fclose($file);
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Neutralize spreadsheet formula characters (CSV Formula Injection / CWE-1236).
+     */
+    protected function sanitizeCsvCell($value)
+    {
+        if (!is_string($value) || $value === '') {
+            return $value;
+        }
+        $first = $value[0];
+        if (in_array($first, ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+        return $value;
     }
 
     /**

@@ -164,7 +164,7 @@
                                             data-id="{{ $user->id }}" 
                                             data-name="{{ $user->name }}" 
                                             style="border-radius: 8px;"
-                                            title="รีเซ็ตรหัสผ่านเป็น 12345678"
+                                            title="รีเซ็ตรหัสผ่านชั่วคราว (สุ่มอัตโนมัติ)"
                                             aria-label="Reset Password">
                                         <i class="fa-solid fa-key text-warning"></i>
                                     </button>
@@ -855,7 +855,7 @@
 
             Swal.fire({
                 title: 'ยืนยันการรีเซ็ตรหัสผ่าน?',
-                text: `คุณต้องการรีเซ็ตรหัสผ่านของ "${name}" เป็น "12345678" ใช่หรือไม่?`,
+                text: `คุณต้องการรีเซ็ตและสุ่มรหัสผ่านชั่วคราวใหม่ให้ "${name}" ใช่หรือไม่? (ระบบจะยกเลิกเซสชันที่เปิดค้างอยู่ของผู้ใช้นี้)`,
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonColor: '#ffc107',

@@ -124,7 +124,8 @@ class BmsAutoLoginController extends Controller
             $clinicianCid = $eligibility['cid'] ?? $sessionData['user_cid'];
             $clinicianDoctorCode = $eligibility['doctor_code'] ?? ($sessionData['doctor_code'] ?? '-');
 
-            // 3. ฝากข้อมูลตัวตนไว้ใน Laravel Session (Zero-Footprint in users table)
+            // 3. Regenerate session ID first to prevent session fixation, then store BMS identity
+            $request->session()->regenerate();
             session([
                 'is_bms_auth'     => true,
                 'auth_channel'    => 'hosxp_bms',
@@ -158,57 +159,9 @@ class BmsAutoLoginController extends Controller
             Log::error("BMS Launch Exception: " . $e->getMessage());
             return view('bms.error', [
                 'title' => 'การเชื่อมต่อ HOSxP Session ล้มเหลว',
-                'message' => 'เกิดข้อผิดพลาดในการตรวจสอบสิทธิ์ BMS Session: ' . $e->getMessage(),
+                'message' => 'ไม่สามารถตรวจสอบสิทธิ์ BMS Session ได้ในขณะนี้ กรุณาลองเปิดใหม่อีกครั้งหรือติดต่อผู้ดูแลระบบ',
                 'sessionData' => null,
             ]);
         }
-    }
-
-    /**
-     * ค้นหาและจับคู่ User ใน AOPOD
-     */
-    protected function matchUser(string $rawName, string $hospCode, array $sessionData): ?User
-    {
-        // 1. ลองค้นหา CID ของแพทย์จาก HOSxP แล้วจับคู่กับ users.cid
-        $doctorCid = $this->bmsService->findDoctorCid($sessionData);
-        if (!empty($doctorCid) && strlen($doctorCid) === 13) {
-            $userByCid = User::where('cid', $doctorCid)->where('active', 'Y')->first();
-            if ($userByCid) {
-                return $userByCid;
-            }
-        }
-
-        // 2. ลองจับคู่ด้วย ชื่อ-นามสกุล และ รหัส รพ. (hospcode)
-        $cleanName = preg_replace('/^(นาย|นางสาว|นาง|น\.ส\.|นพ\.|พญ\.|ทพ\.|ภก\.|ดร\.)\s*/u', '', $rawName);
-        $cleanName = trim($cleanName);
-
-        if (!empty($cleanName)) {
-            // ตรงกับชื่อ และ รหัส รพ.
-            $user = User::where('hospcode', $hospCode)
-                ->where('name', 'LIKE', '%' . $cleanName . '%')
-                ->where('active', 'Y')
-                ->first();
-            if ($user) return $user;
-
-            // ตรงกับชื่อในระบบทั้งหมด
-            $userAnyHosp = User::where('name', 'LIKE', '%' . $cleanName . '%')
-                ->where('active', 'Y')
-                ->first();
-            if ($userAnyHosp) return $userAnyHosp;
-        }
-
-        // 3. ถ้าเป็นเครื่องของ รพ. เดียวกับ Admin บัญชีหลัก หรือเปิดโหมดทดสอบ
-        if (!empty($hospCode)) {
-            $adminUser = User::where('hospcode', $hospCode)
-                ->where('role', 'admin')
-                ->where('active', 'Y')
-                ->first();
-            if ($adminUser) {
-                Log::info("BMS Launch: Fallback to hospital admin [{$adminUser->name}] for hospcode [{$hospCode}].");
-                return $adminUser;
-            }
-        }
-
-        return null;
     }
 }

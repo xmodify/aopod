@@ -281,6 +281,47 @@ class SchemaUpgradeService
             }
         }
 
+        // เข้ารหัส hospitals.token_api เดิมที่ยังเป็น plaintext (idempotent)
+        if (Schema::hasTable('hospitals') && Schema::hasColumn('hospitals', 'token_api')) {
+            $plainRows = DB::table('hospitals')
+                ->whereNotNull('token_api')
+                ->where('token_api', '!=', '')
+                ->get(['id', 'token_api']);
+            $encryptedCount = 0;
+            foreach ($plainRows as $row) {
+                if (!\App\Models\Hospital::isEncryptedToken($row->token_api)) {
+                    DB::table('hospitals')
+                        ->where('id', $row->id)
+                        ->update(['token_api' => \Illuminate\Support\Facades\Crypt::encryptString($row->token_api)]);
+                    $encryptedCount++;
+                }
+            }
+            if ($encryptedCount > 0) {
+                $changes[] = "hospitals: เข้ารหัส token_api ({$encryptedCount} รายการ)";
+            }
+        }
+
+        // เข้ารหัส secret keys ใน main_setting ที่ยังเป็น plaintext (idempotent)
+        if (Schema::hasTable('main_setting')) {
+            $secretRows = DB::table('main_setting')
+                ->whereIn('name', \App\Models\MainSetting::SECRET_KEYS)
+                ->whereNotNull('value')
+                ->where('value', '!=', '')
+                ->get(['name', 'value']);
+            $encSecrets = 0;
+            foreach ($secretRows as $row) {
+                if (!\App\Models\MainSetting::isEncrypted($row->value)) {
+                    DB::table('main_setting')
+                        ->where('name', $row->name)
+                        ->update(['value' => \Illuminate\Support\Facades\Crypt::encryptString($row->value)]);
+                    $encSecrets++;
+                }
+            }
+            if ($encSecrets > 0) {
+                $changes[] = "main_setting: เข้ารหัส secrets ({$encSecrets} รายการ)";
+            }
+        }
+
         // Complete Step 1
         $detailStep1 = 'ตรวจสอบโครงสร้างทุกตารางสำเร็จ';
         if (count($changes) > 0) {

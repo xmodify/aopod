@@ -1,5 +1,20 @@
 # AOPOD
 
+## การเพิ่ม ลบ หรือแก้ไขโครงสร้างตาราง (Database Schema)
+
+ทุกครั้งที่เปลี่ยนโครงสร้างฐานข้อมูล ต้องแก้ **ทั้งสองที่ในงานเดียวกัน** โดยไม่ต้องรอให้สั่ง:
+
+1. `docs/extracted_schemas.json` — แม่แบบหลักสำหรับระบบที่ติดตั้งแล้ว อัปเดตผ่านปุ่ม **Upgrade Structure** ในหน้า `manage/settings`
+2. `database/migrations/` — ใช้สำหรับติดตั้งครั้งแรก **ให้แก้ไขรวม/ยุบเข้ากับไฟล์ migration เดิมของกลุ่มตารางนั้น** (เช่น `0001_01_01_000002_create_hospital_and_agent_tables.php`) ไม่สร้างไฟล์ migration ย่อยสะสมเพิ่มเติม และเช็ค `Schema::hasTable` / `Schema::hasColumn` ตามความเหมาะสม
+
+ข้อควรระวัง:
+
+- Upgrade Structure (`app/Services/SchemaUpgradeService.php`) **ลบตารางและคอลัมน์ที่ไม่มีใน JSON** จึงห้ามเพิ่มด้วย migration หรือ SQL อย่างเดียว
+- ลำดับที่ถูกต้อง: แก้ `docs/extracted_schemas.json` → ยุบการเปลี่ยนแปลงเข้าไฟล์ migration เดิม → กด **Upgrade Structure**
+- `php artisan db:export-schema-seeds` **เขียน `extracted_schemas.json` ใหม่ทั้งไฟล์จากฐานข้อมูลในเครื่อง** อย่ารันเมื่อฐานข้อมูลยังไม่ตรงกับ JSON เพราะสิ่งที่เพิ่งเพิ่มจะหาย
+- ถ้าตารางมีข้อมูลตั้งต้น ให้ดู `docs/default_seeds.json` ด้วย (คำสั่ง export อัปเดตเฉพาะ `ipd_bed_type` กับ `budget_year` ส่วนอื่นแก้ด้วยมือ และห้ามใส่ค่าลับ)
+- การกด Upgrade Structure และการรัน migrate กับฐานข้อมูลจริง ให้ผู้ใช้เป็นคนทำ
+
 ## ตารางแสดงข้อมูล (UI)
 
 - ทุกหน้าที่มีตารางแสดงข้อมูล (รวมถึงตารางใน Modal และตาราง Heatmap) **ต้องมีปุ่ม Excel (`.xlsx`) ที่มุมขวาบนของตารางเสมอ** โดยใช้รูปแบบเดียวกับทั้งระบบ (`btn btn-success btn-sm rounded-pill px-3` พร้อมไอคอน `<i class="bi bi-file-earmark-excel"></i> Excel`)

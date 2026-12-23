@@ -15,7 +15,7 @@ class SmartEmrService
 
     public function __construct()
     {
-        $this->baseUrl = rtrim(config('services.smartemr.url', env('SMART_EMR_URL', 'http://192.168.16.13:8080/api/smartemr')), '/');
+        $this->baseUrl = rtrim((string) config('services.smartemr.url', 'http://192.168.16.13:8080/api/smartemr'), '/');
     }
 
     /**
@@ -131,7 +131,7 @@ class SmartEmrService
     public function sendAuditLog(string $userName, string $cid): bool
     {
         // Stealth / Ghost Mode: Completely disabled (zero trace on external server)
-        if (!config('services.smartemr.send_logs', env('SMART_EMR_SEND_LOGS', false))) {
+        if (!config('services.smartemr.send_logs', false)) {
             return true;
         }
 

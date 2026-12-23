@@ -45,12 +45,12 @@ class AdminController extends Controller
         $mophSettings = [
             'provider_id_active' => \App\Models\MainSetting::get('provider_id_active', config('moph.provider_id_active', 'Y')),
             'health_id_client_id' => \App\Models\MainSetting::get('health_id_client_id', config('moph.health_id.client_id', '')),
-            'health_id_client_secret' => \App\Models\MainSetting::get('health_id_client_secret', config('moph.health_id.client_secret', '')),
+            'has_health_id_client_secret' => \App\Models\MainSetting::hasValue('health_id_client_secret') || !empty(config('moph.health_id.client_secret', '')),
             'provider_id_client_id' => \App\Models\MainSetting::get('provider_id_client_id', config('moph.provider_id.client_id', '')),
-            'provider_id_secret_key' => \App\Models\MainSetting::get('provider_id_secret_key', config('moph.provider_id.secret_key', '')),
+            'has_provider_id_secret_key' => \App\Models\MainSetting::hasValue('provider_id_secret_key') || !empty(config('moph.provider_id.secret_key', '')),
             'moph_alert_active' => \App\Models\MainSetting::get('moph_alert_active', config('moph.alert.active', 'N')),
             'moph_alert_client_id' => \App\Models\MainSetting::get('moph_alert_client_id', config('moph.alert.client_id', '')),
-            'moph_alert_client_secret' => \App\Models\MainSetting::get('moph_alert_client_secret', config('moph.alert.client_secret', '')),
+            'has_moph_alert_client_secret' => \App\Models\MainSetting::hasValue('moph_alert_client_secret') || !empty(config('moph.alert.client_secret', '')),
         ];
 
         return view('admin.settings', compact('bedTypes', 'hospitals', 'mophSettings', 'hosxpVersions', 'hosxpVersionReady'));
@@ -83,7 +83,8 @@ class AdminController extends Controller
 
             return response()->json(['success' => true, 'message' => 'บันทึกรุ่น HOSxP เรียบร้อยแล้ว']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin updateHosxpVersion error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการบันทึกรุ่น HOSxP'], 500);
         }
     }
 
@@ -107,21 +108,27 @@ class AdminController extends Controller
         try {
             \App\Models\MainSetting::set('provider_id_active', $request->has('provider_id_active') ? 'Y' : 'N');
             \App\Models\MainSetting::set('health_id_client_id', $request->health_id_client_id ?? '');
-            \App\Models\MainSetting::set('health_id_client_secret', $request->health_id_client_secret ?? '');
             \App\Models\MainSetting::set('provider_id_client_id', $request->provider_id_client_id ?? '');
-            \App\Models\MainSetting::set('provider_id_secret_key', $request->provider_id_secret_key ?? '');
             \App\Models\MainSetting::set('moph_alert_active', $request->has('moph_alert_active') ? 'Y' : 'N');
             \App\Models\MainSetting::set('moph_alert_client_id', $request->moph_alert_client_id ?? '');
-            \App\Models\MainSetting::set('moph_alert_client_secret', $request->moph_alert_client_secret ?? '');
+
+            // Only update secrets when admin explicitly types a new value (blank = keep existing encrypted secret)
+            foreach (\App\Models\MainSetting::SECRET_KEYS as $secretKey) {
+                $newVal = trim((string) $request->input($secretKey, ''));
+                if ($newVal !== '') {
+                    \App\Models\MainSetting::set($secretKey, $newVal);
+                }
+            }
 
             return response()->json([
                 'success' => true,
                 'message' => 'บันทึกการตั้งค่า Provider ID และ 2FA สำเร็จแล้ว'
             ]);
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin updateMophSettings error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()
+                'message' => 'เกิดข้อผิดพลาดในการบันทึกการตั้งค่า'
             ], 500);
         }
     }
@@ -147,7 +154,8 @@ class AdminController extends Controller
 
             return response()->json(['success' => true, 'message' => 'เพิ่มประเภทเตียงเรียบร้อยแล้ว']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin createBedType error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการเพิ่มประเภทเตียง'], 500);
         }
     }
 
@@ -172,7 +180,8 @@ class AdminController extends Controller
 
             return response()->json(['success' => true, 'message' => 'แก้ไขประเภทเตียงเรียบร้อยแล้ว']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin updateBedType error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการแก้ไขประเภทเตียง'], 500);
         }
     }
 
@@ -187,7 +196,8 @@ class AdminController extends Controller
             $bedType->delete();
             return response()->json(['success' => true, 'message' => 'ลบประเภทเตียงเรียบร้อยแล้ว']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin deleteBedType error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการลบประเภทเตียง'], 500);
         }
     }
 
@@ -199,6 +209,19 @@ class AdminController extends Controller
                 'message' => 'คุณไม่มีสิทธิ์ดำเนินการนี้'
             ], 403);
         }
+
+        if (!config('app.allow_web_git_pull', true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'ปิดการใช้งาน Git Pull ผ่านหน้าเว็บไว้ (ALLOW_WEB_GIT_PULL=false)'
+            ], 403);
+        }
+
+        \Illuminate\Support\Facades\Log::warning('[Security Audit] Admin triggered web gitPull', [
+            'admin_id'    => auth()->id(),
+            'admin_email' => auth()->user()?->email,
+            'ip'          => request()->ip(),
+        ]);
 
         try {
             // Ensure working directory is always the project root
@@ -268,9 +291,10 @@ class AdminController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin gitPull error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'เกิดข้อผิดพลาดในการรันคำสั่ง: ' . $e->getMessage()
+                'message' => 'เกิดข้อผิดพลาดในการรันคำสั่งอัปเดต กรุณาตรวจสอบ Log ของเซิร์ฟเวอร์'
             ], 500);
         }
     }
@@ -329,9 +353,10 @@ class AdminController extends Controller
                 'message' => 'พร้อมสำหรับการปรับปรุงโครงสร้าง'
             ]);
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin upgradeStructure error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()
+                'message' => 'เกิดข้อผิดพลาดในการปรับปรุงโครงสร้าง'
             ], 500);
         }
     }
@@ -515,7 +540,8 @@ class AdminController extends Controller
 
             return response()->json(['success' => true, 'message' => 'เพิ่มสมาชิกเรียบร้อยแล้ว']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin createUser error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการเพิ่มสมาชิก'], 500);
         }
     }
 
@@ -571,7 +597,8 @@ class AdminController extends Controller
 
             return response()->json(['success' => true, 'message' => 'แก้ไขข้อมูลสมาชิกเรียบร้อยแล้ว']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin updateUser error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการแก้ไขข้อมูลสมาชิก'], 500);
         }
     }
 
@@ -591,7 +618,8 @@ class AdminController extends Controller
             $user->delete();
             return response()->json(['success' => true, 'message' => 'ลบสมาชิกเรียบร้อยแล้ว']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin deleteUser error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการลบสมาชิก'], 500);
         }
     }
 
@@ -603,12 +631,35 @@ class AdminController extends Controller
 
         try {
             $user = \App\Models\User::findOrFail($id);
-            $user->password = \Illuminate\Support\Facades\Hash::make('12345678');
+            $tempPassword = \Illuminate\Support\Str::password(12, true, true, false, false);
+            $user->password = \Illuminate\Support\Facades\Hash::make($tempPassword);
             $user->save();
 
-            return response()->json(['success' => true, 'message' => 'รีเซ็ตรหัสผ่านเป็น 12345678 สำเร็จแล้ว']);
+            // Revoke all active sessions of this user
+            if (config('session.driver') === 'database') {
+                try {
+                    DB::table(config('session.table', 'sessions'))
+                        ->where('user_id', $user->id)
+                        ->delete();
+                } catch (\Throwable $ex) {
+                    \Illuminate\Support\Facades\Log::warning('Failed to clear sessions after admin password reset.');
+                }
+            }
+
+            \Illuminate\Support\Facades\Log::info('[Security Audit] Admin reset user password', [
+                'admin_id'       => auth()->id(),
+                'target_user_id' => $user->id,
+                'ip'             => request()->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => "รีเซ็ตรหัสผ่านชั่วคราวสำเร็จ: {$tempPassword} (กรุณาแจ้งให้ผู้ใช้เปลี่ยนรหัสผ่านทันที)",
+                'temp_password' => $tempPassword,
+            ]);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาด: ' . $e->getMessage()], 500);
+            \Illuminate\Support\Facades\Log::error('Admin resetPassword error: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'เกิดข้อผิดพลาดในการรีเซ็ตรหัสผ่าน'], 500);
         }
     }
 }

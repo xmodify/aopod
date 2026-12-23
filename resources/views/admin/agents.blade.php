@@ -399,7 +399,7 @@
                                                     </button>
                                                 </li>
                                                 <li>
-                                                    <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2 btn-view-token" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" data-token="{{ $item['token_api'] }}">
+                                                    <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2 btn-view-token" data-hcode="{{ $item['hcode'] }}" data-name="{{ $item['name'] }}" data-has-token="{{ $item['has_token'] ? '1' : '0' }}" data-token-masked="{{ $item['token_masked'] }}">
                                                         <i class="fa-solid fa-key text-success fa-fw"></i>
                                                         <span>ดู / คัดลอก Token</span>
                                                     </button>
@@ -1147,9 +1147,15 @@
                     </label>
                     <div class="input-group">
                         <input type="text" class="form-control text-success font-monospace bg-white" id="tokenModalValue" readonly style="border-radius: 10px 0 0 10px; font-size: 0.88rem; font-weight: 600;">
+                        <button class="btn btn-outline-secondary px-3" type="button" id="btnToggleTokenVisibility" title="แสดง / ซ่อน Token">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
                         <button class="btn btn-success px-3 fw-bold" type="button" id="btnCopyToken" style="border-radius: 0 10px 10px 0;">
                             <i class="fa-solid fa-copy me-1"></i> คัดลอก
                         </button>
+                    </div>
+                    <div class="form-text text-muted" style="font-size: 0.78rem;">
+                        <i class="fa-solid fa-shield-halved text-success me-1"></i> Token ถูกเข้ารหัสในฐานข้อมูล (AES-256) และการกดแสดง/คัดลอกจะถูกบันทึกประวัติการใช้งาน
                     </div>
                     <div class="form-text text-success d-none" id="copySuccessText">
                         <i class="fa-solid fa-circle-check me-1"></i> คัดลอก Token ลงคลิปบอร์ดเรียบร้อยแล้ว!
@@ -1456,11 +1462,35 @@ $(document).ready(function() {
         });
     };
 
+    // Token Modal State (never embed plaintext token in initial HTML)
+    let currentModalTokenMasked = '';
+    let currentRevealedToken = '';
+    let isTokenRevealed = false;
+
+    function resetTokenModalMask() {
+        currentRevealedToken = '';
+        isTokenRevealed = false;
+        $('#tokenModalValue').val(currentModalTokenMasked);
+        $('#btnToggleTokenVisibility')
+            .prop('disabled', false)
+            .attr('title', 'แสดง Token')
+            .html('<i class="fa-solid fa-eye"></i>');
+    }
+
+    function requestRevealToken(hcode, action) {
+        return $.ajax({
+            url: "{{ url('manage/agents') }}/" + encodeURIComponent(hcode) + "/token/reveal",
+            method: 'POST',
+            data: { _token: "{{ csrf_token() }}", action: action }
+        });
+    }
+
     // View Token Modal Open
     $(document).on('click', '.btn-view-token', function() {
         currentModalHcode = $(this).data('hcode');
         currentModalHospName = $(this).data('name');
-        let token = $(this).data('token') || '';
+        const hasToken = String($(this).data('has-token')) === '1';
+        currentModalTokenMasked = $(this).data('token-masked') || '';
 
         // Dynamically detect server base URL from browser address bar
         const detectedBase = window.location.origin + (window.location.pathname.split('/manage')[0] || '');
@@ -1470,20 +1500,61 @@ $(document).ready(function() {
 
         $('#tokenModalHospName').text(currentModalHospName);
         $('#tokenModalHospCode').text(`รหัสสถานพยาบาล: ${currentModalHcode}`);
-        $('#tokenModalValue').val(token);
 
         $('#copyUrlSuccessText').addClass('d-none');
         $('#btnCopyServerUrl').html('<i class="fa-solid fa-copy me-1"></i> คัดลอก').removeClass('btn-primary text-white').addClass('btn-outline-primary');
         $('#copySuccessText').addClass('d-none');
-        $('#btnCopyToken').html('<i class="fa-solid fa-copy me-1"></i> คัดลอก');
+        $('#btnCopyToken').html('<i class="fa-solid fa-copy me-1"></i> คัดลอก').prop('disabled', false);
+        resetTokenModalMask();
 
-        if (!token) {
+        if (!hasToken || !currentModalTokenMasked) {
             // Auto generate if empty
             generateToken(currentModalHcode, currentModalHospName);
             return;
         }
 
         $('#viewTokenModal').modal('show');
+    });
+
+    // Clear revealed token from memory & input as soon as modal closes
+    $('#viewTokenModal').on('hidden.bs.modal', function() {
+        resetTokenModalMask();
+        $('#tokenModalValue').val('');
+    });
+
+    // Toggle Show / Hide Token (fetches decrypted token with audit log on reveal)
+    $('#btnToggleTokenVisibility').on('click', function() {
+        if (isTokenRevealed) {
+            $('#tokenModalValue').val(currentModalTokenMasked);
+            isTokenRevealed = false;
+            $(this).attr('title', 'แสดง Token').html('<i class="fa-solid fa-eye"></i>');
+            return;
+        }
+
+        if (currentRevealedToken) {
+            $('#tokenModalValue').val(currentRevealedToken);
+            isTokenRevealed = true;
+            $(this).attr('title', 'ซ่อน Token').html('<i class="fa-solid fa-eye-slash"></i>');
+            return;
+        }
+
+        const $btn = $(this);
+        $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin"></i>');
+        requestRevealToken(currentModalHcode, 'reveal')
+            .done(function(res) {
+                currentRevealedToken = res.token || '';
+                if (res.token_masked) {
+                    currentModalTokenMasked = res.token_masked;
+                }
+                $('#tokenModalValue').val(currentRevealedToken);
+                isTokenRevealed = true;
+                $btn.prop('disabled', false).attr('title', 'ซ่อน Token').html('<i class="fa-solid fa-eye-slash"></i>');
+            })
+            .fail(function(xhr) {
+                $btn.prop('disabled', false).attr('title', 'แสดง Token').html('<i class="fa-solid fa-eye"></i>');
+                const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'ไม่สามารถดึง Token ได้';
+                Swal.fire('ข้อผิดพลาด', msg, 'error');
+            });
     });
 
     // Copy Server URL Button
@@ -1500,18 +1571,41 @@ $(document).ready(function() {
         });
     });
 
-    // Copy Token Button
+    // Copy Token Button (fetches & logs copy event if not already revealed)
     $('#btnCopyToken').on('click', function() {
-        const tokenInput = document.getElementById('tokenModalValue');
-        tokenInput.select();
-        tokenInput.setSelectionRange(0, 99999);
-        navigator.clipboard.writeText(tokenInput.value).then(function() {
-            $('#copySuccessText').removeClass('d-none');
-            $('#btnCopyToken').html('<i class="fa-solid fa-check me-1"></i> คัดลอกแล้ว!');
-            setTimeout(() => {
-                $('#btnCopyToken').html('<i class="fa-solid fa-copy me-1"></i> คัดลอก');
-            }, 3000);
-        });
+        const $btn = $(this);
+        const doCopy = function(val) {
+            navigator.clipboard.writeText(val).then(function() {
+                $('#copySuccessText').removeClass('d-none');
+                $btn.prop('disabled', false).html('<i class="fa-solid fa-check me-1"></i> คัดลอกแล้ว!');
+                setTimeout(() => {
+                    $btn.html('<i class="fa-solid fa-copy me-1"></i> คัดลอก');
+                }, 3000);
+            }).catch(function() {
+                $btn.prop('disabled', false).html('<i class="fa-solid fa-copy me-1"></i> คัดลอก');
+                Swal.fire('คัดลอกไม่สำเร็จ', 'กรุณากดปุ่มไอคอนรูปตาเพื่อแสดง Token แล้วคัดลอกด้วยตนเอง', 'warning');
+            });
+        };
+
+        if (currentRevealedToken) {
+            doCopy(currentRevealedToken);
+            return;
+        }
+
+        $btn.prop('disabled', true).html('<i class="fa-solid fa-spinner fa-spin me-1"></i> กำลังคัดลอก...');
+        requestRevealToken(currentModalHcode, 'copy')
+            .done(function(res) {
+                currentRevealedToken = res.token || '';
+                if (res.token_masked) {
+                    currentModalTokenMasked = res.token_masked;
+                }
+                doCopy(currentRevealedToken);
+            })
+            .fail(function(xhr) {
+                $btn.prop('disabled', false).html('<i class="fa-solid fa-copy me-1"></i> คัดลอก');
+                const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'ไม่สามารถคัดลอก Token ได้';
+                Swal.fire('ข้อผิดพลาด', msg, 'error');
+            });
     });
 
     function generateToken(hcode, name) {
@@ -1520,8 +1614,14 @@ $(document).ready(function() {
             method: 'POST',
             data: { _token: "{{ csrf_token() }}" },
             success: function(res) {
-                $('#tokenModalValue').val(res.token);
-                $(`.btn-view-token[data-hcode="${hcode}"]`).data('token', res.token);
+                currentRevealedToken = res.token || '';
+                currentModalTokenMasked = res.token_masked || '';
+                isTokenRevealed = true;
+                $('#tokenModalValue').val(currentRevealedToken);
+                $('#btnToggleTokenVisibility').attr('title', 'ซ่อน Token').html('<i class="fa-solid fa-eye-slash"></i>');
+                const $rowBtn = $(`.btn-view-token[data-hcode="${hcode}"]`);
+                $rowBtn.data('has-token', '1');
+                $rowBtn.data('token-masked', currentModalTokenMasked);
                 $('#viewTokenModal').modal('show');
                 Swal.fire({
                     title: 'สร้าง Token สำเร็จ!',

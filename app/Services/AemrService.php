@@ -355,7 +355,7 @@ class AemrService
                             $url = rtrim($hosp->agent_url, '/') . "/api/aemr/patient?cid=" . $cleanCid;
                             $calls[] = $pool->as($hosp->hospcode)
                                             ->timeout(1)
-                                            ->withToken($hosp->token_api ?? '')
+                                            ->withToken($hosp->getDecryptedTokenApi() ?? '')
                                             ->get($url);
                         }
                     }
@@ -485,11 +485,11 @@ class AemrService
             }
 
             // 3. Fallback to direct HTTP if available
-            $agentUrl = ($hosp && $hosp->agent_url) ? $hosp->agent_url : env('AOPOD_AGENT_URL', 'http://127.0.0.1:8989');
+            $agentUrl = ($hosp && $hosp->agent_url) ? $hosp->agent_url : config('services.aopod_agent.url', 'http://127.0.0.1:8989');
             $url = rtrim($agentUrl, '/') . "/api/aemr/visit?vn=" . urlencode($vn);
 
             try {
-                $response = Http::timeout(1.5)->withToken($hosp->token_api ?? '')->get($url);
+                $response = Http::timeout(1.5)->withToken($hosp->getDecryptedTokenApi() ?? '')->get($url);
                 if ($response instanceof \Illuminate\Http\Client\Response && $response->successful()) {
                     $resData = $response->json();
                     if (!empty($resData['data'])) {

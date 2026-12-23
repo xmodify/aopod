@@ -31,6 +31,8 @@ return new class extends Migration
             $table->boolean('allow_birth_dashboard')->default(0);
             $table->boolean('allow_aemr')->default(0);
             $table->boolean('allow_opoh')->default(0);
+            $table->boolean('allow_opoh_doctor')->default(0);
+            $table->boolean('allow_opoh_drug')->default(0);
             $table->char('active', 1)->default('Y');
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
@@ -86,8 +88,6 @@ return new class extends Migration
             $table->string('LEAVE_YEAR_NAME', 255)->nullable()->default('');
             $table->date('DATE_BEGIN')->nullable();
             $table->date('DATE_END')->nullable();
-            $table->enum('ACTIVE', ['true','false'])->nullable()->default('False');
-            $table->integer('DAY_PER_YEAR')->nullable()->default(10);
             $table->dateTime('updated_at')->nullable();
             $table->dateTime('created_at')->nullable();
             $table->primary(['LEAVE_YEAR_ID']);

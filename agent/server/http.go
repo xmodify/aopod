@@ -77,10 +77,31 @@ func (s *Server) Start(port int) error {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "success", "path": config.GetConfigDir()})
 	})
 
-	addr := fmt.Sprintf("0.0.0.0:%d", port)
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	scheduler.AddLog("INFO", fmt.Sprintf("AOPOD Agent Web GUI เปิดให้บริการที่ http://localhost:%d", port))
 
-	return http.ListenAndServe(addr, mux)
+	return http.ListenAndServe(addr, localOriginGuard(mux))
+}
+
+const maskedSecretPlaceholder = "••••••••"
+
+// localOriginGuard blocks cross-site browser requests (CSRF / DNS rebinding) to local GUI API.
+func localOriginGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+				lower := strings.ToLower(origin)
+				if !strings.HasPrefix(lower, "http://localhost") &&
+					!strings.HasPrefix(lower, "http://127.0.0.1") &&
+					!strings.HasPrefix(lower, "https://localhost") &&
+					!strings.HasPrefix(lower, "https://127.0.0.1") {
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cross-origin request blocked"})
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
@@ -124,15 +145,31 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		writeJSON(w, http.StatusOK, config.Get())
+		safeCfg := *config.Get()
+		if safeCfg.Hospital.Token != "" {
+			safeCfg.Hospital.Token = maskedSecretPlaceholder
+		}
+		if safeCfg.Database.Password != "" {
+			safeCfg.Database.Password = maskedSecretPlaceholder
+		}
+		writeJSON(w, http.StatusOK, safeCfg)
 		return
 	}
 
 	if r.Method == http.MethodPost {
-		newCfg := *config.Get()
+		prevCfg := *config.Get()
+		newCfg := prevCfg
 		if err := json.NewDecoder(r.Body).Decode(&newCfg); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
+		}
+
+		// Preserve existing secrets if UI sends back masked placeholder or leaves them unchanged
+		if newCfg.Hospital.Token == maskedSecretPlaceholder {
+			newCfg.Hospital.Token = prevCfg.Hospital.Token
+		}
+		if newCfg.Database.Password == maskedSecretPlaceholder {
+			newCfg.Database.Password = prevCfg.Database.Password
 		}
 
 		if err := config.Update(&newCfg); err != nil {
@@ -172,7 +209,7 @@ func (s *Server) handleTestDb(w http.ResponseWriter, r *http.Request) {
 			if req.Username != nil && *req.Username != "" {
 				dbCfg.Username = *req.Username
 			}
-			if req.Password != nil {
+			if req.Password != nil && *req.Password != maskedSecretPlaceholder {
 				dbCfg.Password = *req.Password
 			}
 			if req.Database != nil && *req.Database != "" {
@@ -208,7 +245,7 @@ func (s *Server) handleTestApi(w http.ResponseWriter, r *http.Request) {
 			if req.ServerURL != "" {
 				serverURL = req.ServerURL
 			}
-			if req.Token != "" {
+			if req.Token != "" && req.Token != maskedSecretPlaceholder {
 				token = req.Token
 			}
 			if req.Hospcode != "" {

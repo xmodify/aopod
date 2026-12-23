@@ -88,11 +88,12 @@ class ClaimController extends Controller
                 DB::commit();
             } catch (\Throwable $e) {
                 DB::rollBack();
+                \Illuminate\Support\Facades\Log::error('Claim ingest error: ' . $e->getMessage());
                 return response()->json([
                     'hospcode' => $hospcode,
                     'created'  => 0,
                     'updated'  => 0,
-                    'errors'   => [['message' => $e->getMessage()]],
+                    'errors'   => [['message' => 'Failed to save claim data']],
                 ], 500);
             }
         }
@@ -224,11 +225,12 @@ class ClaimController extends Controller
                 DB::commit();
             } catch (\Throwable $e) {
                 DB::rollBack();
+                \Illuminate\Support\Facades\Log::error('Claim ingest error: ' . $e->getMessage());
                 return response()->json([
                     'hospcode' => $hospcode,
                     'created'  => 0,
                     'updated'  => 0,
-                    'errors'   => [['message' => $e->getMessage()]],
+                    'errors'   => [['message' => 'Failed to save claim data']],
                 ], 500);
             }
         }

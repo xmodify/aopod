@@ -19,7 +19,10 @@ class MasterDataApiController extends Controller
     private function resolveHospcode(Request $request): string
     {
         $user = Auth::user();
-        $hospcode = (string) ($user->hospcode ?? $request->input('hospcode', ''));
+        if (!$user instanceof \App\Models\Hospital || !$user->is_active || !$user->tokenCan('ingest')) {
+            abort(403, 'Unauthorized');
+        }
+        $hospcode = (string) $user->hospcode;
         abort_if($hospcode === '', 422, 'Missing hospcode');
         return $hospcode;
     }

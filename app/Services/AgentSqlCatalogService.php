@@ -652,7 +652,7 @@ SQL,
         if (!preg_match('/^(SELECT|SHOW|WITH|EXPLAIN|DESCRIBE|DESC)\b/', $upper)) {
             return ['ok' => false, 'error' => 'อนุญาตเฉพาะคำสั่งอ่านข้อมูลเท่านั้น (SELECT, SHOW, WITH, EXPLAIN, DESCRIBE)'];
         }
-        if (preg_match('/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|RENAME|GRANT|REVOKE|LOCK|UNLOCK|CALL|EXECUTE|PREPARE|DEALLOCATE|SET|OUTFILE|DUMPFILE|LOAD_FILE|SHUTDOWN|FLUSH|KILL|SLEEP|BENCHMARK|HANDLER)\b/', $upper, $m)) {
+        if (preg_match('/\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|RENAME|GRANT|REVOKE|LOCK|UNLOCK|CALL|EXECUTE|PREPARE|DEALLOCATE|SET|OUTFILE|DUMPFILE|LOAD_FILE|SHUTDOWN|FLUSH|KILL|SLEEP|BENCHMARK|HANDLER|GET_LOCK|RELEASE_LOCK|RELEASE_ALL_LOCKS|IS_FREE_LOCK|IS_USED_LOCK|WAIT_FOR_EXECUTED_GTID_SET|MASTER_POS_WAIT)\b/', $upper, $m)) {
             return ['ok' => false, 'error' => "ไม่อนุญาตให้ใช้คำสั่ง {$m[1]} (รองรับเฉพาะการอ่านข้อมูล)"];
         }
         if (preg_match('/\bREPLACE\s+(LOW_PRIORITY\s+|DELAYED\s+)?INTO\b/', $upper)) {

@@ -1,7 +1,6 @@
 package collector
 
 import (
-	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -57,9 +56,6 @@ func FetchOpohDoctors(serverURL, token string) ([]OpohDoctor, error) {
 
 	client := &http.Client{
 		Timeout: 15 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
 	}
 
 	req, err := http.NewRequest("GET", reqURL, nil)

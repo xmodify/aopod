@@ -106,8 +106,8 @@ class AgentWebController extends Controller
                 'heartbeat'         => $heartbeat,
                 'agent_url'         => $agentUrl,
                 'last_error'        => $lastErrMsg,
-                'has_token'         => !empty($hosp->token_api) || ($tokenObj !== null),
-                'token_api'         => $hosp->token_api ?? ($tokenObj->token ?? ''),
+                'has_token'         => !empty($hosp->getRawOriginal('token_api')) || ($tokenObj !== null),
+                'token_masked'      => $hosp->getMaskedTokenApi(),
                 'token_id'          => $tokenObj->id ?? null,
                 'last_opd_date'     => $lastOpd->vstdate ?? null,
                 'last_opd_sync'     => $lastOpd->updated_at ?? null,
@@ -734,13 +734,64 @@ SQL,
         // Create new token
         $token = $hospital->createToken("{$hcode}-ingest", ['ingest'])->plainTextToken;
 
-        // Save into hospital record for persistent copy/view
+        // Save encrypted token into hospital record for admin reveal/copy with audit trail
         $hospital->update(['token_api' => $token]);
 
+        $admin = auth()->user();
+        \Illuminate\Support\Facades\Log::info('[Security Audit] Admin issued new Hospital API Token', [
+            'admin_id'    => $admin?->id,
+            'admin_name'  => $admin?->name,
+            'admin_email' => $admin?->email,
+            'hospcode'    => $hcode,
+            'ip'          => $request->ip(),
+        ]);
+
         return response()->json([
-            'status'  => 'success',
-            'message' => 'สร้าง Token ใหม่สำหรับ รพ. ' . ($hospital->name ?? $hcode) . ' เรียบร้อยแล้ว',
-            'token'   => $token,
+            'status'       => 'success',
+            'message'      => 'สร้าง Token ใหม่สำหรับ รพ. ' . ($hospital->name ?? $hcode) . ' เรียบร้อยแล้ว',
+            'token'        => $token,
+            'token_masked' => $hospital->getMaskedTokenApi(),
+        ]);
+    }
+
+    /**
+     * Reveal decrypted API Token for admin with audit log (never exposed in initial HTML).
+     */
+    public function revealToken(Request $request, $hcode)
+    {
+        if (!auth()->check() || !auth()->user()->isAdmin()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'คุณไม่มีสิทธิ์ดู API Token',
+            ], 403);
+        }
+
+        $hospital = Hospital::where('hospcode', $hcode)->firstOrFail();
+        $plainToken = $hospital->getDecryptedTokenApi();
+
+        if (!$plainToken) {
+            return response()->json([
+                'status'  => 'empty',
+                'message' => 'โรงพยาบาลนี้ยังไม่มี API Token กรุณาออก Token ใหม่',
+            ], 404);
+        }
+
+        $action = $request->input('action') === 'copy' ? 'COPY' : 'REVEAL';
+        $admin = auth()->user();
+
+        \Illuminate\Support\Facades\Log::info("[Security Audit] Admin {$action} Hospital API Token", [
+            'admin_id'    => $admin?->id,
+            'admin_name'  => $admin?->name,
+            'admin_email' => $admin?->email,
+            'hospcode'    => $hospital->hospcode,
+            'ip'          => $request->ip(),
+            'user_agent'  => substr((string) $request->userAgent(), 0, 255),
+        ]);
+
+        return response()->json([
+            'status'       => 'success',
+            'token'        => $plainToken,
+            'token_masked' => $hospital->getMaskedTokenApi(),
         ]);
     }
 
@@ -799,11 +850,18 @@ SQL,
         $downloadUrl = url('/api/agent/download-latest');
 
         $latestVersion = self::getLatestAgentVersion();
+        $exePath = base_path('agent/AOPOD-Agent.exe');
+        if (!file_exists($exePath)) {
+            $exePath = base_path('agent/aopod-agent.exe');
+        }
+        $sha256 = file_exists($exePath) ? hash_file('sha256', $exePath) : null;
+
         $taskPayload = [
             'task_id'      => $taskId,
             'action'       => 'update_client',
             'download_url' => $downloadUrl,
             'version'      => $latestVersion,
+            'sha256'       => $sha256,
             'created_at'   => now()->toDateTimeString(),
         ];
 
@@ -841,9 +899,12 @@ SQL,
             return back()->with('error', 'ไม่พบไฟล์ AOPOD-Agent.exe บนเซิร์ฟเวอร์ กรุณาทำการคอมไพล์ก่อน');
         }
 
+        $sha256 = hash_file('sha256', $exePath);
+
         return response()->download($exePath, 'AOPOD-Agent.exe', [
-            'Content-Type' => 'application/octet-stream',
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Content-Type'   => 'application/octet-stream',
+            'Cache-Control'  => 'no-cache, no-store, must-revalidate',
+            'X-AOPOD-SHA256' => $sha256,
         ]);
     }
 
@@ -1018,6 +1079,17 @@ SQL,
         }
 
         $res = $catalogService->executeOnAgent($hospcode, $check['sql'], $maxRows, 30);
+
+        \Illuminate\Support\Facades\Log::info('[Security Audit] Admin executed SQL preview', [
+            'admin_id'    => auth()->id(),
+            'admin_email' => auth()->user()?->email,
+            'hospcode'    => $hospcode,
+            'max_rows'    => $maxRows,
+            'success'     => !empty($res['success']),
+            'ip'          => $request->ip(),
+            'sql'         => mb_substr($check['sql'], 0, 2000),
+        ]);
+
         if (!$res['success']) {
             return response()->json([
                 'status'  => 'error',

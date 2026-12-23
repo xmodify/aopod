@@ -83,9 +83,9 @@ public function ingest(Request $request)
 
         } catch (\Throwable $e) {
             DB::rollBack();
+            \Illuminate\Support\Facades\Log::error('IPD bed dep ingest error: ' . $e->getMessage());
             return response()->json([
                 'message' => 'Database Error',
-                'error'   => $e->getMessage(),
             ], 500);
         }
     }

@@ -84,7 +84,7 @@ class BirthDataController extends Controller
         }
 
         $request->validate([
-            'file' => ['required', 'file', 'max:20480'],
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:20480'],
         ]);
 
         try {
@@ -184,9 +184,10 @@ class BirthDataController extends Controller
             ]);
 
         } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Birth data import error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'message' => 'เกิดข้อผิดพลาดในการนำเข้าข้อมูล: ' . $e->getMessage()
+                'message' => 'เกิดข้อผิดพลาดในการนำเข้าข้อมูล กรุณาตรวจสอบรูปแบบไฟล์และลองใหม่อีกครั้ง'
             ], 500);
         }
     }

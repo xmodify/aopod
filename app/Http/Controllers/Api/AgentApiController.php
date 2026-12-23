@@ -31,12 +31,27 @@ class AgentApiController extends Controller
     }
 
     /**
+     * Resolve authenticated Hospital model with ingest ability (never trust request hospcode).
+     */
+    private function requireHospital(): ?Hospital
+    {
+        $user = Auth::user();
+        if (!$user instanceof Hospital || !$user->is_active || !$user->tokenCan('ingest')) {
+            return null;
+        }
+        return $user;
+    }
+
+    /**
      * Return remote config and schedule for the connected Hospital Agent.
      */
     public function getConfig(Request $request)
     {
-        $user = Auth::user();
-        $hospcode = $user->hospcode ?? $request->query('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital || empty($hospital->hospcode)) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
 
         // All hospital codes in province
         $provinceHospitals = Hospital::pluck('hospcode')->filter()->values()->toArray();
@@ -95,14 +110,29 @@ class AgentApiController extends Controller
      */
     public function heartbeat(Request $request)
     {
-        $user = Auth::user();
-        $hospcode = $user->hospcode ?? $request->input('hospcode');
-
-        if (!$hospcode) {
-            return response()->json(['message' => 'Missing hospcode'], 422);
+        $hospital = $this->requireHospital();
+        if (!$hospital || empty($hospital->hospcode)) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
         }
+        $hospcode = $hospital->hospcode;
 
-        $port = (int)$request->input('port', 8989);
+        $request->validate([
+            'version'       => ['nullable', 'string', 'max:50'],
+            'status'        => ['nullable', 'string', 'max:50'],
+            'db_status'     => ['nullable', 'string', 'max:50'],
+            'hostname'      => ['nullable', 'string', 'max:255'],
+            'port'          => ['nullable', 'integer', 'min:1', 'max:65535'],
+            'last_error'    => ['nullable', 'string', 'max:2000'],
+            'recent_logs'   => ['nullable', 'array', 'max:200'],
+            'last_sync_opd' => ['nullable', 'string', 'max:50'],
+            'last_sync_ipd' => ['nullable', 'string', 'max:50'],
+            'last_sync_bed' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $port = (int) $request->input('port', 8989);
+        if ($port < 1 || $port > 65535) {
+            $port = 8989;
+        }
         $clientIp = $request->ip();
         $host = in_array($clientIp, ['127.0.0.1', '::1']) ? '127.0.0.1' : $clientIp;
         $agentUrl = "http://{$host}:{$port}";
@@ -157,9 +187,17 @@ class AgentApiController extends Controller
      */
     public function completeTask(Request $request)
     {
-        $user = Auth::user();
-        $hospcode = $user->hospcode ?? $request->input('hospcode');
-        $taskId = $request->input('task_id');
+        $hospital = $this->requireHospital();
+        if (!$hospital || empty($hospital->hospcode)) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
+
+        $request->validate([
+            'task_id' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $taskId = (string) $request->input('task_id', '');
 
         Cache::forget("agent_remote_task_{$hospcode}");
 
@@ -171,8 +209,8 @@ class AgentApiController extends Controller
      */
     public function verifyToken(Request $request)
     {
-        $hospital = Auth::user();
-        if (!$hospital || !$hospital->tokenCan('ingest')) {
+        $hospital = $this->requireHospital();
+        if (!$hospital) {
             return response()->json(['status' => 'unauthorized', 'message' => 'Token ไม่ถูกต้องหรือไม่มีสิทธิ์ใช้งาน'], 401);
         }
 
@@ -208,12 +246,11 @@ class AgentApiController extends Controller
      */
     public function pollAemrTask(Request $request)
     {
-        $user = Auth::user();
-        $hospcode = $user->hospcode ?? $request->input('hospcode');
-
-        if (!$hospcode) {
-            return response()->json(['status' => 'error', 'message' => 'Missing hospcode'], 422);
+        $hospital = $this->requireHospital();
+        if (!$hospital || empty($hospital->hospcode)) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
         }
+        $hospcode = $hospital->hospcode;
 
         // Long-poll: check Cache for up to 15 seconds (sleep 200ms interval)
         $cacheKey = "agent_aemr_task_{$hospcode}";
@@ -242,8 +279,19 @@ class AgentApiController extends Controller
      */
     public function submitAemrResult(Request $request)
     {
-        $user = Auth::user();
-        $hospcode = $user->hospcode ?? $request->input('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital || empty($hospital->hospcode)) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
+
+        $request->validate([
+            'task_id' => ['required', 'string', 'max:100'],
+            'found'   => ['nullable', 'boolean'],
+            'success' => ['nullable', 'boolean'],
+            'message' => ['nullable', 'string', 'max:1000'],
+        ]);
+
         $taskId = $request->input('task_id');
         $data = $request->input('data');
         $found = (bool)$request->input('found', false);

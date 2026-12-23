@@ -33,12 +33,6 @@ return new class extends Migration
             $table->unsignedInteger('visit_fss')->default(0);
             $table->unsignedInteger('visit_stp')->default(0);
             $table->unsignedInteger('visit_pay')->default(0);
-            $table->unsignedInteger('visit_ppfs')->default(0);
-            $table->unsignedInteger('visit_ppfs_claim')->nullable()->default(0);
-            $table->integer('visit_ucs_cr');
-            $table->integer('visit_ucs_cr_claim')->nullable();
-            $table->integer('visit_ucs_herb');
-            $table->integer('visit_ucs_herb_claim')->nullable();
             $table->integer('visit_ucs_healthmed');
             $table->integer('visit_healthmed');
             $table->integer('visit_dent');
@@ -47,17 +41,6 @@ return new class extends Migration
             $table->integer('visit_telehealth')->nullable();
             $table->integer('visit_moph_oapp_booking')->nullable();
             $table->integer('visit_moph_oapp')->nullable();
-            $table->integer('visit_operation')->nullable();
-            $table->integer('visit_referout_inprov');
-            $table->integer('visit_referout_outprov');
-            $table->integer('visit_referout_inprov_ipd')->nullable();
-            $table->integer('visit_referout_outprov_ipd')->nullable();
-            $table->integer('visit_referin_inprov');
-            $table->integer('visit_referin_outprov');
-            $table->integer('visit_referin_inprov_ipd')->nullable();
-            $table->integer('visit_referin_outprov_ipd')->nullable();
-            $table->integer('visit_referback_inprov')->nullable();
-            $table->integer('visit_referback_outprov')->nullable();
             $table->double('inc_total', 15, 2);
             $table->double('inc_lab_total', 15, 2);
             $table->double('inc_drug_total', 15, 2);
@@ -94,15 +77,6 @@ return new class extends Migration
             $table->double('inc_pay', 15, 2);
             $table->double('inc_lab_pay', 15, 2);
             $table->double('inc_drug_pay', 15, 2);
-            $table->double('inc_ppfs', 15, 2);
-            $table->double('inc_ppfs_claim', 15, 2)->nullable();
-            $table->double('inc_ppfs_receive', 15, 2)->nullable();
-            $table->double('inc_uccr', 15, 2);
-            $table->double('inc_uccr_claim', 15, 2)->nullable();
-            $table->double('inc_uccr_receive', 15, 2)->nullable();
-            $table->double('inc_herb', 15, 2);
-            $table->double('inc_herb_claim', 15, 2)->nullable();
-            $table->double('inc_herb_receive', 15, 2)->nullable();
             $table->timestamp('created_at')->nullable();
             $table->timestamp('updated_at')->nullable();
             $table->primary(['hospcode', 'vstdate']);
@@ -254,10 +228,49 @@ return new class extends Migration
             $table->primary(['hospcode', 'vstdate', 'er_level']);
             $table->index('vstdate');
         });
+        if (!Schema::hasTable('claim_opd')) {
+            Schema::create('claim_opd', function (Blueprint $table) {
+                $table->string('hospcode', 10);
+                $table->date('vstdate');
+                $table->string('claim_group', 30);
+                $table->unsignedInteger('visit_total')->default(0);
+                $table->unsignedInteger('visit_claim')->default(0);
+                $table->decimal('inc_total', 15, 2)->default(0);
+                $table->decimal('inc_claim', 15, 2)->default(0);
+                $table->decimal('inc_receive', 15, 2)->default(0);
+                $table->timestamps();
+
+                $table->primary(['hospcode', 'vstdate', 'claim_group']);
+                $table->index(['vstdate'], 'claim_opd_vstdate_index');
+                $table->index(['claim_group'], 'claim_opd_group_index');
+            });
+        }
+
+        if (!Schema::hasTable('claim_ipd')) {
+            Schema::create('claim_ipd', function (Blueprint $table) {
+                $table->string('hospcode', 10);
+                $table->date('dchdate');
+                $table->string('claim_group', 30);
+                $table->unsignedInteger('an_total')->default(0);
+                $table->unsignedInteger('an_claim')->default(0);
+                $table->decimal('adjrw_total', 12, 4)->default(0);
+                $table->decimal('adjrw_claim', 12, 4)->default(0);
+                $table->decimal('inc_total', 15, 2)->default(0);
+                $table->decimal('inc_claim', 15, 2)->default(0);
+                $table->decimal('inc_receive', 15, 2)->default(0);
+                $table->timestamps();
+
+                $table->primary(['hospcode', 'dchdate', 'claim_group']);
+                $table->index(['dchdate'], 'claim_ipd_dchdate_index');
+                $table->index(['claim_group'], 'claim_ipd_group_index');
+            });
+        }
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('claim_ipd');
+        Schema::dropIfExists('claim_opd');
         Schema::dropIfExists('er_waiting_time');
         Schema::dropIfExists('opd_waiting_dep_hour');
         Schema::dropIfExists('opd_waiting_dep');

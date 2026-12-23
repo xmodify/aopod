@@ -493,7 +493,7 @@ class OpohDrugReportController extends Controller
                 'ต้นทุน/หน่วย', 'มูลค่าต้นทุน (บาท)', 'สิทธิการรักษา', 'กลุ่มสิทธิ', 'แพทย์ผู้สั่ง', 'แพทย์ OPOH',
             ]);
             foreach ($rows as $r) {
-                fputcsv($out, [
+                fputcsv($out, array_map([$this, 'sanitizeCsvCell'], [
                     $ctx['hosp_name'],
                     $r['rxdate'] ?? '',
                     $r['rxtime'] ?? '',
@@ -514,9 +514,24 @@ class OpohDrugReportController extends Controller
                     self::PTTYPE_GROUPS[$r['pttype_group'] ?? 'other'] ?? ($r['pttype_group'] ?? ''),
                     $r['doctor_name'] ?? '',
                     ($r['is_opoh_doctor'] ?? 'N') === 'Y' ? 'ใช่' : 'ไม่ใช่',
-                ]);
+                ]));
             }
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Neutralize spreadsheet formula characters (CSV Formula Injection / CWE-1236).
+     */
+    protected function sanitizeCsvCell($value)
+    {
+        if (!is_string($value) || $value === '') {
+            return $value;
+        }
+        $first = $value[0];
+        if (in_array($first, ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+        return $value;
     }
 }

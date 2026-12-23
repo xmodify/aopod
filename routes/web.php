@@ -113,6 +113,7 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::post('/manage/agents/lookup-icd10', [\App\Http\Controllers\Web\AgentWebController::class, 'updatePpIcd10'])->name('manage.agents.update-icd10');
     Route::post('/manage/agents/lookup-icd10/reset', [\App\Http\Controllers\Web\AgentWebController::class, 'resetPpIcd10'])->name('manage.agents.reset-icd10');
     Route::post('/manage/agents/{hcode}/token', [\App\Http\Controllers\Web\AgentWebController::class, 'issueToken'])->name('manage.agents.issue-token');
+    Route::post('/manage/agents/{hcode}/token/reveal', [\App\Http\Controllers\Web\AgentWebController::class, 'revealToken'])->middleware('throttle:30,1')->name('manage.agents.reveal-token');
     Route::post('/manage/agents/schedule', [\App\Http\Controllers\Web\AgentWebController::class, 'updateSchedule'])->name('manage.agents.update-schedule');
     Route::get('/manage/agents/download-exe', [\App\Http\Controllers\Web\AgentWebController::class, 'downloadExe'])->name('manage.agents.download-exe');
     Route::get('/manage/agents/{hcode}/status-logs', [\App\Http\Controllers\Web\AgentWebController::class, 'getAgentStatusLogs'])->name('manage.agents.status-logs');
@@ -120,8 +121,8 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
 });
 
 // A-EMR Routes (รองรับทั้ง Web Authentication ปกติ และ HOSxP BMS Session โดยตรวจสิทธิ์ใน Controller)
-Route::post('/manage/aemr/search', [\App\Http\Controllers\Web\AemrWebController::class, 'search'])->name('manage.aemr.search');
-Route::post('/manage/aemr/visit-detail', [\App\Http\Controllers\Web\AemrWebController::class, 'visitDetail'])->name('manage.aemr.visit-detail');
+Route::post('/manage/aemr/search', [\App\Http\Controllers\Web\AemrWebController::class, 'search'])->middleware('throttle:60,1')->name('manage.aemr.search');
+Route::post('/manage/aemr/visit-detail', [\App\Http\Controllers\Web\AemrWebController::class, 'visitDetail'])->middleware('throttle:60,1')->name('manage.aemr.visit-detail');
 Route::get('/aemr/hosxp-viewer', [\App\Http\Controllers\Web\AemrWebController::class, 'hosxpViewer'])->name('aemr.hosxp.viewer');
 Route::get('/bms/aemr/viewer', [\App\Http\Controllers\Web\AemrWebController::class, 'hosxpViewer'])->name('bms.aemr.viewer');
 

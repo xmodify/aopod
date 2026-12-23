@@ -22,11 +22,27 @@ use Illuminate\Support\Facades\Schema;
 class OpohApiController extends Controller
 {
     /**
+     * Resolve authenticated Hospital model with ingest ability (never trust request hospcode).
+     */
+    private function requireHospital(): ?\App\Models\Hospital
+    {
+        $hospital = Auth::user();
+        if (!$hospital instanceof \App\Models\Hospital || !$hospital->is_active || !$hospital->tokenCan('ingest')) {
+            return null;
+        }
+        return $hospital;
+    }
+
+    /**
      * GET /api/agent/opoh-doctors
      * Return active doctors list, CIDs, licenses, and names for Agent querying HOSxP
      */
     public function getDoctors(Request $request)
     {
+        if (!$this->requireHospital()) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+
         $doctors = OpohDoctor::active()->get();
 
         $cids = $doctors->pluck('cid')->filter()->unique()->values()->toArray();
@@ -65,8 +81,11 @@ class OpohApiController extends Controller
      */
     public function ingestOpd(Request $request)
     {
-        $hospital = Auth::user();
-        $hospcode = $hospital->hospcode ?? $request->input('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
 
         if (empty($hospcode)) {
             return response()->json([
@@ -216,7 +235,7 @@ class OpohApiController extends Controller
             Log::error("[OPOH Ingest Error] " . $e->getMessage());
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Failed to save OPOH data: ' . $e->getMessage(),
+                'message' => 'Failed to save OPOH data',
             ], 500);
         }
     }
@@ -227,8 +246,11 @@ class OpohApiController extends Controller
      */
     public function ingestIpd(Request $request)
     {
-        $hospital = Auth::user();
-        $hospcode = $hospital->hospcode ?? $request->input('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
 
         if (empty($hospcode)) {
             return response()->json([
@@ -543,7 +565,7 @@ class OpohApiController extends Controller
             Log::error("[OPOH IPD Ingest Error] " . $e->getMessage());
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Failed to save OPOH IPD data: ' . $e->getMessage(),
+                'message' => 'Failed to save OPOH IPD data',
             ], 500);
         }
     }
@@ -554,8 +576,11 @@ class OpohApiController extends Controller
      */
     public function ingestOperation(Request $request)
     {
-        $hospital = Auth::user();
-        $hospcode = $hospital->hospcode ?? $request->input('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
 
         if (empty($hospcode)) {
             return response()->json([
@@ -636,7 +661,7 @@ class OpohApiController extends Controller
             Log::error("[OPOH Operation Ingest Error] " . $e->getMessage());
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Failed to save OPOH Operation data: ' . $e->getMessage(),
+                'message' => 'Failed to save OPOH Operation data',
             ], 500);
         }
     }
@@ -647,8 +672,11 @@ class OpohApiController extends Controller
      */
     public function ingestIncomeCategories(Request $request)
     {
-        $hospital = Auth::user();
-        $hospcode = $hospital->hospcode ?? $request->input('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
 
         if (empty($hospcode)) {
             return response()->json([
@@ -724,7 +752,7 @@ class OpohApiController extends Controller
             Log::error("[OPOH Income Category Ingest Error] " . $e->getMessage());
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Failed to save OPOH Income Category data: ' . $e->getMessage(),
+                'message' => 'Failed to save OPOH Income Category data',
             ], 500);
         }
     }
@@ -735,8 +763,11 @@ class OpohApiController extends Controller
      */
     public function getOpohDrugs(Request $request)
     {
-        $hospital = Auth::user();
-        $hospcode = $hospital->hospcode ?? $request->query('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
 
         if (empty($hospcode)) {
             return response()->json(['status' => 'error', 'message' => 'Missing hospital code'], 400);
@@ -795,8 +826,11 @@ class OpohApiController extends Controller
      */
     public function ingestDrugUsage(Request $request)
     {
-        $hospital = Auth::user();
-        $hospcode = $hospital->hospcode ?? $request->input('hospcode');
+        $hospital = $this->requireHospital();
+        if (!$hospital) {
+            return response()->json(['status' => 'unauthorized', 'message' => 'Unauthorized'], 403);
+        }
+        $hospcode = $hospital->hospcode;
 
         if (empty($hospcode)) {
             return response()->json(['status' => 'error', 'message' => 'Missing hospital code'], 400);
@@ -869,7 +903,7 @@ class OpohApiController extends Controller
             Log::error('[OPOH Drug Usage Ingest Error] ' . $e->getMessage());
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Failed to save OPOH drug usage data: ' . $e->getMessage(),
+                'message' => 'Failed to save OPOH drug usage data',
             ], 500);
         }
     }

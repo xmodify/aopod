@@ -80,12 +80,13 @@ class OperationController extends Controller
                 DB::commit();
             } catch (\Throwable $e) {
                 DB::rollBack();
+                \Illuminate\Support\Facades\Log::error('Operation ingest error: ' . $e->getMessage());
                 return response()->json([
                     'hospcode' => $hospcode,
                     'created'  => 0,
                     'updated'  => 0,
                     'errors'   => [
-                        ['message' => $e->getMessage()]
+                        ['message' => 'Failed to save operation data']
                     ],
                 ], 500);
             }

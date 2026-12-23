@@ -2,7 +2,6 @@ package scheduler
 
 import (
 	"bytes"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -58,9 +57,6 @@ func StartReverseAemrWorker() {
 
 	client := &http.Client{
 		Timeout: 25 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
 	}
 
 	AddLog("INFO", "ระบบ Real-time A-EMR Reverse Worker เริ่มต้นทำงาน (Zero-Port Mode)")
@@ -210,9 +206,6 @@ func submitAemrResult(taskID string, success bool, found bool, message string, d
 	submitURL := fmt.Sprintf("%s/api/agent/aemr/submit-result", stringsTrimRight(cfg.Hospital.ServerURL, "/"))
 	client := &http.Client{
 		Timeout: 20 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-		},
 	}
 
 	payload := map[string]interface{}{

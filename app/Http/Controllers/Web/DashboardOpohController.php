@@ -2965,7 +2965,7 @@ class DashboardOpohController extends Controller
                         : ($isIpd
                             ? array_merge([$r['key'] ?? '', $r['hn'] ?? '', $r['patient_name'] ?? '', $r['adm_date'] ?? '', $r['date'] ?? '', $r['time'] ?? '', $r['pttype'] ?? '', $r['pdx'] ?? '', $r['diag_name'] ?? ''], $dx, [$r['los'] ?? '', $r['adjrw'] ?? '', $total])
                             : array_merge([$r['key'] ?? '', $r['hn'] ?? '', $r['patient_name'] ?? '', $r['date'] ?? '', $r['time'] ?? '', $r['pttype'] ?? '', $r['pdx'] ?? '', $r['diag_name'] ?? ''], $dx, [$total]));
-                    fputcsv($out, $line);
+                    fputcsv($out, array_map([$this, 'sanitizeCsvCell'], $line));
                     $exported++;
                 }
                 $offset += $chunk;
@@ -2975,7 +2975,7 @@ class DashboardOpohController extends Controller
                 }
                 $next = $svc->fetch($ctx['hospcode'], $base + ['offset' => $offset, 'limit' => $chunk]);
                 if (!$next['success']) {
-                    fputcsv($out, ['!! ส่งออกไม่ครบ: ' . $next['message']]);
+                    fputcsv($out, [$this->sanitizeCsvCell('!! ส่งออกไม่ครบ: ' . $next['message'])]);
                     break;
                 }
                 $data = $next['data'];
@@ -3093,7 +3093,7 @@ class DashboardOpohController extends Controller
                             $line[] = number_format((float)($rc[(string)$c['id']] ?? 0), 2, '.', '');
                         }
                         $line[] = number_format((float)($r['total'] ?? 0), 2, '.', '');
-                        fputcsv($out, $line);
+                        fputcsv($out, array_map([$this, 'sanitizeCsvCell'], $line));
                         $exported++;
                     }
                     $offset += $chunk;
@@ -3265,6 +3265,21 @@ class DashboardOpohController extends Controller
             'categories'   => $categories,
             'totals'       => $totals,
         ]);
+    }
+
+    /**
+     * Neutralize spreadsheet formula characters (CSV Formula Injection / CWE-1236).
+     */
+    protected function sanitizeCsvCell($value)
+    {
+        if (!is_string($value) || $value === '') {
+            return $value;
+        }
+        $first = $value[0];
+        if (in_array($first, ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $value;
+        }
+        return $value;
     }
 }
 

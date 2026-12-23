@@ -213,10 +213,58 @@ return new class extends Migration
             $table->index(['spclty_code'], 'idx_op_spclty');
         });
 
+        if (!Schema::hasTable('opoh_ipd_doctor_rounds')) {
+            Schema::create('opoh_ipd_doctor_rounds', function (Blueprint $table) {
+                $table->id();
+                $table->string('hospcode', 10);
+                $table->date('round_date');
+                $table->string('spclty_code', 10);
+                $table->unsignedBigInteger('doctor_id')->nullable();
+                $table->string('licenseno', 20)->nullable();
+                $table->string('specialty_name', 100);
+                $table->unsignedInteger('round_total')->default(0);
+                $table->unsignedInteger('order_sheet_total')->default(0);
+                $table->unsignedInteger('soap_total')->default(0);
+                $table->timestamps();
+
+                $table->unique(['hospcode', 'round_date', 'spclty_code', 'doctor_id'], 'uk_opoh_ipd_rounds');
+                $table->index(['round_date'], 'idx_ipd_rounds_date');
+                $table->index(['hospcode'], 'idx_ipd_rounds_hosp');
+                $table->index(['doctor_id', 'licenseno'], 'idx_ipd_rounds_doc');
+            });
+        }
+
+        if (!Schema::hasTable('opoh_drug_usage')) {
+            Schema::create('opoh_drug_usage', function (Blueprint $table) {
+                $table->bigIncrements('id');
+                $table->string('hospcode', 10);
+                $table->date('rxdate');
+                $table->string('drug_code', 20);
+                $table->string('service_type', 5);
+                $table->string('pttype_group', 20);
+                $table->char('is_opoh_doctor', 1)->default('N');
+                $table->unsignedInteger('case_count')->default(0);
+                $table->unsignedInteger('rx_count')->default(0);
+                $table->decimal('qty', 14, 2)->default(0);
+                $table->decimal('sum_price', 14, 2)->default(0);
+                $table->decimal('sum_cost', 14, 2)->default(0);
+                $table->timestamps();
+
+                $table->unique(
+                    ['hospcode', 'rxdate', 'drug_code', 'service_type', 'pttype_group', 'is_opoh_doctor'],
+                    'uq_opoh_drug_usage'
+                );
+                $table->index(['rxdate', 'hospcode'], 'idx_odu_date_hosp');
+                $table->index(['drug_code', 'rxdate'], 'idx_odu_drug_date');
+            });
+        }
+
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('opoh_drug_usage');
+        Schema::dropIfExists('opoh_ipd_doctor_rounds');
         Schema::dropIfExists('opoh_operation_service');
         Schema::dropIfExists('opoh_ipd_income_summaries');
         Schema::dropIfExists('opoh_income_categories');
