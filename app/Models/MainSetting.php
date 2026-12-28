@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 
 class MainSetting extends Model
 {
@@ -25,12 +26,61 @@ class MainSetting extends Model
     ];
 
     /**
+     * ตรวจสอบว่าสตริงมีโครงสร้างแบบ payload ที่เข้ารหัสด้วย Laravel Crypt หรือไม่
+     * ใช้ป้องกันการเข้ารหัสซ้ำ (double-encrypt) และป้องกันการส่ง ciphertext ดิบออกไปใช้งาน
+     * เมื่อ APP_KEY ไม่ตรงกับคีย์ที่ใช้เข้ารหัสเดิม
+     */
+    public static function looksEncrypted(?string $value): bool
+    {
+        if ($value === null || $value === '') {
+            return false;
+        }
+
+        $decoded = base64_decode($value, true);
+        if ($decoded === false) {
+            return false;
+        }
+
+        $payload = json_decode($decoded, true);
+        if (!is_array($payload)) {
+            return false;
+        }
+
+        foreach (['iv', 'value', 'mac'] as $item) {
+            if (!isset($payload[$item]) || !is_string($payload[$item])) {
+                return false;
+            }
+        }
+
+        if (isset($payload['tag']) && !is_string($payload['tag'])) {
+            return false;
+        }
+
+        $iv = base64_decode($payload['iv'], true);
+        if ($iv === false) {
+            return false;
+        }
+
+        $cipher = strtolower((string) config('app.cipher', 'AES-256-CBC'));
+        $ivLength = openssl_cipher_iv_length($cipher);
+
+        return $ivLength !== false && strlen($iv) === $ivLength && (
+            ($payload['mac'] !== '' && strlen($payload['mac']) === 64 && ctype_xdigit($payload['mac']))
+            || ($payload['mac'] === '' && isset($payload['tag']) && $payload['tag'] !== '')
+        );
+    }
+
+    /**
      * ตรวจสอบว่าค่าถูกเข้ารหัสด้วย Laravel Crypt แล้วหรือไม่
+     * คืน true ทั้งกรณีถอดรหัสด้วย APP_KEY ปัจจุบันได้ และกรณีเป็น payload ของ APP_KEY อื่น
      */
     public static function isEncrypted(?string $value): bool
     {
         if ($value === null || $value === '') {
             return false;
+        }
+        if (self::looksEncrypted($value)) {
+            return true;
         }
         try {
             Crypt::decryptString($value);
@@ -69,7 +119,14 @@ class MainSetting extends Model
                 if (in_array($name, self::SECRET_KEYS, true)) {
                     try {
                         return Crypt::decryptString($setting->value);
-                    } catch (DecryptException) {
+                    } catch (DecryptException $e) {
+                        if (self::looksEncrypted($setting->value)) {
+                            Log::warning('MainSetting secret decryption failed (APP_KEY mismatch?)', [
+                                'name' => $name,
+                                'error' => $e->getMessage(),
+                            ]);
+                            return $default;
+                        }
                         return $setting->value;
                     }
                 }

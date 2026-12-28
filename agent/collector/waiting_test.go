@@ -45,11 +45,27 @@ func TestWaitingVersionRules(t *testing.T) {
 		if !strings.Contains(v3, "er.vn IS NULL") {
 			t.Error("V3 steps query must exclude ER (OPD only)")
 		}
-		if !strings.Contains(v3, "TIMEDIFF(x.s19, x.s12)") || strings.Contains(v3, "service16") {
-			t.Error("V3 drug wait follows the region query: service12 to service19")
+		if !strings.Contains(v3, "TIMEDIFF(x.s19, x.s12)") || !strings.Contains(v3, "st.service16") || !strings.Contains(v3, "st.service19") || !strings.Contains(v3, "st.service7") {
+			t.Error("V3 drug point must check service16 -> service19 -> service7")
 		}
-		if !strings.Contains(xe4, "'OPD-RX-DISPENSE'") || !strings.Contains(xe4, "service7") {
-			t.Error("XE4 drug point is OPD-RX-DISPENSE, then service7")
+		if !strings.Contains(xe4, "rx_dispenser_detail") || !strings.Contains(xe4, "'OPD-RX-DISPENSE'") || !strings.Contains(xe4, "service7") {
+			t.Error("XE4 drug point is rx_dispenser_detail type 4, then OPD-RX-DISPENSE, then service7")
+		}
+		if strings.Contains(xe4StepsQueryFor(hourly, false), "rx_dispenser_detail") {
+			t.Error("XE4 fallback query must not reference rx_dispenser_detail")
+		}
+		for _, q := range []string{v3, xe4} {
+			for _, want := range []string{"LENGTH(o.vn) = 12", "COALESCE(o.an, '') = ''", "COALESCE(oi.export_code, '') <> '5'", "opitemrece"} {
+				if !strings.Contains(q, want) {
+					t.Errorf("OPD query missing %s", want)
+				}
+			}
+		}
+		lab := waitingLabQuery(hourly)
+		for _, want := range []string{"lh.order_date >= o.vstdate", "lh.confirm_report = 'Y'", "LENGTH(o.vn) = 12", "COALESCE(o.an, '') = ''", "COALESCE(oi.export_code, '') <> '5'"} {
+			if !strings.Contains(lab, want) {
+				t.Errorf("Lab query missing %s", want)
+			}
 		}
 		for _, want := range []string{"'OPD-SCREEN'", "'OPD-DOCTOR'", "AS screen_sum"} {
 			if !strings.Contains(xe4, want) {

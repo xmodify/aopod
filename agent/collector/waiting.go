@@ -6,7 +6,9 @@ package collector
 // ต่างจากต้นฉบับ: จัดกลุ่มรายวัน, ส่งผลรวมนาทีกับจำนวนราย แทนค่าเฉลี่ย
 // และ V3 แยก ER จาก er_regist เหมือน XE4
 // ทุก query จัดกลุ่มตามห้องตรวจ (ovst.main_dep) ด้วย แล้วรวมเป็นยอด OPD/ER ที่ agent จึงไม่ต้อง query ซ้ำ
-// OPD ทั้งสองรุ่นตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
+// OPD ทั้งสองรุ่นตัดเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95), Admit (an), Telehealth (ovstist.export_code = '5')
+// และ VN ไม่ครบ 12 หลัก ออก (ตรงกับเกณฑ์คัดกรองของ MOPH 2H)
+// คงนับทั้งผู้ป่วยมียาและไม่มียา แต่เคสที่มียา (opitemrece.icode LIKE '1%') จะไม่ตกไปจบที่แพทย์ตรวจ/คัดกรองแทนเวลารับยา
 // รายที่ผล Lab ออกระหว่างที่ยังไม่ปิดซักประวัติ (เวลานั้นคือการรอผล Lab): ไม่นับเวลาซักประวัติ
 // และนับรอแพทย์ตรวจจากเวลาที่ผล Lab ออก
 
@@ -176,6 +178,16 @@ func notDialysis(vn string) string {
 		" AND hd.icd9 IN ('3995', '39.95'))"
 }
 
+// cleanOpdFilter ตัดกลุ่มที่ไม่ใช่ผู้ป่วยนอกจริงตามแนวทาง MOPH 2H (VN 12 หลัก, ไม่ใช่ Admit, ไม่ใช่ Telehealth)
+func cleanOpdFilter() string {
+	return "LENGTH(o.vn) = 12\n  AND COALESCE(o.an, '') = ''\n  AND COALESCE(oi.export_code, '') <> '5'"
+}
+
+// hasDrugExpr ตรวจว่า visit นี้มีรายการยาหรือไม่ (กันเคสมียาตกไปใช้เวลาแพทย์/คัดกรองแทนเวลารับยา)
+func hasDrugExpr(vn string) string {
+	return "EXISTS (SELECT 1 FROM opitemrece p WHERE p.vn = " + vn + " AND p.icode LIKE '1%')"
+}
+
 // nz ถือว่าเวลา 00:00:00 คือไม่ได้บันทึก
 func nz(col string) string {
 	return "NULLIF(" + col + ", '00:00:00')"
@@ -225,11 +237,14 @@ func v3Source() string {
 		NULLIF(st.service5 , '00:00:00') AS s5,
 		NULLIF(st.service11, '00:00:00') AS s11,
 		NULLIF(st.service12, '00:00:00') AS s12,
-		COALESCE(NULLIF(st.service19, '00:00:00'), NULLIF(st.service7, '00:00:00')) AS s19
+		` + hasDrugExpr("o.vn") + ` AS has_drug,
+		COALESCE(NULLIF(st.service16, '00:00:00'), NULLIF(st.service19, '00:00:00'), NULLIF(st.service7, '00:00:00')) AS s19
 	FROM ovst o
+	LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
 	LEFT JOIN service_time st ON st.vn = o.vn
 	LEFT JOIN er_regist er ON er.vn = o.vn
 	WHERE o.vstdate BETWEEN ? AND ?
+	  AND ` + cleanOpdFilter() + `
 	  AND er.vn IS NULL
 	  AND ` + notDialysis("o.vn")
 }
@@ -239,8 +254,9 @@ func v3StepsQuery(hourly bool) string {
 	step := func(name, from, to string) string {
 		return minuteAgg(name, from, to, within(from, to, ">="))
 	}
-	// รอรับยาและจุดสิ้นสุดของเวลารวมใช้ตาม query เขต: service19 (ห้องยาคีย์รายการเสร็จ) ถ้าไม่มีใช้ service7 (จ่ายยาเสร็จ) แทน เพราะหลาย รพ. V3 ไม่บันทึก service19
-	end := "COALESCE(x.s19, x.s12, x.s5)"
+	// รอรับยาและจุดสิ้นสุดของเวลารวมใช้ service16 (ยืนยันจ่ายยา) ก่อน แล้วตามด้วย service19 และ service7
+	// เคสมียาต้องจบที่เวลารับยาเท่านั้น ไม่ตกไปจบที่แพทย์ตรวจ (service12/service5)
+	end := "IF(x.has_drug = 1, x.s19, COALESCE(x.s19, x.s12, x.s5))"
 
 	return stepsQuery(hourly, v3Source(), []string{
 		minuteAgg("register", "x.s1", "x.vt", within("x.s1", "x.vt", ">")),
@@ -267,16 +283,38 @@ func ostTime(name string, part int) string {
 	return fmt.Sprintf("TIME(NULLIF(SUBSTRING_INDEX(ost.%s, '|', %d), ''))", name, part)
 }
 
-func xe4Source(hourly bool) string {
+func xe4Source(hourly bool) string { return xe4SourceFor(hourly, true) }
+
+func xe4SourceFor(hourly, hasRxDispenser bool) string {
 	screenBegin, screenEnd := ostTime("screen_pair", 1), ostTime("screen_pair", -1)
 	doctorBegin, doctorEnd := ostTime("doctor_pair", 1), ostTime("doctor_pair", -1)
-	// จ่ายยาเสร็จ: ใช้ ovst_service_time ก่อน ถ้าไม่มีใช้ service7 (เหตุการณ์เดียวกัน)
-	// ถ้ายังไม่มีใช้เวลาเภสัชตรวจเสร็จจาก rx_stat (เร็วกว่าจ่ายยาจริงเล็กน้อย แต่บันทึกครบกว่ามาก)
+	// จ่ายยาเสร็จ: ใช้ rx_dispenser_detail แบบ 4 (ยืนยันจ่ายยา) ก่อน ถ้าไม่มีใช้ ovst_service_time (OPD-RX-DISPENSE)
+	// แล้วตามด้วย service7 และเวลาเภสัชตรวจเสร็จจาก rx_stat
 	rxFinish := "IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)"
+	rxJoin := ""
 	dispensed := "COALESCE(" + ostTime("rx_pair", -1) + ", " + nz("st.service7") + ", " + rxFinish + ")"
+	if hasRxDispenser {
+		rxJoin = `
+	LEFT JOIN (
+		SELECT d.vn,
+			MIN(CASE WHEN COALESCE(d.dispenser_note, '') = '' THEN d.rx_dispenser_datetime END) AS plain_at,
+			MIN(CASE WHEN COALESCE(d.dispenser_note, '') <> '' THEN d.rx_dispenser_datetime END) AS noted_at
+		FROM ovst v
+		JOIN rx_dispenser_detail d ON d.vn = v.vn
+		WHERE v.vstdate BETWEEN ? AND ?
+		  AND d.rx_dispenser_type_id = 4
+		  AND d.confirm_substock_transaction = 'Y'
+		  AND d.officer_id > 0
+		  AND COALESCE(d.no_dispense, 'N') <> 'Y'
+		GROUP BY d.vn
+	) rxd ON rxd.vn = o.vn`
+		rx4Time := "IF(DATE(COALESCE(rxd.plain_at, rxd.noted_at)) = o.vstdate, TIME(COALESCE(rxd.plain_at, rxd.noted_at)), NULL)"
+		dispensed = "COALESCE(" + rx4Time + ", " + ostTime("rx_pair", -1) + ", " + nz("st.service7") + ", " + rxFinish + ")"
+	}
 
-	opdEnd := "COALESCE(" + ostTime("rx_pair", -1) + ", " + nz("st.service7") + ", " + rxFinish + ", " + nz("st.service6") + ", " + nz("st.service5") + ", " +
-		nz("st.service2") + ", " + nz("st.service1") + ")"
+	// เคสมียาต้องจบที่เวลารับยาเท่านั้น ไม่ตกไปจบที่ service6/5/2/1
+	opdEnd := "IF(" + hasDrugExpr("o.vn") + ", " + dispensed + ", COALESCE(" + dispensed + ", " +
+		nz("st.service6") + ", " + nz("st.service5") + ", " + nz("st.service2") + ", " + nz("st.service1") + "))"
 
 	cols := []string{
 		"o.vstdate",
@@ -297,9 +335,10 @@ func xe4Source(hourly bool) string {
 
 	return "SELECT " + strings.Join(cols, ",\n\t\t") + `
 	FROM ovst o
+	LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
 	LEFT JOIN service_time st ON st.vn = o.vn
 	LEFT JOIN er_regist er ON er.vn = o.vn
-	LEFT JOIN rx_stat rs ON rs.vn = o.vn
+	LEFT JOIN rx_stat rs ON rs.vn = o.vn` + rxJoin + `
 	LEFT JOIN (
 		SELECT vn,
 			` + ostPair("OPD-SCREEN", "screen_pair") + `,
@@ -311,16 +350,19 @@ func xe4Source(hourly bool) string {
 		GROUP BY vn
 	) ost ON ost.vn = o.vn
 	WHERE o.vstdate BETWEEN ? AND ?
+	  AND ` + cleanOpdFilter() + `
 	  AND er.vn IS NULL
 	  AND ` + notDialysis("o.vn")
 }
 
-func xe4StepsQuery(hourly bool) string {
+func xe4StepsQuery(hourly bool) string { return xe4StepsQueryFor(hourly, true) }
+
+func xe4StepsQueryFor(hourly, hasRxDispenser bool) string {
 	step := func(name, from, to string) string {
 		return minuteAgg(name, from, to, within(from, to, ">="))
 	}
 
-	return stepsQuery(hourly, xe4Source(hourly), []string{
+	return stepsQuery(hourly, xe4SourceFor(hourly, hasRxDispenser), []string{
 		step("wait_screen", "x.vt", "x.wait_screen_to"),
 		step("screen", "x.screen_from", "x.screen_to"),
 		step("wait_doctor", "x.wait_doctor_from", "x.wait_doctor_to"),
@@ -340,10 +382,12 @@ func xe4ServiceTimeQuery(hourly bool) string {
 	COUNT(ost.service_time_second) AS register_cnt
 FROM ovst_service_time ost
 LEFT JOIN ovst o ON o.vn = ost.vn
+LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
 LEFT JOIN er_regist er ON er.vn = ost.vn
 WHERE ost.service_date BETWEEN ? AND ?
   AND ost.service_time_second BETWEEN 1 AND 36000
   AND ost.ovst_service_time_type_code = 'OPD-NEW-VISIT'
+  AND ` + cleanOpdFilter() + `
   AND er.vn IS NULL
   AND ` + notDialysis("ost.vn") + hourFilter(hourly, "o.vsttime") +
 		"\nGROUP BY " + group
@@ -352,7 +396,7 @@ WHERE ost.service_date BETWEEN ? AND ?
 // ---------- Lab / X-ray (เฉพาะ OPD) ----------
 
 // turnaroundQuery เวลาตั้งแต่สั่งจนรายงานผลในวันเดียวกัน ชั่วโมงนับตามเวลาที่ผู้ป่วยมารับบริการ (เฉพาะ OPD)
-func turnaroundQuery(hourly bool, name, table, alias, dateCol, reportDate, startTime, endTime string) string {
+func turnaroundQuery(hourly bool, name, table, alias, dateCol, reportDate, startTime, endTime, extraWhere string) string {
 	sel, group := grouping(hourly, alias+"."+dateCol, "o.vsttime", depExpr("o.main_dep"), "'OPD'")
 	diff := fmt.Sprintf("TIME_TO_SEC(TIMEDIFF(%s, %s))", endTime, startTime)
 	return fmt.Sprintf(`SELECT %[1]s AS dept_type,
@@ -360,19 +404,22 @@ func turnaroundQuery(hourly bool, name, table, alias, dateCol, reportDate, start
 	COUNT(*) AS %[3]s_cnt
 FROM %[4]s %[5]s
 JOIN ovst o ON o.vn = %[5]s.vn
+LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
 LEFT JOIN er_regist er ON er.vn = %[5]s.vn
 WHERE %[5]s.%[6]s BETWEEN ? AND ?
   AND %[7]s = %[5]s.%[6]s
   AND %[8]s IS NOT NULL AND %[9]s IS NOT NULL
   AND %[9]s >= %[8]s
-  AND %[2]s BETWEEN 60 AND 36000
+  AND %[2]s BETWEEN 60 AND 36000%[11]s
+  AND %[12]s
   AND er.vn IS NULL
-  AND %[10]s`, sel, diff, name, table, alias, dateCol, reportDate, startTime, endTime, notDialysis(alias+".vn")) +
+  AND %[10]s`, sel, diff, name, table, alias, dateCol, reportDate, startTime, endTime, notDialysis(alias+".vn"), extraWhere, cleanOpdFilter()) +
 		hourFilter(hourly, "o.vsttime") + "\nGROUP BY " + group
 }
 
 func waitingLabQuery(hourly bool) string {
-	return turnaroundQuery(hourly, "lab", "lab_head", "lh", "order_date", "lh.report_date", "lh.order_time", "lh.report_time")
+	return turnaroundQuery(hourly, "lab", "lab_head", "lh", "order_date", "lh.report_date", "lh.order_time", "lh.report_time",
+		"\n  AND lh.order_date >= o.vstdate\n  AND lh.confirm_report = 'Y'")
 }
 
 // X-ray ของ XE4 นับถึงรายงานผล ถ้าไม่มี (XE4 ส่วนใหญ่ไม่บันทึก report_time) ใช้เวลารับผล (accept)
@@ -381,7 +428,7 @@ func waitingXrayQuery(hourly bool) string {
 	return turnaroundQuery(hourly, "xray", "xray_report", "xr", "request_date",
 		"IF(xr.report_time IS NOT NULL, xr.report_date, IF(xr.accept_time IS NOT NULL, xr.accept_date, xr.confirm_radiology_date))",
 		"xr.request_time",
-		"COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time)")
+		"COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time)", "")
 }
 
 // X-ray ของ OPD รุ่น V3 นับถึงถ่ายเสร็จ (examined) เพราะเวลารายงานผลแทบใช้ไม่ได้
@@ -389,7 +436,7 @@ func v3XrayQuery(hourly bool) string {
 	return turnaroundQuery(hourly, "xray", "xray_report", "xr", "request_date",
 		"xr.examined_date",
 		nz("xr.request_time"),
-		nz("xr.examined_time"))
+		nz("xr.examined_time"), "")
 }
 
 // ---------- ER แยกตามความรุนแรง (เหมือนกันทั้งสองรุ่น เพราะใช้ er_regist) ----------
@@ -474,6 +521,16 @@ func p203Sum(name, from, to, cond string) string {
 // erHasDispo ตรวจว่า er_regist มีคอลัมน์ disposition_decision_datetime หรือไม่
 func erHasDispo(db *sql.DB) bool {
 	rows, err := db.Query("SHOW COLUMNS FROM er_regist LIKE 'disposition_decision_datetime'")
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	return rows.Next()
+}
+
+// hasRxDispenserDetail ตรวจว่าฐาน HOSxP มีตาราง rx_dispenser_detail หรือไม่ (สำหรับ XE4 รุ่นใหม่ตาม MOPH 2H)
+func hasRxDispenserDetail(db *sql.DB) bool {
+	rows, err := db.Query("SHOW TABLES LIKE 'rx_dispenser_detail'")
 	if err != nil {
 		return false
 	}
@@ -699,6 +756,10 @@ type waitingSource struct {
 }
 
 func waitingSources(version string) []waitingSource {
+	return waitingSourcesFor(version, true)
+}
+
+func waitingSourcesFor(version string, hasRxDispenser bool) []waitingSource {
 	var sources []waitingSource
 	xray := waitingXrayQuery
 	if version == HosxpV3 {
@@ -710,8 +771,9 @@ func waitingSources(version string) []waitingSource {
 				&v.DoctorSum, &v.DoctorCnt, &v.RxSum, &v.RxCnt, &v.TotalSum, &v.TotalCnt, &v.TotalOver2h}
 		}}}
 	} else {
+		xe4Query := func(hourly bool) string { return xe4StepsQueryFor(hourly, hasRxDispenser) }
 		sources = []waitingSource{
-			{"service_time", xe4StepsQuery, func(v *WaitingDaily) []interface{} {
+			{"service_time", xe4Query, func(v *WaitingDaily) []interface{} {
 				return []interface{}{&v.VisitTotal,
 					&v.WaitScreenSum, &v.WaitScreenCnt, &v.ScreenSum, &v.ScreenCnt,
 					&v.WaitDoctorSum, &v.WaitDoctorCnt,
@@ -781,8 +843,9 @@ func CollectWaitingTime(db *sql.DB, version, startDate, endDate string) ([]Waiti
 	}
 
 	b := newWaitingBuilder()
+	hasRxDispenser := version == HosxpXE4 && hasRxDispenserDetail(db)
 	for _, hourly := range []bool{false, true} {
-		for _, src := range waitingSources(version) {
+		for _, src := range waitingSourcesFor(version, hasRxDispenser) {
 			if err := b.load(db, src, hourly, startDate, endDate); err != nil {
 				return nil, err
 			}

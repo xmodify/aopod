@@ -24,7 +24,7 @@ SELECT
   ROUND(y.rx, 1)                         AS 'รอรับยา (นาที)',
   (SELECT ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1)
      FROM lab_head lh
-    WHERE lh.vn = y.vn AND lh.report_date = lh.order_date
+    WHERE lh.vn = y.vn AND lh.order_date >= y.vstdate AND lh.confirm_report = 'Y' AND lh.report_date = lh.order_date
       AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL AND lh.report_time >= lh.order_time
       AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000) AS 'รอผล Lab (นาที)',
   (SELECT ROUND(AVG(TIME_TO_SEC(TIMEDIFF(IF(y.hosp_type = 'OPD', NULLIF(xr.examined_time,'00:00:00'), xr.report_time),
@@ -70,13 +70,19 @@ FROM (
                   AND lb.report_time <= NULLIF(st.service11, '00:00:00'))) AS spans_lab,
         NULLIF(st.service5 , '00:00:00') AS s5,
         NULLIF(st.service12, '00:00:00') AS s12,
-        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00')) AS s19,
-        COALESCE(NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00'),
-                 NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00')) AS et
+        COALESCE(NULLIF(st.service16,'00:00:00'), NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00')) AS s19,
+        IF(EXISTS (SELECT 1 FROM opitemrece p WHERE p.vn = o.vn AND p.icode LIKE '1%'),
+           COALESCE(NULLIF(st.service16,'00:00:00'), NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00')),
+           COALESCE(NULLIF(st.service16,'00:00:00'), NULLIF(st.service19,'00:00:00'), NULLIF(st.service7,'00:00:00'),
+                    NULLIF(st.service12,'00:00:00'), NULLIF(st.service5 ,'00:00:00'))) AS et
       FROM ovst o
+      LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
       LEFT JOIN service_time st ON st.vn = o.vn
       LEFT JOIN er_regist er ON er.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
+        AND LENGTH(o.vn) = 12
+        AND COALESCE(o.an, '') = ''
+        AND COALESCE(oi.export_code, '') <> '5'
         AND er.vn IS NULL
         AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
     ) x

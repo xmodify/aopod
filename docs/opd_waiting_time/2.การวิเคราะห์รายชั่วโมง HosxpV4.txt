@@ -1,7 +1,9 @@
 2.การวิเคราะห์รายชั่วโมง (HOSxP V4 / XE4) - นิยามใหม่
 
 -- ชั่วโมงนับตามเวลาขึ้นบัตร (vsttime) ครบ 24 ชั่วโมง นิยามช่วงเวลาเหมือนไฟล์ 1.Process Service (ใหม่)
--- เฉพาะ OPD: ตัดผู้ป่วย ER จาก er_regist และเคสฟอกเลือด (doctor_operation icd9 3995 / 39.95) ออก
+-- เฉพาะ OPD: ตัด ER, ฟอกเลือด (3995/39.95), Admit (an), Telehealth (ovstist.export_code='5') และ VN ไม่ครบ 12 หลัก ออก
+-- จุดจบรับยา: rx_dispenser_detail แบบ 4 -> OPD-RX-DISPENSE -> service7 -> rx_stat.review_finish_datetime
+-- เวลารวม OPD: เคสมียา (opitemrece.icode LIKE '1%') ไม่ตกไปจบที่ service6/5/2/1
 -- ข้อมูล ER แยกไปใช้ไฟล์ 3.ER แยกตามความรุนแรง.txt (ตาราง er_regist)
 -- OPD: แสดงค่าเฉลี่ยจากทุกรายที่คิดเวลาช่วงนั้นได้ ไม่มีเกณฑ์ขั้นต่ำ เหมือนหน้ารายงาน (ดูจำนวนรายที่คอลัมน์ ราย: ...)
 -- รอแพทย์ตรวจ OPD: รายที่ผล Lab ออกระหว่างยังไม่ปิดซักประวัติ นับจากเวลาที่ผล Lab ออก
@@ -50,15 +52,34 @@ LEFT JOIN (
                     AND lb.report_time <= TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),''))), TIME(NULLIF(SUBSTRING_INDEX(ost.screen_pair,'|',-1),''))) AS wd_from,
       TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|', 1),'')) AS dr_begin,
       TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|',-1),'')) AS dr_end,
-      COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)) AS rx_to,
+      COALESCE(IF(DATE(COALESCE(rxd.plain_at, rxd.noted_at)) = o.vstdate, TIME(COALESCE(rxd.plain_at, rxd.noted_at)), NULL),
+               TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)) AS rx_to,
       IF(er.vn IS NULL,
-         COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL),
-                  NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'), NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')),
+         IF(EXISTS (SELECT 1 FROM opitemrece p WHERE p.vn = o.vn AND p.icode LIKE '1%'),
+            COALESCE(IF(DATE(COALESCE(rxd.plain_at, rxd.noted_at)) = o.vstdate, TIME(COALESCE(rxd.plain_at, rxd.noted_at)), NULL),
+                     TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)),
+            COALESCE(IF(DATE(COALESCE(rxd.plain_at, rxd.noted_at)) = o.vstdate, TIME(COALESCE(rxd.plain_at, rxd.noted_at)), NULL),
+                     TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'), IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL),
+                     NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'), NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00'))),
          COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1, st.service3)) AS et
     FROM ovst o
+    LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
     LEFT JOIN service_time st ON st.vn = o.vn
     LEFT JOIN er_regist er ON er.vn = o.vn
     LEFT JOIN rx_stat rs ON rs.vn = o.vn
+    LEFT JOIN (
+      SELECT d.vn,
+        MIN(CASE WHEN COALESCE(d.dispenser_note, '') = '' THEN d.rx_dispenser_datetime END) AS plain_at,
+        MIN(CASE WHEN COALESCE(d.dispenser_note, '') <> '' THEN d.rx_dispenser_datetime END) AS noted_at
+      FROM ovst v
+      JOIN rx_dispenser_detail d ON d.vn = v.vn
+      WHERE v.vstdate BETWEEN @start_date AND @end_date
+        AND d.rx_dispenser_type_id = 4
+        AND d.confirm_substock_transaction = 'Y'
+        AND d.officer_id > 0
+        AND COALESCE(d.no_dispense, 'N') <> 'Y'
+      GROUP BY d.vn
+    ) rxd ON rxd.vn = o.vn
     LEFT JOIN (
       SELECT vn,
         MIN(CASE WHEN ovst_service_time_type_code = 'OPD-SCREEN' AND service_begin_datetime IS NOT NULL
@@ -73,6 +94,9 @@ LEFT JOIN (
       GROUP BY vn
     ) ost ON ost.vn = o.vn
     WHERE o.vstdate BETWEEN @start_date AND @end_date
+      AND LENGTH(o.vn) = 12
+      AND COALESCE(o.an, '') = ''
+      AND COALESCE(oi.export_code, '') <> '5'
       AND er.vn IS NULL
       AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
   ) x
@@ -86,13 +110,19 @@ LEFT JOIN (
     ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1) AS opd_lab
   FROM lab_head lh
   JOIN ovst o ON o.vn = lh.vn
+  LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
   LEFT JOIN er_regist er ON er.vn = lh.vn
   WHERE lh.order_date BETWEEN @start_date AND @end_date
+    AND lh.order_date >= o.vstdate
+    AND lh.confirm_report = 'Y'
     AND lh.report_date = lh.order_date
     AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL
     AND lh.report_time >= lh.order_time
     AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000
     AND o.vsttime IS NOT NULL
+    AND LENGTH(o.vn) = 12
+    AND COALESCE(o.an, '') = ''
+    AND COALESCE(oi.export_code, '') <> '5'
     AND er.vn IS NULL
     AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = lh.vn AND hd.icd9 IN ('3995', '39.95'))
   GROUP BY HOUR(o.vsttime)
@@ -111,8 +141,12 @@ LEFT JOIN (
       COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time) AS end_time
     FROM xray_report xr
     JOIN ovst o ON o.vn = xr.vn
+    LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
     LEFT JOIN er_regist er ON er.vn = xr.vn
     WHERE xr.request_date BETWEEN @start_date AND @end_date
+      AND LENGTH(o.vn) = 12
+      AND COALESCE(o.an, '') = ''
+      AND COALESCE(oi.export_code, '') <> '5'
       AND er.vn IS NULL
       AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = xr.vn AND hd.icd9 IN ('3995', '39.95'))
   ) z

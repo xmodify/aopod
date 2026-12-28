@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Foundation\Auth\User as Authenticatable; // สำคัญ: ใช้แทน Model
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
@@ -61,7 +62,14 @@ class Hospital extends Authenticatable
 
         try {
             return Crypt::decryptString($raw);
-        } catch (DecryptException) {
+        } catch (DecryptException $e) {
+            if (self::looksEncryptedToken($raw)) {
+                Log::warning('Hospital token_api decryption failed (APP_KEY mismatch?)', [
+                    'hospcode' => $this->attributes['hospcode'] ?? null,
+                    'error' => $e->getMessage(),
+                ]);
+                return null;
+            }
             // ข้อมูลเก่าที่ยังไม่ถูกเข้ารหัส — คืนค่าเดิมเพื่อไม่ให้ระบบที่รันอยู่สะดุด
             return $raw;
         }
@@ -86,12 +94,62 @@ class Hospital extends Authenticatable
     }
 
     /**
+     * ตรวจสอบว่าสตริงมีโครงสร้างแบบ payload ที่เข้ารหัสด้วย Laravel Crypt หรือไม่
+     * ใช้ป้องกันการเข้ารหัสซ้ำ (double-encrypt) และป้องกันการส่ง ciphertext ดิบออกไปใช้งาน
+     * เมื่อ APP_KEY ไม่ตรงกับคีย์ที่ใช้เข้ารหัสเดิม
+     */
+    public static function looksEncryptedToken(?string $value): bool
+    {
+        if ($value === null || $value === '') {
+            return false;
+        }
+
+        $decoded = base64_decode($value, true);
+        if ($decoded === false) {
+            return false;
+        }
+
+        $payload = json_decode($decoded, true);
+        if (!is_array($payload)) {
+            return false;
+        }
+
+        foreach (['iv', 'value', 'mac'] as $item) {
+            if (!isset($payload[$item]) || !is_string($payload[$item])) {
+                return false;
+            }
+        }
+
+        if (isset($payload['tag']) && !is_string($payload['tag'])) {
+            return false;
+        }
+
+        $iv = base64_decode($payload['iv'], true);
+        if ($iv === false) {
+            return false;
+        }
+
+        $cipher = strtolower((string) config('app.cipher', 'AES-256-CBC'));
+        $ivLength = openssl_cipher_iv_length($cipher);
+
+        return $ivLength !== false && strlen($iv) === $ivLength && (
+            ($payload['mac'] !== '' && strlen($payload['mac']) === 64 && ctype_xdigit($payload['mac']))
+            || ($payload['mac'] === '' && isset($payload['tag']) && $payload['tag'] !== '')
+        );
+    }
+
+    /**
      * ตรวจสอบว่าสตริงเป็น payload ที่เข้ารหัสด้วย Laravel Crypt แล้วหรือไม่
+     * คืน true ทั้งกรณีถอดรหัสด้วย APP_KEY ปัจจุบันได้ และกรณีเป็น payload ของ APP_KEY อื่น
      */
     public static function isEncryptedToken(?string $value): bool
     {
         if ($value === null || $value === '') {
             return false;
+        }
+
+        if (self::looksEncryptedToken($value)) {
+            return true;
         }
 
         try {

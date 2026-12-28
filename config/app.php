@@ -2,7 +2,7 @@
 
 return [
 
-    'version' => 'V.69-12-23 15:40',
+    'version' => 'V.69-12-28 18:50',
 
     'allow_web_git_pull' => (bool) env('ALLOW_WEB_GIT_PULL', true),
 

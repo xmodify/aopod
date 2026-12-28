@@ -24,7 +24,7 @@ SELECT
   ROUND(y.rx, 1)                         AS 'รอรับยา (นาที)',
   (SELECT ROUND(AVG(TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) / 60.0), 1)
      FROM lab_head lh
-    WHERE lh.vn = y.vn AND lh.report_date = lh.order_date
+    WHERE lh.vn = y.vn AND lh.order_date >= y.vstdate AND lh.confirm_report = 'Y' AND lh.report_date = lh.order_date
       AND lh.order_time IS NOT NULL AND lh.report_time IS NOT NULL AND lh.report_time >= lh.order_time
       AND TIME_TO_SEC(TIMEDIFF(lh.report_time, lh.order_time)) BETWEEN 60 AND 36000) AS 'รอผล Lab (นาที)',
   (SELECT ROUND(AVG(TIME_TO_SEC(TIMEDIFF(COALESCE(xr.report_time, xr.accept_time, xr.confirm_radiology_time), xr.request_time)) / 60.0), 1)
@@ -69,17 +69,39 @@ FROM (
                           COALESCE(st.service1, st.service3)) AS wd_from,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|', 1),'')), st.service2) AS dr_from,
         IF(er.vn IS NULL, TIME(NULLIF(SUBSTRING_INDEX(ost.doctor_pair,'|',-1),'')), st.service5) AS dr_to,
-        IF(er.vn IS NULL, COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
+        IF(er.vn IS NULL, COALESCE(
+                          IF(DATE(COALESCE(rxd.plain_at, rxd.noted_at)) = o.vstdate, TIME(COALESCE(rxd.plain_at, rxd.noted_at)), NULL),
+                          TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
                           IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)), st.service7) AS rx_to,
         IF(er.vn IS NULL,
-           COALESCE(TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
-                    IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL), NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
-                    NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00')),
+           IF(EXISTS (SELECT 1 FROM opitemrece p WHERE p.vn = o.vn AND p.icode LIKE '1%'),
+              COALESCE(IF(DATE(COALESCE(rxd.plain_at, rxd.noted_at)) = o.vstdate, TIME(COALESCE(rxd.plain_at, rxd.noted_at)), NULL),
+                       TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
+                       IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL)),
+              COALESCE(IF(DATE(COALESCE(rxd.plain_at, rxd.noted_at)) = o.vstdate, TIME(COALESCE(rxd.plain_at, rxd.noted_at)), NULL),
+                       TIME(NULLIF(SUBSTRING_INDEX(ost.rx_pair,'|',-1),'')), NULLIF(st.service7,'00:00:00'),
+                       IF(DATE(rs.review_finish_datetime) = o.vstdate, TIME(rs.review_finish_datetime), NULL),
+                       NULLIF(st.service6,'00:00:00'), NULLIF(st.service5,'00:00:00'),
+                       NULLIF(st.service2,'00:00:00'), NULLIF(st.service1,'00:00:00'))),
            COALESCE(st.service7, st.service6, st.service5, st.service2, st.service1)) AS et
       FROM ovst o
+      LEFT JOIN ovstist oi ON oi.ovstist = o.ovstist
       LEFT JOIN service_time st ON st.vn = o.vn
       LEFT JOIN er_regist er ON er.vn = o.vn
       LEFT JOIN rx_stat rs ON rs.vn = o.vn
+      LEFT JOIN (
+        SELECT d.vn,
+          MIN(CASE WHEN COALESCE(d.dispenser_note, '') = '' THEN d.rx_dispenser_datetime END) AS plain_at,
+          MIN(CASE WHEN COALESCE(d.dispenser_note, '') <> '' THEN d.rx_dispenser_datetime END) AS noted_at
+        FROM ovst v
+        JOIN rx_dispenser_detail d ON d.vn = v.vn
+        WHERE v.vstdate BETWEEN @start_date AND @end_date
+          AND d.rx_dispenser_type_id = 4
+          AND d.confirm_substock_transaction = 'Y'
+          AND d.officer_id > 0
+          AND COALESCE(d.no_dispense, 'N') <> 'Y'
+        GROUP BY d.vn
+      ) rxd ON rxd.vn = o.vn
       -- หนึ่ง visit มีได้หลายแถว ใช้แถวที่เริ่มแรกสุดของแต่ละกิจกรรม
       LEFT JOIN (
         SELECT vn,
@@ -95,6 +117,9 @@ FROM (
         GROUP BY vn
       ) ost ON ost.vn = o.vn
       WHERE o.vstdate BETWEEN @start_date AND @end_date
+        AND LENGTH(o.vn) = 12
+        AND COALESCE(o.an, '') = ''
+        AND COALESCE(oi.export_code, '') <> '5'
         AND er.vn IS NULL
         AND NOT EXISTS (SELECT 1 FROM doctor_operation hd WHERE hd.vn = o.vn AND hd.icd9 IN ('3995', '39.95'))
     ) x
