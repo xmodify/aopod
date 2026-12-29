@@ -164,12 +164,19 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Preserve existing secrets if UI sends back masked placeholder or leaves them unchanged
+		// Preserve existing secrets and server URL if UI sends back masked placeholder or leaves them blank
 		if newCfg.Hospital.Token == maskedSecretPlaceholder {
 			newCfg.Hospital.Token = prevCfg.Hospital.Token
 		}
 		if newCfg.Database.Password == maskedSecretPlaceholder {
 			newCfg.Database.Password = prevCfg.Database.Password
+		}
+		if newCfg.Hospital.ServerURL == "" {
+			if prevCfg.Hospital.ServerURL != "" {
+				newCfg.Hospital.ServerURL = prevCfg.Hospital.ServerURL
+			} else {
+				newCfg.Hospital.ServerURL = config.DefaultServerURL
+			}
 		}
 
 		if err := config.Update(&newCfg); err != nil {

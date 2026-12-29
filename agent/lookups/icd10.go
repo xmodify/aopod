@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"aopod-agent/sender"
 )
 
 //go:embed lookup_icd10.json
@@ -50,7 +52,10 @@ func LoadEmbedded() {
 // SyncFromServer downloads latest ICD-10 PP lookup from central AOPOD server.
 func SyncFromServer(serverURL string) error {
 	url := fmt.Sprintf("%s/api/agent/lookups/icd10", serverURL)
-	client := http.Client{Timeout: 10 * time.Second}
+	client := http.Client{
+		Timeout:   10 * time.Second,
+		Transport: sender.SharedTransport(),
+	}
 
 	resp, err := client.Get(url)
 	if err != nil {

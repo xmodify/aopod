@@ -2,6 +2,7 @@ package sender
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"runtime"
 	"sort"
+	"strings"
 	"time"
 
 	"aopod-agent/config"
@@ -205,13 +207,22 @@ func SendMasterItems[T any](items []T, endpoint string, prefix string) (BatchRes
 	return result, nil
 }
 
+var defaultDialer = &net.Dialer{
+	Timeout:   20 * time.Second,
+	KeepAlive: 30 * time.Second,
+}
+
 // sharedTransport ใช้ connection pool ร่วมกันทั้งโปรแกรมเพื่อลดการเปิด TCP/TLS ใหม่ทุกคำขอ
+// และชี้โดเมน aopod.moph.go.th ไปยัง IP เซิร์ฟเวอร์จริงโดยยังคงตรวจ SSL Cert/SNI ตามชื่อโดเมนเดิม
 var sharedTransport = &http.Transport{
 	Proxy: http.ProxyFromEnvironment,
-	DialContext: (&net.Dialer{
-		Timeout:   20 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}).DialContext,
+	DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err == nil && strings.EqualFold(host, config.DefaultOriginHost) {
+			addr = net.JoinHostPort(config.DefaultOriginIP, port)
+		}
+		return defaultDialer.DialContext(ctx, network, addr)
+	},
 	MaxIdleConns:          10,
 	MaxIdleConnsPerHost:   4,
 	IdleConnTimeout:       90 * time.Second,
@@ -340,16 +351,45 @@ func TestApiConnection(serverURL, token, hospcode string) (map[string]interface{
 	}
 
 	if resp.StatusCode == 403 {
-		msg := "Token ไม่ตรงกับโรงพยาบาลที่ระบุ (403 Mismatch)"
 		if serverMsg, ok := resData["message"].(string); ok && serverMsg != "" {
-			msg = serverMsg
+			return map[string]interface{}{
+				"status":     "mismatch",
+				"latency_ms": latency,
+				"http_code":  resp.StatusCode,
+				"message":    serverMsg,
+				"data":       resData,
+			}, nil
+		}
+
+		cfMitigated := strings.ToLower(resp.Header.Get("Cf-Mitigated"))
+		serverHdr := strings.ToLower(resp.Header.Get("Server"))
+		cfRay := resp.Header.Get("CF-RAY")
+		if cfMitigated == "challenge" || strings.Contains(serverHdr, "cloudflare") || cfRay != "" {
+			msg := "ถูก Cloudflare/WAF บล็อกหรือ Challenge (HTTP 403)"
+			if cfRay != "" {
+				msg += fmt.Sprintf(" [CF-RAY: %s]", cfRay)
+			}
+			return map[string]interface{}{
+				"status":     "blocked",
+				"latency_ms": latency,
+				"http_code":  resp.StatusCode,
+				"message":    msg,
+			}, nil
+		}
+
+		snippet := strings.TrimSpace(string(body))
+		if len(snippet) > 160 {
+			snippet = snippet[:160] + "..."
+		}
+		msg := "เซิร์ฟเวอร์ปฏิเสธคำขอ (HTTP 403 Forbidden)"
+		if snippet != "" {
+			msg += ": " + snippet
 		}
 		return map[string]interface{}{
-			"status":     "mismatch",
+			"status":     "forbidden",
 			"latency_ms": latency,
 			"http_code":  resp.StatusCode,
 			"message":    msg,
-			"data":       resData,
 		}, nil
 	}
 

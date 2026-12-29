@@ -3,12 +3,25 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"gopkg.in/yaml.v3"
 )
 
-const AppVersion = "1.1.21"
+const AppVersion = "1.1.22"
+
+const (
+	DefaultServerURL  = "https://aopod.moph.go.th"
+	DefaultOriginHost = "aopod.moph.go.th"
+	DefaultOriginIP   = "203.157.178.5"
+)
+
+// legacyServerPrefixes รายการ URL เซิร์ฟเวอร์เดิมที่จะถูกย้ายไป DefaultServerURL อัตโนมัติเมื่ออัปเดตเป็น v1.1.22
+var legacyServerPrefixes = []string{
+	"https://huataphanhospital.go.th/aopod",
+	"http://huataphanhospital.go.th/aopod",
+}
 
 type Config struct {
 	Hospital HospitalConfig `yaml:"hospital" json:"hospital"`
@@ -65,10 +78,10 @@ var (
 func GetDefaultConfig() *Config {
 	return &Config{
 		Hospital: HospitalConfig{
-			Code:      "10989",
-			Name:      "รพช. หัวตะพาน",
+			Code:      "",
+			Name:      "",
 			Token:     "",
-			ServerURL: "http://127.0.0.1/aopod",
+			ServerURL: DefaultServerURL,
 		},
 		Database: DatabaseConfig{
 			Driver:   "mysql",
@@ -119,6 +132,31 @@ func GetConfigPath() string {
 	return filepath.Join(GetConfigDir(), "config.yaml")
 }
 
+// normalizeAndMigrateServerURL ย้าย URL เซิร์ฟเวอร์เดิมไปเซิร์ฟเวอร์ใหม่โดยอัตโนมัติ (ไม่ทับ URL เครื่อง dev เช่น 127.0.0.1)
+// คืนค่า true หากมีการแก้ไขค่าใน cfg ที่ควรบันทึกลงไฟล์
+func normalizeAndMigrateServerURL(cfg *Config) bool {
+	if envURL := strings.TrimSpace(os.Getenv("AOPOD_SERVER_URL")); envURL != "" {
+		cfg.Hospital.ServerURL = strings.TrimRight(envURL, "/")
+		return false
+	}
+
+	raw := strings.TrimRight(strings.TrimSpace(cfg.Hospital.ServerURL), "/")
+	if raw == "" {
+		cfg.Hospital.ServerURL = DefaultServerURL
+		return true
+	}
+
+	lower := strings.ToLower(raw)
+	for _, legacy := range legacyServerPrefixes {
+		if lower == legacy {
+			cfg.Hospital.ServerURL = DefaultServerURL
+			return true
+		}
+	}
+
+	return false
+}
+
 // Load loads config.yaml from Roaming AppData (with migration from local dir if present).
 func Load() (*Config, error) {
 	configMutex.Lock()
@@ -136,6 +174,7 @@ func Load() (*Config, error) {
 			if localData, readErr := os.ReadFile(localCfgPath); readErr == nil {
 				cfg := GetDefaultConfig()
 				if unmarshalErr := yaml.Unmarshal(localData, cfg); unmarshalErr == nil {
+					normalizeAndMigrateServerURL(cfg)
 					_ = SaveConfig(cfg)
 					currentConfig = cfg
 					return cfg, nil
@@ -146,6 +185,7 @@ func Load() (*Config, error) {
 		// Otherwise, create default in Roaming AppData
 		cfg := GetDefaultConfig()
 		_ = SaveConfig(cfg)
+		normalizeAndMigrateServerURL(cfg)
 		currentConfig = cfg
 		return cfg, nil
 	}
@@ -158,6 +198,10 @@ func Load() (*Config, error) {
 	cfg := GetDefaultConfig()
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, err
+	}
+
+	if normalizeAndMigrateServerURL(cfg) {
+		_ = SaveConfig(cfg)
 	}
 
 	currentConfig = cfg

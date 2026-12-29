@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"aopod-agent/config"
+	"aopod-agent/sender"
 )
 
 // OpohDrugMapping แทนการจับคู่ icode ของ รพ. กับรหัสยากลาง OPOH (opoh_drugs.drug_code)
@@ -118,7 +119,8 @@ func FetchOpohDrugs(serverURL, token string) (*OpohDrugsApiResponse, error) {
 	reqURL := fmt.Sprintf("%s/api/agent/opoh-drugs", cleanURL)
 
 	client := &http.Client{
-		Timeout: 15 * time.Second,
+		Timeout:   15 * time.Second,
+		Transport: sender.SharedTransport(),
 	}
 
 	req, err := http.NewRequest("GET", reqURL, nil)

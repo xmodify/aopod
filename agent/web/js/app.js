@@ -325,7 +325,12 @@ async function loadConfig() {
     document.getElementById('cfgHospCode').value = cfg.hospital?.code || '';
     document.getElementById('cfgHospName').value = cfg.hospital?.name || '';
     document.getElementById('cfgToken').value = cfg.hospital?.token || '';
-    document.getElementById('cfgServerUrl').value = cfg.hospital?.server_url || '';
+    const serverUrl = cfg.hospital?.server_url || 'https://aopod.moph.go.th';
+    document.getElementById('cfgServerUrl').value = serverUrl;
+    const serverUrlText = document.getElementById('cfgServerUrlText');
+    if (serverUrlText) {
+      serverUrlText.textContent = serverUrl;
+    }
 
     // Database
     document.getElementById('cfgDbHost').value = cfg.database?.host || '';
@@ -442,6 +447,14 @@ async function handleTestApi() {
     const result = await res.json();
     if (result.status === 'success') {
       alert(`✅ ${result.message} (HTTP ${result.http_code}, ${result.latency_ms} ms)`);
+      const hospCodeEl = document.getElementById('cfgHospCode');
+      const hospNameEl = document.getElementById('cfgHospName');
+      if (result.data?.hospital_code && !hospCodeEl.value.trim()) {
+        hospCodeEl.value = result.data.hospital_code;
+      }
+      if (result.data?.hospital_name && !hospNameEl.value.trim()) {
+        hospNameEl.value = result.data.hospital_name;
+      }
     } else {
       alert(`⚠️ ${result.message}`);
     }
@@ -450,7 +463,7 @@ async function handleTestApi() {
     alert('เกิดข้อผิดพลาด: ' + err.message);
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> ทดสอบ Token / Server';
+    btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> ทดสอบ Server';
   }
 }
 

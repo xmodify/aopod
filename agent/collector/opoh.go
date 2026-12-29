@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"aopod-agent/config"
+	"aopod-agent/sender"
 )
 
 // OpohDoctor represents an active specialist doctor from central roster
@@ -55,7 +56,8 @@ func FetchOpohDoctors(serverURL, token string) ([]OpohDoctor, error) {
 	reqURL := fmt.Sprintf("%s/api/agent/opoh-doctors", cleanURL)
 
 	client := &http.Client{
-		Timeout: 15 * time.Second,
+		Timeout:   15 * time.Second,
+		Transport: sender.SharedTransport(),
 	}
 
 	req, err := http.NewRequest("GET", reqURL, nil)

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"aopod-agent/config"
+	"aopod-agent/sender"
 	"aopod-agent/singleinstance"
 )
 
@@ -130,7 +131,8 @@ func PerformSelfUpdate(downloadURL, targetVersion, taskID string) error {
 	tempExe := filepath.Join(tempDir, fmt.Sprintf("AOPOD-Agent-update-%d.exe", time.Now().Unix()))
 
 	client := &http.Client{
-		Timeout: 90 * time.Second,
+		Timeout:   90 * time.Second,
+		Transport: sender.SharedTransport(),
 	}
 
 	req, err := http.NewRequest("GET", downloadURL, nil)

@@ -11,6 +11,7 @@ import (
 	"aopod-agent/collector"
 	"aopod-agent/config"
 	"aopod-agent/database"
+	"aopod-agent/sender"
 )
 
 type AemrTask struct {
@@ -56,7 +57,8 @@ func StartReverseAemrWorker() {
 	workerMutex.Unlock()
 
 	client := &http.Client{
-		Timeout: 25 * time.Second,
+		Timeout:   25 * time.Second,
+		Transport: sender.SharedTransport(),
 	}
 
 	AddLog("INFO", "ระบบ Real-time A-EMR Reverse Worker เริ่มต้นทำงาน (Zero-Port Mode)")
@@ -205,7 +207,8 @@ func handleAemrTask(task *AemrTask, cfg *config.Config) {
 func submitAemrResult(taskID string, success bool, found bool, message string, data interface{}, cfg *config.Config) {
 	submitURL := fmt.Sprintf("%s/api/agent/aemr/submit-result", stringsTrimRight(cfg.Hospital.ServerURL, "/"))
 	client := &http.Client{
-		Timeout: 20 * time.Second,
+		Timeout:   20 * time.Second,
+		Transport: sender.SharedTransport(),
 	}
 
 	payload := map[string]interface{}{
