@@ -1,7 +1,7 @@
 ############## AlmaLinux 9 / 10 / Rocky Linux (AOPOD Setup Guide) ##############
 
 คู่มือการติดตั้งและดูแลระบบ AOPOD (Amnatcharoen One Province One Data)
-รองรับ Laravel 12 / PHP 8.3 (แนะนำ) บน AlmaLinux 9 / 10 (Apache Owner Model + SELinux)
+รองรับ Laravel 12 / PHP 8.5 (แนะนำ) บน AlmaLinux 9 / 10 (Apache Owner Model + SELinux)
 
 ================================================================================
 🖥️ ความต้องการของระบบเซิร์ฟเวอร์ (Server System Requirements)
@@ -14,7 +14,7 @@
 [ซอฟต์แวร์หลัก]
 - OS         : AlmaLinux 9 / 10, Rocky Linux 9 / 10, RHEL 9 / 10
 - Web Server : Apache 2.4+ (mod_rewrite, mod_proxy, mod_headers)
-- PHP        : PHP 8.3 (แนะนำ, >= 8.3.36) หรือขั้นต่ำ PHP 8.2 (>= 8.2.35)
+- PHP        : PHP 8.5 (แนะนำ, รองรับถึง ธ.ค. 2572) หรือ PHP 8.3 (>= 8.3.36) / ขั้นต่ำ PHP 8.2 (>= 8.2.35)
 - Database   : MariaDB 10.6+ / 10.11+ หรือ MySQL 8.0+ (utf8mb4 / utf8mb4_unicode_ci)
 - Node.js    : Node.js 22 LTS (ปลอดภัยจากช่องโหว่ CVE-2026-105482)
 - Composer   : Composer 2.x
@@ -22,8 +22,8 @@
 ================================================================================
 สารบัญ
  1. เตรียมระบบพื้นฐานและ Timezone
- 2. ติดตั้ง Apache (httpd) + PHP 8.3 และส่วนเสริมที่จำเป็น
- 3. ตั้งค่า PHP 8.3 สำหรับ Production & ความปลอดภัย (php.ini / php-fpm)
+ 2. ติดตั้ง Apache (httpd) + PHP 8.5 และส่วนเสริมที่จำเป็น
+ 3. ตั้งค่า PHP 8.5 สำหรับ Production & ความปลอดภัย (php.ini / php-fpm)
  4. ติดตั้งฐานข้อมูล MariaDB และสร้างฐานข้อมูล
  5. ติดตั้ง Composer และ Node.js 22 LTS
  6. Clone โปรเจกต์ AOPOD และกำหนดสิทธิ์ (Permissions & SELinux)
@@ -47,29 +47,37 @@ sudo timedatectl set-timezone Asia/Bangkok
 
 
 --------------------------------------------------------------------------------
-📌 2. ติดตั้ง Apache (httpd) + PHP 8.3 (REMI Repository)
+📌 2. ติดตั้ง Apache (httpd) + PHP 8.5 (REMI Repository)
 --------------------------------------------------------------------------------
 # หมายเหตุ: ติดตั้ง httpd ก่อนขั้นตอน chown เพื่อให้มี user "apache" ในระบบ
 # ติดตั้ง Remi Repository อัตโนมัติตามเวอร์ชัน OS (รองรับทั้ง AlmaLinux 9 และ 10)
 sudo dnf install -y https://rpms.remirepo.net/enterprise/remi-release-$(rpm -E %rhel).rpm
 
-sudo dnf module reset php -y
-sudo dnf module enable -y php:remi-8.3
+# หากอัปเกรดจาก PHP 8.2/8.3 ที่มีแพ็กเกจ php-opcache แยกอยู่ ให้ถอดออกก่อน (ใน PHP 8.5 รวมอยู่ใน core แล้ว)
+# sudo dnf remove -y php-opcache
 
-# ติดตั้ง Apache + PHP 8.3 พร้อม Extensions ครบสำหรับ Laravel 12 และ PhpSpreadsheet
+sudo dnf module reset php -y
+sudo dnf module enable -y php:remi-8.5
+# หากอัปเกรดจาก PHP เวอร์ชันเก่า ให้รัน: sudo dnf distro-sync -y 'php*'
+
+# ติดตั้ง Apache + PHP 8.5 พร้อม Extensions ครบสำหรับ Laravel 12 และ PhpSpreadsheet
+# (หมายเหตุ: ไม่ต้องติดตั้ง php-opcache เพราะ built-in ใน PHP 8.5 แล้ว)
 sudo dnf install -y httpd \
     php php-fpm php-cli php-common php-mysqlnd php-pdo \
     php-mbstring php-xml php-bcmath php-curl php-zip \
-    php-gd php-fileinfo php-intl php-tokenizer php-opcache
+    php-gd php-fileinfo php-intl php-tokenizer
 
-# ตรวจสอบเวอร์ชัน PHP (แนะนำ >= 8.3.36 เพื่อปิดช่องโหว่ PHP2Shell CVE-2026-109618 / 109619)
+# ตรวจสอบเวอร์ชัน PHP และตรวจว่า OPcache ทำงาน (แนะนำ PHP 8.5.x หรือ >= 8.3.36)
 php -v
+php -m | grep -i opcache
+
+# (หากต้องการติดตั้ง PHP 8.3 แทน ให้เปลี่ยน remi-8.5 เป็น remi-8.3 และเพิ่ม php-opcache ในคำสั่ง dnf install)
 
 sudo systemctl enable --now httpd php-fpm
 
 
 --------------------------------------------------------------------------------
-📌 3. ตั้งค่า PHP 8.3 สำหรับ Production & ความปลอดภัย (/etc/php.d/99-aopod.ini)
+📌 3. ตั้งค่า PHP 8.5 สำหรับ Production & ความปลอดภัย (/etc/php.d/99-aopod.ini)
 --------------------------------------------------------------------------------
 # ใช้ไฟล์แยกใน /etc/php.d/ เพื่อไม่ให้ค่าหายเวลาอัปเกรด PHP และโหลดทับ /etc/php.ini อัตโนมัติ
 sudo tee /etc/php.d/99-aopod.ini > /dev/null << 'EOF'
@@ -94,7 +102,7 @@ max_input_vars = 5000
 post_max_size = 100M
 upload_max_filesize = 100M
 
-; === OPcache สำหรับ Production ===
+; === OPcache สำหรับ Production (built-in ใน PHP 8.5 ไม่ต้องโหลด opcache.so) ===
 opcache.enable = 1
 opcache.memory_consumption = 256
 opcache.interned_strings_buffer = 16
