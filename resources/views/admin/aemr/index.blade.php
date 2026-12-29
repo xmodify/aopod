@@ -13,6 +13,14 @@
     <span class="text-primary fw-bold">{{ url('/bms/aemr') }}</span>
     <i class="fa-regular fa-copy ms-1 text-muted copy-icon"></i>
   </span>
+  <button type="button"
+          id="btnTestBmsConnection"
+          class="btn btn-sm btn-outline-info rounded-pill px-2.5 py-0.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-2xs"
+          style="font-size: 0.76rem; line-height: 1.4;"
+          title="ทดสอบการเชื่อมต่อจากเซิร์ฟเวอร์นี้ไปยัง hosxp.net (BMS PasteJSON)">
+    <i class="fa-solid fa-plug-circle-check"></i>
+    <span>ทดสอบเชื่อมต่อ BMS</span>
+  </button>
 </span>
 @endsection
 
@@ -2367,5 +2375,105 @@
         };
         return text.toString().replace(/[&<>"']/g, m => map[m]);
     }
+
+    // ทดสอบเชื่อมต่อ BMS PasteJSON จากตัวเซิร์ฟเวอร์
+    (function () {
+        const testBtn = document.getElementById('btnTestBmsConnection');
+        if (!testBtn) return;
+
+        testBtn.addEventListener('click', async function () {
+            const origHtml = testBtn.innerHTML;
+            testBtn.disabled = true;
+            testBtn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:0.75rem;height:0.75rem;"></span><span>กำลังทดสอบ...</span>';
+
+            try {
+                const res = await fetch("{{ route('manage.aemr.test-bms') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    },
+                });
+                const payload = await res.json().catch(() => ({}));
+                if (!res.ok || !payload.result) {
+                    throw new Error(payload.message || ('HTTP ' + res.status));
+                }
+
+                const r = payload.result;
+                const env = r.env || {};
+                const caBadge = (valConfigured, valExists) => {
+                    if (!valConfigured) return '<span class="badge bg-light text-secondary border">ไม่ได้ตั้งค่า</span>';
+                    return valExists
+                        ? '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">มีไฟล์</span>'
+                        : '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25">ไม่พบไฟล์</span>';
+                };
+                const proxyBadge = env.has_proxy_env
+                    ? '<span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25">ตั้งค่าไว้</span>'
+                    : '<span class="badge bg-light text-secondary border">ไม่ได้ตั้งค่า</span>';
+
+                const iconType = r.ok ? 'success' : (r.status === 'ssl_error' ? 'warning' : 'error');
+                const badgeColor = r.ok ? 'bg-success' : (r.status === 'ssl_error' ? 'bg-warning text-dark' : 'bg-danger');
+                const statusLabel = {
+                    ok: 'เชื่อมต่อสำเร็จ',
+                    ssl_error: 'SSL Verify ไม่ผ่าน',
+                    network_error: 'เครือข่าย/Firewall/Timeout',
+                    http_error: 'HTTP Error',
+                    error: 'Error',
+                }[r.status] || r.status;
+
+                const pasteReply = (r.response_message_code !== null || r.response_message)
+                    ? `<code>${escapeHtml(String(r.response_message_code ?? '-'))}</code> ${escapeHtml(r.response_message || '')}`
+                    : '<span class="text-muted">-</span>';
+
+                const html = `
+                    <div class="text-start small" style="line-height: 1.55;">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2 pb-2 border-bottom">
+                            <span class="fw-bold text-dark">${escapeHtml(r.summary)}</span>
+                            <span class="badge ${badgeColor} rounded-pill px-2.5">${escapeHtml(statusLabel)}</span>
+                        </div>
+                        <div class="table-responsive mb-2">
+                            <table class="table table-sm table-bordered mb-0 align-middle">
+                                <tbody>
+                                    <tr><th class="bg-light text-secondary" style="width: 38%;">ปลายทาง</th><td class="font-monospace text-break">${escapeHtml(r.endpoint)}</td></tr>
+                                    <tr><th class="bg-light text-secondary">HTTP Status</th><td><code>${escapeHtml(String(r.http_code ?? 0))}</code></td></tr>
+                                    <tr><th class="bg-light text-secondary">เวลาตอบกลับ</th><td>${escapeHtml(String(r.total_ms ?? '-'))} ms <span class="text-muted">(DNS ${escapeHtml(String(r.dns_ms ?? '-'))} / TCP ${escapeHtml(String(r.connect_ms ?? '-'))} / TLS ${escapeHtml(String(r.tls_ms ?? '-'))})</span></td></tr>
+                                    <tr><th class="bg-light text-secondary">SSL Verify Result</th><td><code>${r.ssl_verify_result === null ? '-' : escapeHtml(String(r.ssl_verify_result))}</code> ${r.ssl_verify_result === 0 ? '<span class="text-success fw-semibold">(ปกติ)</span>' : ''}</td></tr>
+                                    <tr><th class="bg-light text-secondary">cURL Error</th><td>${r.curl_errno ? `<span class="text-danger fw-semibold">[${escapeHtml(String(r.curl_errno))}]</span> ${escapeHtml(r.curl_error || '')}` : '<span class="text-success">ไม่มี</span>'}</td></tr>
+                                    <tr><th class="bg-light text-secondary">คำตอบ PasteJSON</th><td>${pasteReply}</td></tr>
+                                    <tr><th class="bg-light text-secondary">PHP / cURL</th><td>PHP ${escapeHtml(env.php_version || '-')} · cURL ${escapeHtml(env.curl_version || '-')}</td></tr>
+                                    <tr><th class="bg-light text-secondary">CA Bundle</th><td>curl.cainfo: ${caBadge(env.curl_cainfo_configured, env.curl_cainfo_exists)} · openssl.cafile: ${caBadge(env.openssl_cafile_configured, env.openssl_cafile_exists)}</td></tr>
+                                    <tr><th class="bg-light text-secondary">Proxy Env</th><td>${proxyBadge}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="p-2 rounded-3 ${r.ok ? 'bg-success bg-opacity-10 text-success border border-success border-opacity-25' : 'bg-warning bg-opacity-10 text-dark border border-warning border-opacity-25'}">
+                            <i class="fa-solid fa-circle-info me-1"></i> ${escapeHtml(r.advice || '')}
+                        </div>
+                    </div>
+                `;
+
+                Swal.fire({
+                    title: 'ผลทดสอบเชื่อมต่อ BMS',
+                    html,
+                    icon: iconType,
+                    width: 640,
+                    confirmButtonText: 'ปิด',
+                    confirmButtonColor: r.ok ? '#198754' : '#0d6efd',
+                    customClass: { popup: 'rounded-4' },
+                });
+            } catch (err) {
+                Swal.fire({
+                    title: 'ทดสอบไม่สำเร็จ',
+                    text: err.message || 'เกิดข้อผิดพลาดระหว่างทดสอบเชื่อมต่อ',
+                    icon: 'error',
+                    confirmButtonColor: '#dc3545',
+                });
+            } finally {
+                testBtn.disabled = false;
+                testBtn.innerHTML = origHtml;
+            }
+        });
+    })();
 </script>
 @endpush

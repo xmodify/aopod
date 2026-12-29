@@ -340,6 +340,23 @@ class AemrWebController extends Controller
     }
 
     /**
+     * Test server-side connectivity and SSL verification to BMS PasteJSON.
+     */
+    public function testBmsConnection(\App\Services\Bms\BmsSessionService $bmsService)
+    {
+        if (!auth()->check() || !auth()->user()->canAccessAemr()) {
+            return response()->json(['success' => false, 'message' => 'คุณไม่มีสิทธิ์เข้าถึงระบบ A-EMR'], 403);
+        }
+
+        $result = $bmsService->testPasteJsonConnection();
+
+        return response()->json([
+            'success' => $result['ok'],
+            'result'  => $result,
+        ]);
+    }
+
+    /**
      * Neutralize spreadsheet formula characters (CSV Formula Injection / CWE-1236).
      */
     protected function sanitizeCsvCell($value)

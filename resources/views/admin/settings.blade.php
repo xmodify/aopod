@@ -29,6 +29,16 @@
                         <i class="fa-solid fa-calendar-days"></i> ปฏิทินวันหยุด
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link fw-bold px-4 py-2.5 d-flex align-items-center gap-2" id="backup-tab" data-bs-toggle="tab" data-bs-target="#backup" type="button" role="tab" aria-controls="backup" aria-selected="false" style="border-radius: 12px; transition: all 0.2s;">
+                        <i class="fa-solid fa-database"></i> สำรองข้อมูล
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link fw-bold px-4 py-2.5 d-flex align-items-center gap-2" id="logs-tab" data-bs-toggle="tab" data-bs-target="#logs" type="button" role="tab" aria-controls="logs" aria-selected="false" style="border-radius: 12px; transition: all 0.2s;">
+                        <i class="fa-solid fa-file-lines"></i> Log ระบบ
+                    </button>
+                </li>
             </ul>
 
             <div class="tab-content" id="settingsTabContent">
@@ -446,12 +456,21 @@
 
                 {{-- Tab 4: ปฏิทินวันหยุด --}}
                 @include('admin.settings_holiday')
+
+                {{-- Tab 5: สำรองข้อมูล --}}
+                @include('admin.settings_backup')
+
+                {{-- Tab 6: Log ระบบ --}}
+                @include('admin.settings_log')
             </div> {{-- End tab-content --}}
 
             </div>
         </div>
     </div>
 </div>
+
+@include('admin.settings_backup_forms')
+@include('admin.settings_log_modal')
 
 {{-- Add Bed Type Modal --}}
 <div class="modal fade" id="addBedModal" tabindex="-1" aria-labelledby="addBedModalLabel" aria-hidden="true">

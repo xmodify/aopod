@@ -74,6 +74,18 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::post('/manage/settings/holidays', [\App\Http\Controllers\Web\HolidayController::class, 'store'])->name('manage.holidays.store');
     Route::post('/manage/settings/holidays/import', [\App\Http\Controllers\Web\HolidayController::class, 'import'])->name('manage.holidays.import');
     Route::delete('/manage/settings/holidays/{date}', [\App\Http\Controllers\Web\HolidayController::class, 'destroy'])->name('manage.holidays.destroy');
+
+    // สำรองและกู้คืนฐานข้อมูล (แท็บในหน้าตั้งค่าระบบ)
+    Route::get('/manage/settings/backups', [\App\Http\Controllers\Web\BackupController::class, 'index'])->name('manage.backup.index');
+    Route::post('/manage/settings/backups', [\App\Http\Controllers\Web\BackupController::class, 'store'])->name('manage.backup.store');
+    Route::get('/manage/settings/backups/{filename}/download', [\App\Http\Controllers\Web\BackupController::class, 'download'])->name('manage.backup.download');
+    Route::post('/manage/settings/backups/{filename}/restore', [\App\Http\Controllers\Web\BackupController::class, 'restore'])->name('manage.backup.restore');
+    Route::delete('/manage/settings/backups/{filename}', [\App\Http\Controllers\Web\BackupController::class, 'destroy'])->name('manage.backup.destroy');
+
+    // Log ระบบ (แท็บในหน้าตั้งค่าระบบ)
+    Route::get('/manage/settings/logs', [\App\Http\Controllers\Web\SystemLogController::class, 'index'])->name('manage.logs.index');
+    Route::get('/manage/settings/logs/download', [\App\Http\Controllers\Web\SystemLogController::class, 'download'])->name('manage.logs.download');
+    Route::delete('/manage/settings/logs', [\App\Http\Controllers\Web\SystemLogController::class, 'clear'])->name('manage.logs.clear');
     Route::post('/manage/settings/moph', [AdminController::class, 'updateMophSettings'])->name('manage.settings.moph');
     Route::get('/manage/settings/upgrade-stream', [AdminController::class, 'upgradeStructureStream'])->name('manage.settings.upgrade-stream');
     Route::post('/manage/settings/upgrade-structure', [AdminController::class, 'upgradeStructure'])->name('manage.settings.upgrade-structure');
@@ -133,6 +145,7 @@ Route::middleware(['auth:web'])->group(function () {
     // A-EMR Web Manage Routes
     Route::get('/manage/aemr', [\App\Http\Controllers\Web\AemrWebController::class, 'index'])->name('manage.aemr.index');
     Route::get('/manage/aemr/logs', [\App\Http\Controllers\Web\AemrWebController::class, 'logs'])->name('manage.aemr.logs');
+    Route::post('/manage/aemr/test-bms', [\App\Http\Controllers\Web\AemrWebController::class, 'testBmsConnection'])->middleware('throttle:20,1')->name('manage.aemr.test-bms');
 
 
     Route::get('/manage/death-data', [\App\Http\Controllers\Web\DeathDataController::class, 'index'])->name('manage.death-data.index');

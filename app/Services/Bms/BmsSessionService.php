@@ -529,6 +529,154 @@ class BmsSessionService
     }
 
     /**
+     * ทดสอบการเชื่อมต่อจากตัวเซิร์ฟเวอร์ไปยัง BMS PasteJSON ด้วยการตั้งค่า SSL จริงเหมือน resolveSession()
+     */
+    public function testPasteJsonConnection(): array
+    {
+        $url = $this->pasteJsonUrl . '?Action=GET&code=TEST';
+        $startedAt = microtime(true);
+
+        $curlInfo = [];
+        $errno = 0;
+        $error = '';
+        $body = '';
+
+        if (function_exists('curl_init')) {
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL            => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS      => 3,
+                CURLOPT_CONNECTTIMEOUT => 8,
+                CURLOPT_TIMEOUT        => 12,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_SSL_VERIFYHOST => 2,
+                CURLOPT_USERAGENT      => 'AOPOD-Diagnostic/1.0',
+                CURLOPT_HTTPHEADER     => ['Accept: application/json'],
+            ]);
+            $result = curl_exec($ch);
+            $errno = curl_errno($ch);
+            $error = curl_error($ch);
+            $curlInfo = curl_getinfo($ch) ?: [];
+            if (is_string($result)) {
+                $body = $result;
+            }
+            curl_close($ch);
+        } else {
+            return [
+                'ok' => false,
+                'status' => 'error',
+                'summary' => 'PHP บนเซิร์ฟเวอร์ไม่ได้เปิดส่วนขยาย cURL',
+                'advice' => 'กรุณาเปิด extension curl ใน php.ini ของเซิร์ฟเวอร์',
+                'endpoint' => $this->pasteJsonUrl,
+                'http_code' => 0,
+                'curl_errno' => -1,
+                'curl_error' => 'curl_init() not available',
+                'ssl_verify_result' => null,
+                'total_ms' => round((microtime(true) - $startedAt) * 1000),
+                'dns_ms' => null,
+                'connect_ms' => null,
+                'tls_ms' => null,
+                'response_message_code' => null,
+                'response_message' => null,
+                'env' => $this->getConnectionEnvInfo(),
+                'checked_at' => now()->format('Y-m-d H:i:s'),
+            ];
+        }
+
+        $httpCode = (int) ($curlInfo['http_code'] ?? 0);
+        $sslVerifyResult = isset($curlInfo['ssl_verify_result']) ? (int) $curlInfo['ssl_verify_result'] : null;
+        $totalMs = round(((float) ($curlInfo['total_time'] ?? (microtime(true) - $startedAt))) * 1000);
+        $dnsMs = isset($curlInfo['namelookup_time']) ? round(((float) $curlInfo['namelookup_time']) * 1000) : null;
+        $connectMs = isset($curlInfo['connect_time']) ? round(((float) $curlInfo['connect_time']) * 1000) : null;
+        $tlsMs = isset($curlInfo['appconnect_time']) && $curlInfo['appconnect_time'] > 0
+            ? round(((float) $curlInfo['appconnect_time']) * 1000)
+            : null;
+
+        $json = $body !== '' ? json_decode($body, true) : null;
+        $msgCode = is_array($json) ? ($json['MessageCode'] ?? null) : null;
+        $msgText = is_array($json) ? (string) ($json['Message'] ?? '') : '';
+
+        $sslErrors = [35, 51, 58, 59, 60, 77, 83, 90, 91];
+        $networkErrors = [6, 7, 28, 52, 55, 56];
+
+        if ($errno === 0 && $httpCode >= 200 && $httpCode < 400) {
+            $ok = true;
+            $status = 'ok';
+            $summary = 'เชื่อมต่อ hosxp.net และตรวจสอบ SSL สำเร็จ';
+            $advice = 'เซิร์ฟเวอร์ติดต่อ BMS PasteJSON ได้ปกติ หากยังเปิด A-EMR จาก HOSxP ไม่ได้ ให้ตรวจแท็บ "Log ระบบ" ในหน้าตั้งค่าระบบ เพื่อดู error ตอนรับ bms-session-id จริง';
+        } elseif (in_array($errno, $sslErrors, true)) {
+            $ok = false;
+            $status = 'ssl_error';
+            $summary = "ตรวจสอบใบรับรอง SSL ไม่ผ่าน (cURL error {$errno})";
+            $advice = 'มักเกิดจากเซิร์ฟเวอร์ไม่มี CA bundle ที่อัปเดต (curl.cainfo / openssl.cafile) หรือเครือข่าย MOPH มี Proxy/SSL Inspection คั่นกลาง';
+        } elseif (in_array($errno, $networkErrors, true)) {
+            $ok = false;
+            $status = 'network_error';
+            $summary = "ไม่สามารถเชื่อมต่อเครือข่ายไปยัง hosxp.net (cURL error {$errno})";
+            $advice = 'มักเกิดจาก Firewall/Proxy ขาออกของเครือข่าย MOPH บล็อกพอร์ต 443 ไปยัง hosxp.net หรือ DNS บนเซิร์ฟเวอร์ resolve ชื่อ hosxp.net ไม่ได้';
+        } elseif ($errno !== 0) {
+            $ok = false;
+            $status = 'error';
+            $summary = "เกิดข้อผิดพลาด cURL ({$errno})";
+            $advice = 'กรุณาตรวจสอบรายละเอียด error ด้านล่างและแจ้งผู้ดูแลเซิร์ฟเวอร์/เครือข่าย';
+        } else {
+            $ok = false;
+            $status = 'http_error';
+            $summary = "ติดต่อได้แต่เซิร์ฟเวอร์ปลายทางตอบกลับ HTTP {$httpCode}";
+            $advice = 'อาจถูก Proxy/WAF คั่นกลางหรือบริการ hosxp.net มีปัญหาชั่วคราว';
+        }
+
+        return [
+            'ok' => $ok,
+            'status' => $status,
+            'summary' => $summary,
+            'advice' => $advice,
+            'endpoint' => $this->pasteJsonUrl,
+            'http_code' => $httpCode,
+            'curl_errno' => $errno,
+            'curl_error' => $error,
+            'ssl_verify_result' => $sslVerifyResult,
+            'total_ms' => $totalMs,
+            'dns_ms' => $dnsMs,
+            'connect_ms' => $connectMs,
+            'tls_ms' => $tlsMs,
+            'response_message_code' => $msgCode,
+            'response_message' => $msgText !== '' ? mb_substr($msgText, 0, 200) : null,
+            'env' => $this->getConnectionEnvInfo(),
+            'checked_at' => now()->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * สรุปค่าสภาพแวดล้อมฝั่งเซิร์ฟเวอร์ที่เกี่ยวข้องกับ cURL/SSL/Proxy โดยไม่เปิดเผย path ลับหรือ credentials
+     */
+    protected function getConnectionEnvInfo(): array
+    {
+        $curlCa = trim((string) ini_get('curl.cainfo'));
+        $opensslCa = trim((string) ini_get('openssl.cafile'));
+
+        $hasProxy = false;
+        foreach (['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'] as $key) {
+            if (trim((string) getenv($key)) !== '') {
+                $hasProxy = true;
+                break;
+            }
+        }
+
+        return [
+            'php_version' => PHP_VERSION,
+            'curl_version' => function_exists('curl_version') ? (curl_version()['version'] ?? '-') : '-',
+            'curl_cainfo_configured' => $curlCa !== '',
+            'curl_cainfo_exists' => $curlCa !== '' && @is_file($curlCa),
+            'openssl_cafile_configured' => $opensslCa !== '',
+            'openssl_cafile_exists' => $opensslCa !== '' && @is_file($opensslCa),
+            'has_proxy_env' => $hasProxy,
+        ];
+    }
+
+    /**
      * ตรวจสอบความปลอดภัยของ URL ที่ได้รับจาก BMS PasteJSON เพื่อป้องกัน SSRF
      */
     protected function isAllowedBmsUrl(string $url, bool $allowLocalOnly = false): bool
