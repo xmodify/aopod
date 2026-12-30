@@ -1026,13 +1026,18 @@ SQL,
 
     /**
      * ส่งคำสั่ง SQL แบบอ่านอย่างเดียวไปรันสดผ่าน Agent ของ รพ. แล้วคืนผลลัพธ์รูปแบบตารางสไตล์ Navicat
+     * รองรับทั้ง template_id (สร้าง SQL ฝั่งเซิร์ฟเวอร์โดยไม่ต้องส่ง raw SQL ผ่าน Cloudflare WAF) และ sql แบบกำหนดเอง
      */
     public function sqlPreview(Request $request)
     {
         $request->validate([
-            'hospcode' => 'required|string|max:20',
-            'sql'      => 'required|string|max:200000',
-            'max_rows' => 'nullable|integer|min:1|max:2000',
+            'hospcode'    => 'required|string|max:20',
+            'template_id' => 'nullable|string|max:100|required_without:sql',
+            'sql'         => 'nullable|string|max:200000|required_without:template_id',
+            'start_date'  => 'nullable|date_format:Y-m-d',
+            'end_date'    => 'nullable|date_format:Y-m-d',
+            'bed_qty'     => 'nullable|integer|min:1|max:10000',
+            'max_rows'    => 'nullable|integer|min:1|max:2000',
         ]);
 
         $hospcode = trim($request->input('hospcode'));
@@ -1044,10 +1049,37 @@ SQL,
             ], 404);
         }
 
-        $sql = (string) $request->input('sql');
         $maxRows = (int) $request->input('max_rows', 500);
+        $templateId = trim((string) $request->input('template_id', ''));
+        $rawSql = (string) $request->input('sql', '');
 
         $catalogService = app(\App\Services\AgentSqlCatalogService::class);
+        if ($templateId !== '' && trim($rawSql) === '') {
+            $startDate = (string) ($request->input('start_date') ?: now()->subDays(7)->format('Y-m-d'));
+            $endDate = (string) ($request->input('end_date') ?: now()->format('Y-m-d'));
+            $bedQty = $request->filled('bed_qty') ? (int) $request->input('bed_qty') : null;
+
+            $resolved = $catalogService->resolveTemplateSql(
+                self::getActiveQueries(),
+                $templateId,
+                $hospcode,
+                $startDate,
+                $endDate,
+                $bedQty,
+                self::getPpIcd10List(),
+                MainSetting::get('opoh_hub_hospcode', '10703')
+            );
+            if (!$resolved['ok']) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => $resolved['error'],
+                ], $resolved['status'] ?? 422);
+            }
+            $sql = $resolved['sql'];
+        } else {
+            $sql = $rawSql;
+        }
+
         $check = $catalogService->validateReadOnlySql($sql);
         if (!$check['ok']) {
             return response()->json([
@@ -1084,6 +1116,7 @@ SQL,
             'admin_id'    => auth()->id(),
             'admin_email' => auth()->user()?->email,
             'hospcode'    => $hospcode,
+            'template_id' => $templateId !== '' ? $templateId : null,
             'max_rows'    => $maxRows,
             'success'     => !empty($res['success']),
             'ip'          => $request->ip(),

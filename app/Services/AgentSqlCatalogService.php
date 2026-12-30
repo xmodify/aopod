@@ -623,6 +623,115 @@ SQL,
     }
 
     /**
+     * ค้นหาเทมเพลตคำสั่ง SQL มาตรฐานตาม template_id จาก Catalog
+     */
+    public function findTemplateById(array $activeQueries, string $templateId): ?array
+    {
+        $catalog = $this->getCatalog($activeQueries);
+        foreach ($catalog as $group) {
+            foreach ($group['items'] ?? [] as $item) {
+                if (($item['id'] ?? '') === $templateId) {
+                    return $item;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * สร้างคำสั่ง SQL จากเทมเพลตฝั่งเซิร์ฟเวอร์โดยตรง (ไม่ต้องส่ง raw SQL ผ่าน HTTP/WAF)
+     */
+    public function resolveTemplateSql(
+        array $activeQueries,
+        string $templateId,
+        string $hospcode,
+        string $startDate,
+        string $endDate,
+        ?int $bedQty,
+        array $ppIcd10List,
+        string $mainSssHospcode
+    ): array {
+        $item = $this->findTemplateById($activeQueries, $templateId);
+        if (!$item) {
+            return ['ok' => false, 'status' => 404, 'error' => 'ไม่พบคำสั่ง SQL มาตรฐานที่เลือก'];
+        }
+
+        $ctx = $this->getContextData($ppIcd10List, $mainSssHospcode);
+        $hosp = null;
+        foreach ($ctx['hospitals'] as $h) {
+            if (($h['hospcode'] ?? '') === $hospcode) {
+                $hosp = $h;
+                break;
+            }
+        }
+        if (!$hosp) {
+            $hosp = ['hospcode' => $hospcode, 'bed_qty' => 30, 'hosxp_version' => ''];
+        }
+
+        $hv = strtoupper((string) ($hosp['hosxp_version'] ?? ''));
+        $effectiveVer = ($hv === 'V3' || $hv === 'XE4') ? $hv : 'XE4';
+        if (($item['version'] ?? '') === 'BY_HOSP') {
+            $rawSql = ($effectiveVer === 'V3' ? ($item['sql_v3'] ?? '') : ($item['sql_xe4'] ?? '')) ?: ($item['sql'] ?? '');
+        } else {
+            $rawSql = (string) ($item['sql'] ?? '');
+        }
+
+        if (trim($rawSql) === '') {
+            return ['ok' => false, 'status' => 422, 'error' => 'ไม่พบเนื้อหาคำสั่ง SQL ของเทมเพลตนี้'];
+        }
+
+        $resolvedBed = max(1, min(10000, (int) ($bedQty ?: ($hosp['bed_qty'] ?? 30))));
+        $ppList = $this->quoteSqlList($ctx['pp_icd10_list'] ?? [], "'Z00', 'Z000', 'Z010'");
+        $provList = $this->quoteSqlList($ctx['province_hospcodes'] ?? [], "'10703'");
+        $opohMatch = (string) ($ctx['opoh_doctor_match'] ?? '1=0');
+        $drugArr = $ctx['opoh_drug_icodes'][$hospcode] ?? [];
+        $drugList = $this->quoteSqlList($drugArr, "'__NO_MAPPING__'");
+
+        $endYear = (int) substr($endDate, 0, 4);
+        if ($endYear <= 0) {
+            $endYear = (int) date('Y');
+        }
+        $yearTh = $endYear < 2400 ? ($endYear + 543) : $endYear;
+
+        $sql = str_replace(
+            [
+                '{{PP_ICD10_LIST}}',
+                '{{HOSPCODE}}',
+                '{{MAIN_HOSPCODE}}',
+                '{{MAIN_SSS_HOSPCODE}}',
+                '{{PROVINCE_HOSPCODES}}',
+                '{{OPOH_DOCTOR_MATCH}}',
+                '{{OPOH_DRUG_ICODES}}',
+                '{{START_DATE}}',
+                '{{END_DATE}}',
+                '{{YEAR_TH}}',
+            ],
+            [
+                $ppList,
+                $hospcode,
+                $hospcode,
+                (string) ($ctx['main_sss_hospcode'] ?? '10703'),
+                $provList,
+                $opohMatch,
+                $drugList,
+                $startDate,
+                $endDate,
+                (string) $yearTh,
+            ],
+            $rawSql
+        );
+
+        $paramMode = (string) ($item['param_mode'] ?? 'date_pairs');
+        $sql = trim($this->replaceQuestionParams($sql, $paramMode, $startDate, $endDate, $resolvedBed));
+
+        return [
+            'ok'    => true,
+            'sql'   => $sql,
+            'title' => (string) ($item['title'] ?? $templateId),
+        ];
+    }
+
+    /**
      * ตรวจสอบ SQL แบบอ่านอย่างเดียว (Defense-in-depth ฝั่งเซิร์ฟเวอร์ก่อนส่งให้ Agent)
      */
     public function validateReadOnlySql(string $raw): array
@@ -856,6 +965,113 @@ SQL,
             $out .= $c;
             $i++;
         }
+        return $out;
+    }
+
+    private function quoteSqlList(array $arr, string $fallback): string
+    {
+        if (empty($arr)) {
+            return $fallback;
+        }
+        return implode(', ', array_map(
+            fn ($v) => "'" . str_replace("'", "''", (string) $v) . "'",
+            $arr
+        ));
+    }
+
+    /**
+     * แทนที่ ? เฉพาะที่อยู่นอกเครื่องหมายคำพูดและคอมเมนต์ (ให้ตรงกับฝั่ง Browser)
+     */
+    private function replaceQuestionParams(string $sql, string $paramMode, string $startDate, string $endDate, int $bedQty): string
+    {
+        if ($paramMode === 'none') {
+            return $sql;
+        }
+
+        $out = '';
+        $i = 0;
+        $n = strlen($sql);
+        $qIdx = 0;
+        $getVal = function () use ($paramMode, $startDate, $endDate, $bedQty, &$qIdx): string {
+            if ($paramMode === 'single_bed') {
+                return (string) $bedQty;
+            }
+            if ($paramMode === 'bed_then_date_pair') {
+                if ($qIdx === 0) {
+                    $qIdx++;
+                    return (string) $bedQty;
+                }
+                $val = (($qIdx - 1) % 2 === 0) ? "'{$startDate}'" : "'{$endDate}'";
+                $qIdx++;
+                return $val;
+            }
+            $val = ($qIdx % 2 === 0) ? "'{$startDate}'" : "'{$endDate}'";
+            $qIdx++;
+            return $val;
+        };
+
+        while ($i < $n) {
+            $c = $sql[$i];
+            if ($c === "'" || $c === '"') {
+                $quote = $c;
+                $out .= $c;
+                $i++;
+                while ($i < $n) {
+                    if ($sql[$i] === '\\' && $i + 1 < $n) {
+                        $out .= $sql[$i] . $sql[$i + 1];
+                        $i += 2;
+                        continue;
+                    }
+                    $out .= $sql[$i];
+                    if ($sql[$i] === $quote) {
+                        if ($i + 1 < $n && $sql[$i + 1] === $quote) {
+                            $out .= $sql[$i + 1];
+                            $i += 2;
+                            continue;
+                        }
+                        $i++;
+                        break;
+                    }
+                    $i++;
+                }
+                continue;
+            }
+            if ($c === '-' && $i + 1 < $n && $sql[$i + 1] === '-') {
+                while ($i < $n && $sql[$i] !== "\n") {
+                    $out .= $sql[$i];
+                    $i++;
+                }
+                continue;
+            }
+            if ($c === '#') {
+                while ($i < $n && $sql[$i] !== "\n") {
+                    $out .= $sql[$i];
+                    $i++;
+                }
+                continue;
+            }
+            if ($c === '/' && $i + 1 < $n && $sql[$i + 1] === '*') {
+                $out .= '/*';
+                $i += 2;
+                while ($i + 1 < $n && !($sql[$i] === '*' && $sql[$i + 1] === '/')) {
+                    $out .= $sql[$i];
+                    $i++;
+                }
+                if ($i + 1 < $n) {
+                    $out .= '*/';
+                    $i += 2;
+                }
+                continue;
+            }
+            if ($c === '?') {
+                $out .= $getVal();
+                $i++;
+                continue;
+            }
+            $out .= $c;
+            $i++;
+        }
+
         return $out;
     }
 }

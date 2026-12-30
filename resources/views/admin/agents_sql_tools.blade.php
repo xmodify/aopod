@@ -344,6 +344,7 @@
 
     let currentCat = 'all';
     let activeTemplateItem = null; // null = custom SQL
+    let activeTemplateResolvedSql = null; // SQL ที่สร้างจาก template ล่าสุด (ใช้เช็คว่ามีการแก้ไขเองหรือไม่)
     let lastResultData = null;     // { columns, rows, row_count, truncated, elapsed_ms, hospcode, hospitalName }
     let startPicker = null;
     let endPicker = null;
@@ -754,6 +755,7 @@
             $('#sqlNavicatModalTitle').text(`${item.title} [${meta.verLabel}]`);
             $('#sqlNavicatModalSubtitle').text(`${item._groupLabel} • ตาราง: ${meta.tables}`);
             const sql = resolveSql(meta.sql, item.param_mode, h);
+            activeTemplateResolvedSql = sql;
             $('#navicatSqlTextarea').val(sql);
             if (item.note) {
                 $('#navicatNoteAlert').removeClass('d-none').html(`<i class="fa-solid fa-circle-info me-1"></i> ${escapeHtml(item.note)}`);
@@ -762,6 +764,7 @@
             }
             $('#btnNavicatReapplyParams').prop('disabled', false);
         } else {
+            activeTemplateResolvedSql = null;
             $('#sqlNavicatModalTitle').text('SQL Runner (Navicat Mode)');
             $('#sqlNavicatModalSubtitle').text('รันคำสั่ง SELECT / SHOW / WITH / EXPLAIN / DESCRIBE แบบอ่านอย่างเดียวผ่าน Agent รพ.');
             if (!$('#navicatSqlTextarea').val().trim()) {
@@ -876,16 +879,37 @@
         $('#navicatFooterStatus').html('<i class="fa-solid fa-spinner fa-spin me-1"></i> กำลังรอผลลัพธ์จาก Agent โรงพยาบาล...');
         $('#navicatResultTbody').html('<tr><td colspan="2" class="text-center py-5 text-primary"><div class="spinner-border spinner-border-sm me-2"></div>กำลังส่งคำสั่งไปรันบนฐานข้อมูล HOSxP ของโรงพยาบาล...</td></tr>');
 
-        $.ajax({
-            url: PREVIEW_URL,
-            method: 'POST',
-            timeout: 55000,
-            data: {
+        const isUnmodifiedTemplate = Boolean(
+            activeTemplateItem &&
+            activeTemplateResolvedSql !== null &&
+            sql === String(activeTemplateResolvedSql).trim()
+        );
+        const h = getSelectedHospital(document.getElementById('navicatHospSelect'));
+        const dates = getParamDates();
+        const bedQty = Math.max(1, parseInt($('#sqlParamBed').val(), 10) || h.bed_qty || 30);
+
+        const payload = isUnmodifiedTemplate
+            ? {
+                _token: CSRF_TOKEN,
+                hospcode: hcode,
+                template_id: activeTemplateItem.id,
+                start_date: dates.startDate,
+                end_date: dates.endDate,
+                bed_qty: bedQty,
+                max_rows: maxRows
+            }
+            : {
                 _token: CSRF_TOKEN,
                 hospcode: hcode,
                 sql: sql,
                 max_rows: maxRows
-            },
+            };
+
+        $.ajax({
+            url: PREVIEW_URL,
+            method: 'POST',
+            timeout: 55000,
+            data: payload,
             success: function(res) {
                 if (res.status === 'success' && res.result) {
                     renderNavicatResult(res.hospcode, res.hospital, res.result);
@@ -894,7 +918,16 @@
                 }
             },
             error: function(xhr) {
-                const msg = xhr.responseJSON?.message || (xhr.statusText === 'timeout' ? 'หมดเวลารอผลลัพธ์จาก Agent (Timeout)' : 'เกิดข้อผิดพลาดในการรันคำสั่ง SQL');
+                let msg = xhr.responseJSON?.message;
+                if (!msg) {
+                    if (xhr.status === 403) {
+                        msg = 'ถูกบล็อกโดย Cloudflare/WAF (HTTP 403) เพราะมีการส่งคำสั่ง SQL แบบกำหนดเองผ่านโดเมน หากใช้คำสั่งมาตรฐานให้กด "แทนค่าใหม่" แล้วรันอีกครั้ง หรือกด "คัดลอก SQL" ไปรันใน Navicat';
+                    } else if (xhr.statusText === 'timeout') {
+                        msg = 'หมดเวลารอผลลัพธ์จาก Agent (Timeout)';
+                    } else {
+                        msg = 'เกิดข้อผิดพลาดในการรันคำสั่ง SQL';
+                    }
+                }
                 showNavicatError(msg);
             },
             complete: function() {
@@ -1014,7 +1047,9 @@
                 const meta = resolveItemMeta(activeTemplateItem, h);
                 $('#sqlNavicatModalTitle').text(`${activeTemplateItem.title} [${meta.verLabel}]`);
                 $('#sqlNavicatModalSubtitle').text(`${activeTemplateItem._groupLabel} • ตาราง: ${meta.tables}`);
-                $('#navicatSqlTextarea').val(resolveSql(meta.sql, activeTemplateItem.param_mode, h));
+                const resolvedSql = resolveSql(meta.sql, activeTemplateItem.param_mode, h);
+                activeTemplateResolvedSql = resolvedSql;
+                $('#navicatSqlTextarea').val(resolvedSql);
             }
         });
 
@@ -1022,7 +1057,9 @@
             if (!activeTemplateItem) return;
             const h = getSelectedHospital(document.getElementById('navicatHospSelect'));
             const meta = resolveItemMeta(activeTemplateItem, h);
-            $('#navicatSqlTextarea').val(resolveSql(meta.sql, activeTemplateItem.param_mode, h));
+            const resolvedSql = resolveSql(meta.sql, activeTemplateItem.param_mode, h);
+            activeTemplateResolvedSql = resolvedSql;
+            $('#navicatSqlTextarea').val(resolvedSql);
             Swal.fire({ toast: true, position: 'top-end', icon: 'info', title: `แทนค่าพารามิเตอร์สำหรับ ${h.hospcode} (${meta.verLabel}) แล้ว`, showConfirmButton: false, timer: 1500 });
         });
 
