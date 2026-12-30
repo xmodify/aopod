@@ -93,7 +93,7 @@ class AemrService
                             'bmi'            => 0,
                             'is_smart_emr'   => true,
                             'source'         => 'smart_emr',
-                            'source_label'   => 'Smart EMR เขต 10',
+                            'source_label'   => 'Smart EMR',
                         ];
                     }
 

@@ -1392,8 +1392,8 @@
                 // Build Date Column
                 let dateColHtml = `<div><i class="fa-regular fa-calendar text-muted me-1"></i>${thaiDateFormatted}</div>`;
                 if (isIpd) {
-                    if (v.dch_date) {
-                        dateColHtml += `<div class="small text-muted mt-0.5"><i class="fa-solid fa-arrow-right-from-bracket me-1 text-secondary"></i>Dch: ${formatThaiDateTime(v.dch_date, v.dch_time)}</div>`;
+                    if (v.dchdate) {
+                        dateColHtml += `<div class="small text-muted mt-0.5"><i class="fa-solid fa-arrow-right-from-bracket me-1 text-secondary"></i>Dch: ${formatThaiDateTime(v.dchdate, v.dchtime)}</div>`;
                     } else if (!v.is_smart_emr) {
                         dateColHtml += `<div class="small text-danger fw-bold mt-0.5"><i class="fa-solid fa-circle-dot me-1"></i>ยังนอน รพ.</div>`;
                     }
@@ -1452,7 +1452,7 @@
                         <span class="badge badge-hosp" style="background:${hStyle.bg}; color:${hStyle.text}; border: 1px solid ${hStyle.border};">
                             <i class="fa-solid ${hStyle.icon} me-1"></i> ${escapeHtml(hospName)}
                         </span>
-                        ${v.is_smart_emr ? `<div class="mt-0.5"><span class="badge" style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; font-size:0.62rem; padding:1px 5px;"><i class="fa-solid fa-cloud me-1"></i>Smart EMR เขต 10</span></div>` : ''}
+                        ${v.is_smart_emr ? `<div class="mt-0.5"><span class="badge" style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; font-size:0.62rem; padding:1px 5px;"><i class="fa-solid fa-cloud me-1"></i>Smart EMR</span></div>` : ''}
                     </td>
                     <td>
                         <div class="fw-bold text-dark" style="font-size: 0.8rem;">${escapeHtml(visitHn)}</div>
@@ -1540,8 +1540,8 @@
         document.getElementById('mCliCC').textContent = visit.cc || '-';
 
         // IPD Fields
-        const admDateStr = visit.adm_date ? formatThaiDateTime(visit.adm_date, visit.adm_time) : thaiDateFormatted;
-        const dchDateStr = visit.dch_date ? formatThaiDateTime(visit.dch_date, visit.dch_time) : 'ยังไม่จำหน่าย (Admitted)';
+        const admDateStr = visit.admdate ? formatThaiDateTime(visit.admdate, visit.admtime) : thaiDateFormatted;
+        const dchDateStr = visit.dchdate ? formatThaiDateTime(visit.dchdate, visit.dchtime) : 'ยังไม่จำหน่าย (Admitted)';
         document.getElementById('mIpdAdmDate').textContent = admDateStr;
         document.getElementById('mIpdDchDate').textContent = dchDateStr;
         document.getElementById('mIpdLos').textContent = `${visit.los || 1} วัน`;
@@ -1567,7 +1567,7 @@
             document.getElementById('visitDetailModalLabel').textContent = 'รายละเอียดการรักษาผู้ป่วยใน (IPD)';
         } else if (isIpd) {
             modeSwitcherContainer.classList.remove('d-none');
-            ipdSummaryBadge.innerHTML = `<i class="fa-solid fa-bed-pulse me-1"></i> นอน รพ. ${visit.los || 1} วัน (${formatThaiDateTime(visit.adm_date || visit.vstdate, '')} - ${visit.dch_date ? formatThaiDateTime(visit.dch_date, '') : 'ปัจจุบัน'})`;
+            ipdSummaryBadge.innerHTML = `<i class="fa-solid fa-bed-pulse me-1"></i> นอน รพ. ${visit.los || 1} วัน (${formatThaiDateTime(visit.admdate || visit.vstdate, '')} - ${visit.dchdate ? formatThaiDateTime(visit.dchdate, '') : 'ปัจจุบัน'})`;
             switchModalMode('IPD');
         } else {
             modeSwitcherContainer.classList.add('d-none');
@@ -1585,7 +1585,7 @@
         // Update modal sub-title
         const isSmartEmr = Boolean(visit.is_smart_emr || visit.source === 'smart_emr');
         const anMetaText = isIpd && visit.an ? ` | AN: <strong>${escapeHtml(visit.an)}</strong>` : '';
-        const smartEmrBadge = isSmartEmr ? `<span class="badge ms-1" style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; font-size:0.72rem;"><i class="fa-solid fa-cloud me-1"></i>Smart EMR เขต 10</span>` : '';
+        const smartEmrBadge = isSmartEmr ? `<span class="badge ms-1" style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; font-size:0.72rem;"><i class="fa-solid fa-cloud me-1"></i>Smart EMR</span>` : '';
         document.getElementById('modalVisitMeta').innerHTML = `${isSmartEmr ? 'ข้อมูลการรักษาของ' : 'สืบค้นข้อมูลสดจากระบบ'} <strong>${escapeHtml(hospName)}</strong> ${smartEmrBadge} (VN: ${escapeHtml(visit.vn)}${anMetaText})`;
 
         setModalFetchStatus('loading', 'กำลังดึงข้อมูล...');
@@ -1635,7 +1635,7 @@
 
             activeModalDetail = data;
             setModalFetchStatus('success', data.is_smart_emr
-                ? 'ดึงข้อมูลสำเร็จจาก Smart EMR เขตสุขภาพที่ 10 (ไม่ใช่ข้อมูลสดจาก HOSxP)'
+                ? 'ดึงข้อมูลสำเร็จจาก Smart EMR (ไม่ใช่ข้อมูลสดจาก HOSxP)'
                 : 'ดึงข้อมูลสำเร็จจากฐานข้อมูล HOSxP แบบ Real-time');
             document.getElementById('modalFetchBadge').textContent = data.is_smart_emr ? 'Smart EMR' : '⚡ Live Federated';
             document.getElementById('mVitLatency').textContent = `⚡ ${data.latency_ms} ms (${data.source_label || 'ดึงสด'})`;

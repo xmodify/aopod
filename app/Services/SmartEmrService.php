@@ -515,7 +515,7 @@ class SmartEmrService
             'hospital_name'  => $hospName ?? 'โรงพยาบาลในเขตสุขภาพที่ 10',
             'is_smart_emr'   => true,
             'source'         => 'smart_emr',
-            'source_label'   => 'Smart EMR เขตสุขภาพที่ 10',
+            'source_label'   => 'Smart EMR',
             'cc'             => $vDetail['cc'] ?? '',
             'pi'             => $vDetail['pi'] ?? '',
             'ph'             => $vDetail['ph'] ?? '',
