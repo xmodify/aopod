@@ -53,7 +53,29 @@ class AdminController extends Controller
             'has_moph_alert_client_secret' => \App\Models\MainSetting::hasValue('moph_alert_client_secret') || !empty(config('moph.alert.client_secret', '')),
         ];
 
-        return view('admin.settings', compact('bedTypes', 'hospitals', 'mophSettings', 'hosxpVersions', 'hosxpVersionReady'));
+        $smartEmrEnabledRaw = \App\Models\MainSetting::get('smart_emr_enabled');
+        $smartEmrSettings = [
+            'enabled' => ($smartEmrEnabledRaw === null || $smartEmrEnabledRaw === '')
+                ? (bool) config('services.smartemr.enabled', true)
+                : in_array(strtoupper((string) $smartEmrEnabledRaw), ['Y', '1', 'TRUE'], true),
+            'url' => \App\Models\MainSetting::get('smart_emr_url', ''),
+            'default_url' => config('services.smartemr.url', 'http://sr10.moph.go.th/api/smartemr'),
+            'has_api_key' => \App\Models\MainSetting::hasValue('smart_emr_api_key') || !empty(config('services.smartemr.api_key', '')),
+            'has_db_api_key' => \App\Models\MainSetting::hasValue('smart_emr_api_key'),
+            'connect_timeout' => (float) \App\Models\MainSetting::get('smart_emr_connect_timeout', config('services.smartemr.connect_timeout', 2.0)),
+            'timeout' => (float) \App\Models\MainSetting::get('smart_emr_timeout', config('services.smartemr.timeout', 3.5)),
+        ];
+
+        return view('admin.settings', compact('bedTypes', 'hospitals', 'mophSettings', 'smartEmrSettings', 'hosxpVersions', 'hosxpVersionReady'));
+    }
+
+    /**
+     * หน้า Server Monitor: สถานะ Scheduler + cron, สำรองข้อมูล และ Log ระบบ
+     * (ข้อมูลของแต่ละแท็บดึงเองในพาร์เชียล / ผ่าน AJAX)
+     */
+    public function monitor()
+    {
+        return view('admin.monitor');
     }
 
     public function updateHosxpVersion(Request $request, $hospcode)
@@ -113,7 +135,7 @@ class AdminController extends Controller
             \App\Models\MainSetting::set('moph_alert_client_id', $request->moph_alert_client_id ?? '');
 
             // Only update secrets when admin explicitly types a new value (blank = keep existing encrypted secret)
-            foreach (\App\Models\MainSetting::SECRET_KEYS as $secretKey) {
+            foreach (['health_id_client_secret', 'provider_id_secret_key', 'moph_alert_client_secret'] as $secretKey) {
                 $newVal = trim((string) $request->input($secretKey, ''));
                 if ($newVal !== '') {
                     \App\Models\MainSetting::set($secretKey, $newVal);
@@ -131,6 +153,58 @@ class AdminController extends Controller
                 'message' => 'เกิดข้อผิดพลาดในการบันทึกการตั้งค่า'
             ], 500);
         }
+    }
+
+    public function updateSmartEmrSettings(Request $request)
+    {
+        if (!auth()->check() || !auth()->user()->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+
+        $validated = $request->validate([
+            'smart_emr_enabled' => ['nullable', 'string', 'in:Y,N'],
+            'smart_emr_url' => ['nullable', 'url:http,https', 'max:255'],
+            'smart_emr_api_key' => ['nullable', 'string', 'max:255'],
+            'smart_emr_clear_api_key' => ['nullable', 'boolean'],
+        ], [
+            'smart_emr_url.url' => 'URL ของ Smart EMR ต้องขึ้นต้นด้วย http:// หรือ https://',
+        ]);
+
+        try {
+            \App\Models\MainSetting::set('smart_emr_enabled', $request->has('smart_emr_enabled') ? 'Y' : 'N');
+            \App\Models\MainSetting::set('smart_emr_url', rtrim(trim((string) ($validated['smart_emr_url'] ?? '')), '/'));
+
+            if ($request->boolean('smart_emr_clear_api_key')) {
+                \App\Models\MainSetting::set('smart_emr_api_key', '');
+            } else {
+                $newKey = trim((string) $request->input('smart_emr_api_key', ''));
+                if ($newKey !== '') {
+                    \App\Models\MainSetting::set('smart_emr_api_key', $newKey);
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'บันทึกการตั้งค่า Smart EMR สำเร็จแล้ว',
+                'has_db_api_key' => \App\Models\MainSetting::hasValue('smart_emr_api_key'),
+            ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('Admin updateSmartEmrSettings error: ' . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'message' => 'เกิดข้อผิดพลาดในการบันทึกการตั้งค่า Smart EMR',
+            ], 500);
+        }
+    }
+
+    public function testSmartEmrConnection(\App\Services\SmartEmrService $smartEmrService)
+    {
+        if (!auth()->check() || !auth()->user()->isAdmin()) {
+            return response()->json(['success' => false, 'message' => 'ไม่มีสิทธิ์ดำเนินการ'], 403);
+        }
+
+        $result = $smartEmrService->testConnection();
+        return response()->json($result, 200);
     }
 
     public function createBedType(Request $request)

@@ -40,8 +40,12 @@ return [
     ],
 
     'smartemr' => [
-        'url' => env('SMART_EMR_URL', 'http://192.168.16.13:8080/api/smartemr'),
+        'enabled' => (bool) env('SMART_EMR_ENABLED', true),
+        'url' => env('SMART_EMR_URL', 'http://sr10.moph.go.th/api/smartemr'),
+        'api_key' => env('SMART_EMR_API_KEY', ''),
         'send_logs' => (bool) env('SMART_EMR_SEND_LOGS', false),
+        'connect_timeout' => (float) env('SMART_EMR_CONNECT_TIMEOUT', 2.0),
+        'timeout' => (float) env('SMART_EMR_TIMEOUT', 3.5),
     ],
 
 ];

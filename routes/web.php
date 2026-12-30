@@ -68,6 +68,7 @@ Route::middleware('auth:web')->group(function () {
 // Manage Area Protected Routes (Admin Only)
 Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::get('/manage/settings', [AdminController::class, 'settings'])->name('manage.settings');
+    Route::get('/manage/monitor', [AdminController::class, 'monitor'])->name('manage.monitor');
     // ปฏิทินวันหยุด (แท็บในหน้าตั้งค่าระบบ)
     Route::get('/manage/settings/holidays', [\App\Http\Controllers\Web\HolidayController::class, 'index'])->name('manage.holidays.index');
     Route::get('/manage/settings/holidays/preview', [\App\Http\Controllers\Web\HolidayController::class, 'preview'])->name('manage.holidays.preview');
@@ -87,6 +88,8 @@ Route::middleware(['auth:web', 'admin'])->group(function () {
     Route::get('/manage/settings/logs/download', [\App\Http\Controllers\Web\SystemLogController::class, 'download'])->name('manage.logs.download');
     Route::delete('/manage/settings/logs', [\App\Http\Controllers\Web\SystemLogController::class, 'clear'])->name('manage.logs.clear');
     Route::post('/manage/settings/moph', [AdminController::class, 'updateMophSettings'])->name('manage.settings.moph');
+    Route::post('/manage/settings/smart-emr', [AdminController::class, 'updateSmartEmrSettings'])->name('manage.settings.smart-emr');
+    Route::post('/manage/settings/smart-emr/test', [AdminController::class, 'testSmartEmrConnection'])->middleware('throttle:20,1')->name('manage.settings.smart-emr.test');
     Route::get('/manage/settings/upgrade-stream', [AdminController::class, 'upgradeStructureStream'])->name('manage.settings.upgrade-stream');
     Route::post('/manage/settings/upgrade-structure', [AdminController::class, 'upgradeStructure'])->name('manage.settings.upgrade-structure');
     Route::post('/manage/settings/git-pull', [AdminController::class, 'gitPull'])->name('manage.git-pull');

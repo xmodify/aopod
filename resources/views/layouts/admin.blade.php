@@ -353,6 +353,12 @@
           <span>ตั้งค่าระบบ</span>
         </a>
       </li>
+      <li class="sidebar-menu-item">
+        <a href="{{ route('manage.monitor') }}" class="sidebar-link {{ Request::is('manage/monitor*') ? 'active' : '' }}">
+          <i class="fa-solid fa-heart-pulse fs-5" style="color: #dc3545 !important;"></i>
+          <span>ตรวจสอบระบบ</span>
+        </a>
+      </li>
       @endif
       
       <li class="sidebar-menu-item mt-4">

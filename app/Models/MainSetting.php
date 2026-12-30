@@ -13,6 +13,7 @@ class MainSetting extends Model
         'health_id_client_secret',
         'provider_id_secret_key',
         'moph_alert_client_secret',
+        'smart_emr_api_key',
     ];
 
     protected $table = 'main_setting';

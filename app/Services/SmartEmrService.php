@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MainSetting;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
@@ -13,9 +14,170 @@ class SmartEmrService
      */
     protected string $baseUrl;
 
+    /**
+     * Whether Smart EMR integration is enabled.
+     */
+    protected bool $enabled;
+
+    /**
+     * Shared secret used to sign the HS256 JWT sent as "Authorization: Bearer <jwt>".
+     * This is the regional Smart EMR secret (API_HIS_SECRET_KEY) — AOPOD signs the token
+     * itself so it can talk to the Health Zone server directly (no middleware proxy).
+     */
+    protected string $apiKey;
+
+    /**
+     * HTTP timeouts (seconds).
+     */
+    protected float $connectTimeout;
+    protected float $defaultTimeout;
+
     public function __construct()
     {
-        $this->baseUrl = rtrim((string) config('services.smartemr.url', 'http://192.168.16.13:8080/api/smartemr'), '/');
+        $enabledSetting = MainSetting::get('smart_emr_enabled');
+        if ($enabledSetting === null || $enabledSetting === '') {
+            $this->enabled = (bool) config('services.smartemr.enabled', true);
+        } else {
+            $this->enabled = in_array(strtoupper((string) $enabledSetting), ['Y', '1', 'TRUE'], true);
+        }
+
+        $defaultUrl = (string) config('services.smartemr.url', 'http://sr10.moph.go.th/api/smartemr');
+        $this->baseUrl = rtrim((string) MainSetting::get('smart_emr_url', $defaultUrl), '/');
+
+        $defaultKey = (string) config('services.smartemr.api_key', '');
+        $this->apiKey = (string) MainSetting::get('smart_emr_api_key', $defaultKey);
+
+        $defaultConnectTimeout = (float) config('services.smartemr.connect_timeout', 2.0);
+        $this->connectTimeout = max(0.5, (float) MainSetting::get('smart_emr_connect_timeout', $defaultConnectTimeout));
+
+        $defaultTimeout = (float) config('services.smartemr.timeout', 3.5);
+        $this->defaultTimeout = max(1.0, (float) MainSetting::get('smart_emr_timeout', $defaultTimeout));
+    }
+
+    /**
+     * Check whether an API key is currently configured (DB or .env).
+     */
+    public function hasApiKey(): bool
+    {
+        return $this->apiKey !== '';
+    }
+
+    /**
+     * Check whether Smart EMR queries are enabled and configured.
+     */
+    public function isEnabled(): bool
+    {
+        return $this->enabled && $this->baseUrl !== '';
+    }
+
+    /**
+     * Test connectivity to the configured Smart EMR endpoint (ignores enabled toggle).
+     * Uses dummy non-existent CID 0000000000000 to verify connectivity and the JWT secret (Authorization: Bearer).
+     */
+    public function testConnection(): array
+    {
+        if ($this->baseUrl === '') {
+            return [
+                'success' => false,
+                'status_code' => null,
+                'latency_ms' => 0,
+                'url' => '',
+                'message' => 'ยังไม่ได้กำหนด Smart EMR URL',
+            ];
+        }
+
+        $startTime = microtime(true);
+        $testUrl = "{$this->baseUrl}/query/hospital/0000000000000";
+
+        try {
+            $response = $this->client($this->defaultTimeout)->get($testUrl);
+            $latencyMs = round((microtime(true) - $startTime) * 1000, 1);
+            $status = $response->status();
+
+            if ($status === 403 || $status === 401) {
+                return [
+                    'success' => false,
+                    'status_code' => $status,
+                    'latency_ms' => $latencyMs,
+                    'url' => $this->baseUrl,
+                    'message' => "เชื่อมต่อถึงปลายทางได้ แต่ถูกปฏิเสธ (HTTP {$status}) — ตรวจสอบ Secret Key ที่ใช้เซ็น JWT ให้ตรงกับที่เขตกำหนด",
+                ];
+            }
+
+            if ($response->successful() || $status === 404) {
+                return [
+                    'success' => true,
+                    'status_code' => $status,
+                    'latency_ms' => $latencyMs,
+                    'url' => $this->baseUrl,
+                    'message' => "เชื่อมต่อ Smart EMR สำเร็จ (HTTP {$status}, {$latencyMs} ms)",
+                ];
+            }
+
+            return [
+                'success' => false,
+                'status_code' => $status,
+                'latency_ms' => $latencyMs,
+                'url' => $this->baseUrl,
+                'message' => "ปลายทางตอบกลับ HTTP {$status} ({$latencyMs} ms)",
+            ];
+        } catch (\Throwable $e) {
+            $latencyMs = round((microtime(true) - $startTime) * 1000, 1);
+            return [
+                'success' => false,
+                'status_code' => null,
+                'latency_ms' => $latencyMs,
+                'url' => $this->baseUrl,
+                'message' => 'ไม่สามารถเชื่อมต่อได้: ' . $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Build configured HTTP client, attaching a freshly-signed JWT bearer token.
+     */
+    protected function client(?float $timeout = null)
+    {
+        $headers = [
+            'Accept' => 'application/json',
+        ];
+        $jwt = $this->buildJwt();
+        if ($jwt !== '') {
+            $headers['Authorization'] = 'Bearer ' . $jwt;
+        }
+
+        return Http::connectTimeout($this->connectTimeout)
+            ->timeout($timeout ?? $this->defaultTimeout)
+            ->withHeaders($headers);
+    }
+
+    /**
+     * Base64Url-encode (RFC 7515): base64 with +/ → -_ and no padding.
+     */
+    protected function base64UrlEncode(string $data): string
+    {
+        return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+    }
+
+    /**
+     * Sign a short-lived HS256 JWT with the regional shared secret.
+     * The Health Zone server only validates the signature (no claims are required),
+     * so the payload carries just iat/exp and no hospital code or user identity.
+     * Returns '' when no secret is configured (header will be omitted).
+     */
+    protected function buildJwt(): string
+    {
+        if ($this->apiKey === '') {
+            return '';
+        }
+
+        $now = time();
+        $header  = $this->base64UrlEncode(json_encode(['alg' => 'HS256', 'typ' => 'JWT'], JSON_UNESCAPED_SLASHES));
+        $payload = $this->base64UrlEncode(json_encode(['iat' => $now, 'exp' => $now + 300], JSON_UNESCAPED_SLASHES));
+        $signingInput = $header . '.' . $payload;
+        $signature = $this->base64UrlEncode(hash_hmac('sha256', $signingInput, $this->apiKey, true));
+
+        return $signingInput . '.' . $signature;
     }
 
     /**
@@ -34,13 +196,18 @@ class SmartEmrService
      */
     public function searchHospitals(string $cid): ?array
     {
+        if (!$this->isEnabled()) {
+            return null;
+        }
+
         $cleanCid = preg_replace('/\D/', '', $cid);
         if (strlen($cleanCid) !== 13) {
             return null;
         }
 
         try {
-            $response = Http::timeout(2.5)->get("{$this->baseUrl}/query/hospital/{$cleanCid}");
+            $response = $this->client($this->defaultTimeout)
+                ->get("{$this->baseUrl}/query/hospital/{$cleanCid}");
             if (!$response->successful()) {
                 Log::warning("Smart EMR hospital query failed [HTTP {$response->status()}]: {$this->baseUrl}/query/hospital/{$cleanCid}");
                 return null;
@@ -70,9 +237,15 @@ class SmartEmrService
      */
     public function getVisits(string $hospcode, string $cid): array
     {
+        if (!$this->isEnabled()) {
+            return [];
+        }
+
         $cleanCid = preg_replace('/\D/', '', $cid);
+        $safeHospcode = rawurlencode(trim($hospcode));
         try {
-            $response = Http::timeout(3.0)->get("{$this->baseUrl}/query/service/{$hospcode}/{$cleanCid}");
+            $response = $this->client($this->defaultTimeout)
+                ->get("{$this->baseUrl}/query/service/{$safeHospcode}/{$cleanCid}");
             if (!$response->successful()) {
                 return [];
             }
@@ -101,8 +274,16 @@ class SmartEmrService
      */
     public function getServiceProfile(string $hospcode, string $hn, string $vn): ?array
     {
+        if (!$this->isEnabled()) {
+            return null;
+        }
+
+        $safeHospcode = rawurlencode(trim($hospcode));
+        $safeHn = rawurlencode(trim($hn));
+        $safeVn = rawurlencode(trim($vn));
         try {
-            $response = Http::timeout(3.5)->get("{$this->baseUrl}/query/service-profile/{$hospcode}/{$hn}/{$vn}");
+            $response = $this->client($this->defaultTimeout)
+                ->get("{$this->baseUrl}/query/service-profile/{$safeHospcode}/{$safeHn}/{$safeVn}");
             if (!$response->successful()) {
                 return null;
             }
@@ -131,7 +312,7 @@ class SmartEmrService
     public function sendAuditLog(string $userName, string $cid): bool
     {
         // Stealth / Ghost Mode: Completely disabled (zero trace on external server)
-        if (!config('services.smartemr.send_logs', false)) {
+        if (!$this->isEnabled() || !config('services.smartemr.send_logs', false)) {
             return true;
         }
 
@@ -145,7 +326,7 @@ class SmartEmrService
             ];
 
             // Send non-blocking with 1 second timeout
-            $res = Http::timeout(1.0)->post("{$this->baseUrl}/query/saveLogs", $payload);
+            $res = $this->client(1.0)->post("{$this->baseUrl}/query/saveLogs", $payload);
             return $res->successful();
         } catch (\Throwable $e) {
             // Silently ignore log errors
