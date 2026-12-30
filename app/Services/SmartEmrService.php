@@ -289,30 +289,99 @@ class SmartEmrService
                 return null;
             }
 
-            $json = $response->json();
-            if (!is_array($json)) {
-                return null;
-            }
-
-            // API ตอบเป็น {"ok":true,"data":{...}} ต้องแกะ data ออกก่อน
-            $profile = $json['data'] ?? $json;
-            if (!is_array($profile)) {
-                return null;
-            }
-
-            // ถ้าไม่พบ visit ปลายทางยังตอบ ok พร้อมโครงว่าง จึงต้องถือว่าไม่พบข้อมูล
-            $detail = $profile['visit_detail'] ?? [];
-            $vitals = $detail['vital_sign'] ?? [];
-            unset($detail['vital_sign']);
-            $hasContent = array_filter($detail) || array_filter($vitals);
-            foreach (['diagnosis', 'drugs', 'orders', 'labs', 'procedures', 'xrays'] as $section) {
-                $hasContent = $hasContent || !empty($profile[$section]);
-            }
-
-            return $hasContent ? $profile : null;
+            return $this->parseServiceProfile($response);
         } catch (\Throwable $e) {
             Log::warning("Smart EMR service-profile query exception: " . $e->getMessage());
             return null;
+        }
+    }
+
+    /**
+     * แกะข้อมูลจากคำตอบของ service-profile คืน null ถ้าไม่พบข้อมูล
+     */
+    protected function parseServiceProfile(\Illuminate\Http\Client\Response $response): ?array
+    {
+        $json = $response->json();
+        if (!is_array($json)) {
+            return null;
+        }
+
+        // API ตอบเป็น {"ok":true,"data":{...}} ต้องแกะ data ออกก่อน
+        $profile = $json['data'] ?? $json;
+        if (!is_array($profile)) {
+            return null;
+        }
+
+        // ถ้าไม่พบ visit ปลายทางยังตอบ ok พร้อมโครงว่าง จึงต้องถือว่าไม่พบข้อมูล
+        $detail = $profile['visit_detail'] ?? [];
+        $vitals = $detail['vital_sign'] ?? [];
+        unset($detail['vital_sign']);
+        $hasContent = array_filter($detail) || array_filter($vitals);
+        foreach (['diagnosis', 'drugs', 'orders', 'labs', 'procedures', 'xrays'] as $section) {
+            $hasContent = $hasContent || !empty($profile[$section]);
+        }
+
+        return $hasContent ? $profile : null;
+    }
+
+    /**
+     * เติมวินิจฉัยหลัก สัญญาณชีพ และอาการสำคัญให้รายการ visit (API รายการ visit ไม่ส่งข้อมูลเหล่านี้มา)
+     * ดึงแบบขนานทีละ 10 เฉพาะ visit ล่าสุดไม่เกิน $limit และหยุดเมื่อใช้เวลาเกิน $budgetSeconds
+     *
+     * @param object[] $visits รายการ visit (แก้ไขค่าใน object โดยตรง)
+     */
+    public function enrichVisits(array $visits, int $limit = 30, float $budgetSeconds = 4.0): void
+    {
+        $visits = array_values(array_filter($visits, fn($v) => !empty($v->vn) && !empty($v->hn)));
+        if (!$this->isEnabled() || empty($visits)) {
+            return;
+        }
+
+        usort($visits, fn($a, $b) => strcmp("{$b->vstdate} {$b->vsttime}", "{$a->vstdate} {$a->vsttime}"));
+        $startTime = microtime(true);
+        $jwt = $this->buildJwt();
+
+        foreach (array_chunk(array_slice($visits, 0, $limit), 10) as $chunk) {
+            if (microtime(true) - $startTime > $budgetSeconds) {
+                break;
+            }
+
+            $responses = Http::pool(function ($pool) use ($chunk, $jwt) {
+                foreach ($chunk as $i => $v) {
+                    $request = $pool->as((string) $i)
+                        ->acceptJson()
+                        ->connectTimeout($this->connectTimeout)
+                        ->timeout($this->defaultTimeout);
+                    if ($jwt !== '') {
+                        $request = $request->withToken($jwt);
+                    }
+                    $path = implode('/', array_map(fn($x) => rawurlencode(trim((string) $x)), [$v->hospital_code, $v->hn, $v->vn]));
+                    $request->get("{$this->baseUrl}/query/service-profile/{$path}");
+                }
+            });
+
+            foreach ($chunk as $i => $v) {
+                $response = $responses[(string) $i] ?? null;
+                if (!$response instanceof \Illuminate\Http\Client\Response || !$response->successful()) {
+                    continue;
+                }
+                $profile = $this->parseServiceProfile($response);
+                if (!$profile) {
+                    continue;
+                }
+
+                $detail = $this->formatAsAopodVisitDetail($profile, $v->vn, $v->hospital_code, $v->hospital_name);
+                foreach (['bps', 'bpd', 'pulse', 'temperature', 'bw', 'height', 'bmi', 'cc'] as $field) {
+                    $v->{$field} = $detail[$field];
+                }
+                foreach ($detail['diagnoses'] as $diag) {
+                    if ($diag['diagtype'] === '1') {
+                        $v->pdx = $diag['icd10'];
+                        $v->pdx_name = $diag['diag_name'];
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -380,7 +449,7 @@ class SmartEmrService
                 'usage3'       => '',
                 'sp_use'       => '',
                 'sum_price'    => 0.0,
-                'med_category' => 'ยาผู้ป่วยนอก (OPD)',
+                'med_category' => 'Smart EMR',
                 'first_date'   => !empty($d['date_serv']) ? substr($d['date_serv'], 0, 10) : '',
                 'last_date'    => !empty($d['date_serv']) ? substr($d['date_serv'], 0, 10) : '',
                 'days_count'   => 1,
@@ -390,12 +459,23 @@ class SmartEmrService
         // 2. Map diagnoses
         $diagnoses = [];
         foreach ($rawDiags as $diag) {
-            $typeId = (string)($diag['diagtype_id'] ?? '1');
+            // บาง รพ. (เช่น หัวตะพาน) ส่ง diagtype_id ว่าง แล้วใส่เลขประเภทไว้ใน diag_type แทน
+            $typeId = trim((string)($diag['diagtype_id'] ?? ''));
+            if ($typeId === '' && ctype_digit(trim((string)($diag['diag_type'] ?? '')))) {
+                $typeId = trim((string)$diag['diag_type']);
+            }
             $diagnoses[] = [
                 'icd10'         => trim($diag['icd_code'] ?? ''),
-                'diag_name'     => trim($diag['icd_name'] ?? ''),
+                'diag_name'     => trim(preg_replace('/^[A-Z][0-9A-Z.]*\s*>\s*/i', '', (string)($diag['icd_name'] ?? ''))),
                 'diagtype'      => $typeId,
-                'diagtype_name' => $typeId === '1' ? 'Principal Diagnosis (โรคหลัก)' : 'Comorbidity (โรคร่วม)',
+                'diagtype_name' => match ($typeId) {
+                    '1' => 'Principal Diagnosis (โรคหลัก)',
+                    '2' => 'Comorbidity (โรคร่วม)',
+                    '3' => 'Complication (โรคแทรก)',
+                    '4' => 'Other (โรคอื่น)',
+                    '5' => 'External Cause (สาเหตุภายนอก)',
+                    default => 'ไม่ระบุประเภท',
+                },
                 'doctor_name'   => 'แพทย์ รพ. ต้นทาง',
             ];
         }

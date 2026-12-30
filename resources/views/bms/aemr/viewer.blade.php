@@ -563,10 +563,10 @@
 
             <div class="modal-body p-3 bg-slate-50" style="background-color: #f8fafc;">
                 <!-- Status Banner -->
-                <div class="alert alert-success d-flex align-items-center justify-content-between gap-2 mb-2 py-1 px-2.5 border-0 shadow-sm" style="border-radius: 10px; background: #dcfce7; color: #15803d;">
+                <div id="modalStatusBanner" class="alert alert-success d-flex align-items-center justify-content-between gap-2 mb-2 py-1 px-2.5 border-0 shadow-sm" style="border-radius: 10px; background: #dcfce7; color: #15803d;">
                     <div class="d-flex align-items-center gap-2 small fw-semibold">
-                        <i class="fa-solid fa-circle-check fs-6"></i>
-                        <span><strong>สถานะ:</strong> ดึงข้อมูลสำเร็จจากตาราง <code class="fw-bold text-dark">opitemrece</code> และฐานข้อมูล HOSxP แบบ Real-time</span>
+                        <i class="fa-solid fa-circle-check fs-6" id="modalStatusIcon"></i>
+                        <span><strong>สถานะ:</strong> <span id="modalStatusText">-</span></span>
                     </div>
                     <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50" id="modalFetchBadge">⚡ Live Federated</span>
                 </div>
@@ -1115,7 +1115,36 @@
 
     let activeHospitalFilter = 'ALL';
 
+    // คำเตือนเมื่อบาง รพ. มีข้อมูลจาก Smart EMR เท่านั้น (ไม่มีข้อมูลแพ้ยา/คลินิกโรคเรื้อรัง) คืนค่า '' ถ้าทุก รพ. มีข้อมูลจาก Agent
+    function getMissingClinicalNote(data) {
+        const hospitals = data.hospitals || [];
+        const missing = hospitals.filter(h => h.is_smart_emr);
+        if (missing.length === 0) return '';
+        if (missing.length === hospitals.length) return 'ไม่มีข้อมูลจากแหล่งนี้ กรุณาซักประวัติ';
+        return `ไม่มีข้อมูลจาก ${missing.map(h => h.name).join(', ')} กรุณาซักประวัติ`;
+    }
+
+    function missingClinicalNoteHtml(note) {
+        return `<div class="p-2 rounded-3 text-center small fw-semibold w-100" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d;"><i class="fa-solid fa-triangle-exclamation me-1"></i> ${escapeHtml(note)}</div>`;
+    }
+
+    function setModalFetchStatus(type, text) {
+        const styles = {
+            loading: { bg: '#e0f2fe', color: '#0369a1', icon: 'fa-spinner fa-spin' },
+            success: { bg: '#dcfce7', color: '#15803d', icon: 'fa-circle-check' },
+            error:   { bg: '#fee2e2', color: '#b91c1c', icon: 'fa-circle-xmark' },
+        };
+        const st = styles[type];
+        const banner = document.getElementById('modalStatusBanner');
+        banner.style.background = st.bg;
+        banner.style.color = st.color;
+        document.getElementById('modalStatusIcon').className = `fa-solid ${st.icon} fs-6`;
+        document.getElementById('modalStatusText').textContent = text;
+        document.getElementById('modalFetchBadge').classList.toggle('d-none', type !== 'success');
+    }
+
     function renderAemrData(data) {
+        const missingNote = getMissingClinicalNote(data);
         const pt = data.patient;
         document.getElementById('resPatientName').textContent = pt.full_name || '-';
         document.getElementById('resPatientHn').textContent = pt.hn || '-';
@@ -1180,6 +1209,11 @@
                 `;
                 allergyContainer.appendChild(div);
             });
+            if (missingNote) allergyContainer.insertAdjacentHTML('beforeend', missingClinicalNoteHtml(missingNote));
+        } else if (missingNote) {
+            allergyBadge.textContent = '?';
+            allergyBadge.className = 'badge bg-warning text-dark rounded-pill';
+            allergyContainer.innerHTML = missingClinicalNoteHtml(missingNote);
         } else {
             allergyBadge.textContent = '0';
             allergyBadge.className = 'badge bg-success rounded-pill';
@@ -1202,6 +1236,10 @@
                 badge.innerHTML = `<i class="fa-solid fa-notes-medical me-1"></i> ${escapeHtml(cl.clinic_name)} ${cl.hospital_name ? `<small class="text-muted">(${escapeHtml(cl.hospital_name)})</small>` : ''} ${cl.begin_date ? `<small class="text-muted">[${formatThaiDateTime(cl.begin_date, '')}]</small>` : ''}`;
                 clinicContainer.appendChild(badge);
             });
+            if (missingNote) clinicContainer.insertAdjacentHTML('beforeend', missingClinicalNoteHtml(missingNote));
+        } else if (missingNote) {
+            clinicBadge.textContent = '?';
+            clinicContainer.innerHTML = missingClinicalNoteHtml(missingNote);
         } else {
             clinicBadge.textContent = '0';
             clinicContainer.innerHTML = `
@@ -1352,7 +1390,7 @@
                 if (isIpd) {
                     if (v.dch_date) {
                         dateColHtml += `<div class="small text-muted mt-0.5"><i class="fa-solid fa-arrow-right-from-bracket me-1 text-secondary"></i>Dch: ${formatThaiDateTime(v.dch_date, v.dch_time)}</div>`;
-                    } else {
+                    } else if (!v.is_smart_emr) {
                         dateColHtml += `<div class="small text-danger fw-bold mt-0.5"><i class="fa-solid fa-circle-dot me-1"></i>ยังนอน รพ.</div>`;
                     }
                 }
@@ -1364,9 +1402,9 @@
                         <span class="badge" style="background:#ffedd5; color:#9a3412; border:1px solid #fed7aa; font-weight:600; font-size: 0.74rem; padding: 2px 6px;">
                             <i class="fa-solid fa-bed-pulse me-1"></i> ${escapeHtml(v.ward_name || v.department || 'IPD')}
                         </span>
-                        <div class="small fw-bold mt-0.5" style="color:#c2410c; font-size: 0.74rem;">
+                        ${v.is_smart_emr ? '' : `<div class="small fw-bold mt-0.5" style="color:#c2410c; font-size: 0.74rem;">
                             <i class="fa-solid fa-clock-rotate-left me-1"></i> นอน ${v.los || 1} วัน
-                        </div>
+                        </div>`}
                     `;
                 } else {
                     deptColHtml = `
@@ -1469,20 +1507,23 @@
         document.getElementById('mPtPttype').textContent = visit.pttype_name || pt.pttype || '-';
         document.getElementById('mPtSexAge').textContent = `${pt.sex} / ${pt.age}`;
         
+        const missingNote = getMissingClinicalNote(currentPatientData);
+        const missingNoteInline = missingNote ? `<span class="small fw-semibold" style="color:#b45309;"><i class="fa-solid fa-triangle-exclamation me-1"></i>${escapeHtml(missingNote)}</span>` : '';
+
         // Allergies preview
         if (currentPatientData.allergies && currentPatientData.allergies.length > 0) {
             const alNames = currentPatientData.allergies.map(a => a.agent).join(', ');
-            document.getElementById('mPtAllergy').innerHTML = `<span class="badge bg-danger">${escapeHtml(alNames)}</span>`;
+            document.getElementById('mPtAllergy').innerHTML = `<span class="badge bg-danger">${escapeHtml(alNames)}</span> ${missingNoteInline}`;
         } else {
-            document.getElementById('mPtAllergy').innerHTML = `<span class="text-success small fw-semibold">ไม่แพ้ยา</span>`;
+            document.getElementById('mPtAllergy').innerHTML = missingNoteInline || `<span class="text-success small fw-semibold">ไม่พบประวัติการแพ้ยาในระบบ</span>`;
         }
 
         // Clinics preview
         if (currentPatientData.clinics && currentPatientData.clinics.length > 0) {
             const clNames = currentPatientData.clinics.map(c => c.clinic_name).join(', ');
-            document.getElementById('mPtClinic').innerHTML = `<span class="badge bg-primary bg-opacity-10 text-primary border">${escapeHtml(clNames)}</span>`;
+            document.getElementById('mPtClinic').innerHTML = `<span class="badge bg-primary bg-opacity-10 text-primary border">${escapeHtml(clNames)}</span> ${missingNoteInline}`;
         } else {
-            document.getElementById('mPtClinic').textContent = '-';
+            document.getElementById('mPtClinic').innerHTML = missingNoteInline || '-';
         }
 
         // 2. Fill Column 2 (Clinical & Admission Info)
@@ -1511,7 +1552,15 @@
         const modeSwitcherContainer = document.getElementById('modalModeSwitcherContainer');
         const ipdSummaryBadge = document.getElementById('modalIpdLosSummary');
 
-        if (isIpd) {
+        if (isIpd && visit.is_smart_emr) {
+            // Smart EMR ไม่มีวันจำหน่าย/วันนอน และไม่แยกรายการ OPD/IPD จึงใช้มุมมองเดียว แต่ระบุว่าเป็นผู้ป่วยใน
+            modeSwitcherContainer.classList.add('d-none');
+            switchModalMode('OPD');
+            document.getElementById('cardClinicalHeader').innerHTML = '<i class="fa-solid fa-bed-pulse text-danger"></i> ข้อมูลผู้ป่วยใน (IPD)';
+            document.getElementById('rimsModalHeader').classList.add('header-ipd');
+            document.getElementById('modalHeaderIcon').innerHTML = '<i class="fa-solid fa-bed-pulse"></i>';
+            document.getElementById('visitDetailModalLabel').textContent = 'รายละเอียดการรักษาผู้ป่วยใน (IPD)';
+        } else if (isIpd) {
             modeSwitcherContainer.classList.remove('d-none');
             ipdSummaryBadge.innerHTML = `<i class="fa-solid fa-bed-pulse me-1"></i> นอน รพ. ${visit.los || 1} วัน (${formatThaiDateTime(visit.adm_date || visit.vstdate, '')} - ${visit.dch_date ? formatThaiDateTime(visit.dch_date, '') : 'ปัจจุบัน'})`;
             switchModalMode('IPD');
@@ -1532,10 +1581,12 @@
         const isSmartEmr = Boolean(visit.is_smart_emr || visit.source === 'smart_emr');
         const anMetaText = isIpd && visit.an ? ` | AN: <strong>${escapeHtml(visit.an)}</strong>` : '';
         const smartEmrBadge = isSmartEmr ? `<span class="badge ms-1" style="background:#f3e8ff; color:#7e22ce; border:1px solid #d8b4fe; font-size:0.72rem;"><i class="fa-solid fa-cloud me-1"></i>Smart EMR เขต 10</span>` : '';
-        document.getElementById('modalVisitMeta').innerHTML = `สืบค้นข้อมูลสดจากระบบ <strong>${escapeHtml(hospName)}</strong> ${smartEmrBadge} (VN: ${escapeHtml(visit.vn)}${anMetaText})`;
+        document.getElementById('modalVisitMeta').innerHTML = `${isSmartEmr ? 'ข้อมูลการรักษาของ' : 'สืบค้นข้อมูลสดจากระบบ'} <strong>${escapeHtml(hospName)}</strong> ${smartEmrBadge} (VN: ${escapeHtml(visit.vn)}${anMetaText})`;
+
+        setModalFetchStatus('loading', 'กำลังดึงข้อมูล...');
 
         // Reset Table Contents for all 5 Tabs
-        document.getElementById('modalMedTableBody').innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังดึงรายการยาจาก opitemrece...</td></tr>';
+        document.getElementById('modalMedTableBody').innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังดึงรายการยา...</td></tr>';
         document.getElementById('modalNonDrugTableBody').innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังดึงค่ารักษาพยาบาล (icode 3%)...</td></tr>';
         document.getElementById('modalLabTableBody').innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังดึงผลตรวจ Lab...</td></tr>';
         document.getElementById('modalDiagTableBody').innerHTML = '<tr><td colspan="4" class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm text-primary me-2"></div>กำลังดึงข้อมูลการวินิจฉัย...</td></tr>';
@@ -1572,11 +1623,16 @@
             const data = await response.json();
 
             if (!data.success) {
+                setModalFetchStatus('error', data.message || 'ดึงข้อมูลไม่สำเร็จ');
                 document.getElementById('modalMedTableBody').innerHTML = `<tr><td colspan="5" class="text-danger text-center py-3">${escapeHtml(data.message || 'เกิดข้อผิดพลาดในการโหลดข้อมูล')}</td></tr>`;
                 return;
             }
 
             activeModalDetail = data;
+            setModalFetchStatus('success', data.is_smart_emr
+                ? 'ดึงข้อมูลสำเร็จจาก Smart EMR เขตสุขภาพที่ 10 (ไม่ใช่ข้อมูลสดจาก HOSxP)'
+                : 'ดึงข้อมูลสำเร็จจากฐานข้อมูล HOSxP แบบ Real-time');
+            document.getElementById('modalFetchBadge').textContent = data.is_smart_emr ? 'Smart EMR' : '⚡ Live Federated';
             document.getElementById('mVitLatency').textContent = `⚡ ${data.latency_ms} ms (${data.source_label || 'ดึงสด'})`;
 
             // Update IPD fields if returned in detail
@@ -1620,6 +1676,7 @@
             renderModalTabs(currentModalMode, data);
 
         } catch (err) {
+            setModalFetchStatus('error', 'โหลดข้อมูลล้มเหลว');
             document.getElementById('modalMedTableBody').innerHTML = `<tr><td colspan="5" class="text-danger text-center py-3">โหลดข้อมูลล้มเหลว: ${escapeHtml(err.message || 'เกิดข้อผิดพลาด')}</td></tr>`;
         }
     }
@@ -1915,7 +1972,7 @@
                 const idx = (page - 1) * effectiveSize + i + 1;
                 const tr = document.createElement('tr');
                 let catBadge = '';
-                if (m.med_category) {
+                if (m.med_category && m.med_category !== 'Smart EMR') {
                     if (m.med_category.includes('ยากลับบ้าน')) {
                         catBadge = `<span class="badge-home-med mb-1"><i class="fa-solid fa-house-medical"></i> ยากลับบ้าน</span>`;
                     } else if (m.med_category.includes('นอน รพ.')) {

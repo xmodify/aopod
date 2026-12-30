@@ -50,6 +50,7 @@ class AemrService
 
                 $localHospCodes = collect($resultsFromHospitals)->pluck('hospital.code')->all();
 
+                $smartVisits = [];
                 foreach ($smartEmrData['hospitals'] as $sHosp) {
                     $hCode = (string)($sHosp['hospcode'] ?? '');
                     $hName = $sHosp['name'] ?? 'โรงพยาบาลในเขตสุขภาพที่ 10';
@@ -72,7 +73,8 @@ class AemrService
                             'vn'             => (string)($v['vn'] ?? ''),
                             'hn'             => (string)($v['hn'] ?? ($smartEmrData['profile']['hn'] ?? '')),
                             'an'             => $v['an'] ?? null,
-                            'is_ipd'         => !empty($v['an']),
+                            // Smart EMR มักไม่ส่ง AN มา จึงดูจากชื่อแผนกด้วย
+                            'is_ipd'         => !empty($v['an']) || str_starts_with(trim((string)$vClinic), 'ผู้ป่วยใน'),
                             'department'     => $vClinic,
                             'clinic'         => $vClinic,
                             'doctor_name'    => 'แพทย์ รพ. ต้นทาง',
@@ -95,6 +97,7 @@ class AemrService
                         ];
                     }
 
+                    $smartVisits = array_merge($smartVisits, $formattedVisits);
                     $resultsFromHospitals[] = [
                         'success' => true,
                         'found'   => true,
@@ -121,6 +124,9 @@ class AemrService
                         'is_smart_emr'       => true,
                     ];
                 }
+
+                // visit เป็น object ที่ใช้ร่วมกับ $resultsFromHospitals จึงเติมค่าได้โดยตรง
+                $this->smartEmrService->enrichVisits($smartVisits);
             }
         } catch (\Throwable $ex) {
             Log::warning("Smart EMR federate query error: " . $ex->getMessage());
@@ -171,6 +177,8 @@ class AemrService
                     'code' => $hCode,
                     'name' => $hName,
                     'visit_count' => $vCount,
+                    // Smart EMR ไม่มีข้อมูลแพ้ยา/คลินิกโรคเรื้อรัง หน้าจอใช้ค่านี้เพื่อแสดงคำเตือน
+                    'is_smart_emr' => !empty($hData['is_smart_emr']),
                 ];
 
                 if (!empty($hData['patient']['hn'])) {
