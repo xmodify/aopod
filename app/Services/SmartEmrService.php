@@ -251,13 +251,14 @@ class SmartEmrService
             }
 
             $data = $response->json();
-            if (is_array($data)) {
-                return $data;
+            if (!is_array($data)) {
+                return [];
             }
-            if (is_array($data['data'] ?? null)) {
-                return $data['data'];
-            }
-            return [];
+
+            // API ตอบเป็น {"ok":true,"data":[...]} ต้องแกะ data ออกก่อน (รองรับกรณีตอบเป็น list ตรง ๆ ด้วย)
+            $rows = array_is_list($data) ? $data : ($data['data'] ?? []);
+
+            return is_array($rows) ? array_values(array_filter($rows, 'is_array')) : [];
         } catch (\Throwable $e) {
             Log::warning("Smart EMR visits query exception for hospcode {$hospcode}: " . $e->getMessage());
             return [];
@@ -293,7 +294,22 @@ class SmartEmrService
                 return null;
             }
 
-            return $json;
+            // API ตอบเป็น {"ok":true,"data":{...}} ต้องแกะ data ออกก่อน
+            $profile = $json['data'] ?? $json;
+            if (!is_array($profile)) {
+                return null;
+            }
+
+            // ถ้าไม่พบ visit ปลายทางยังตอบ ok พร้อมโครงว่าง จึงต้องถือว่าไม่พบข้อมูล
+            $detail = $profile['visit_detail'] ?? [];
+            $vitals = $detail['vital_sign'] ?? [];
+            unset($detail['vital_sign']);
+            $hasContent = array_filter($detail) || array_filter($vitals);
+            foreach (['diagnosis', 'drugs', 'orders', 'labs', 'procedures', 'xrays'] as $section) {
+                $hasContent = $hasContent || !empty($profile[$section]);
+            }
+
+            return $hasContent ? $profile : null;
         } catch (\Throwable $e) {
             Log::warning("Smart EMR service-profile query exception: " . $e->getMessage());
             return null;
@@ -400,12 +416,14 @@ class SmartEmrService
         $labResults = [];
         foreach ($rawLabs as $lab) {
             $labResults[] = [
-                'lab_name'   => $lab['lab_name'] ?? ($lab['test_name'] ?? '-'),
-                'lab_result' => $lab['lab_result'] ?? ($lab['result'] ?? '-'),
-                'unit'       => $lab['unit'] ?? '',
-                'ref_range'  => $lab['ref_range'] ?? '',
-                'flag'       => '',
-                'order_date' => !empty($lab['date_serv']) ? substr($lab['date_serv'], 0, 10) : '',
+                'lab_name'     => $lab['lab_name'] ?? ($lab['test_name'] ?? '-'),
+                'lab_result'   => $lab['lab_result'] ?? ($lab['result'] ?? '-'),
+                'lab_unit'     => $lab['unit'] ?? '',
+                'normal_value' => $lab['standard_result'] ?? '-',
+                'order_date'   => !empty($lab['date_serv']) ? substr($lab['date_serv'], 0, 10) : '',
+                'order_time'   => $lab['time_serv'] ?? '',
+                'lab_group'    => $lab['labgroup'] ?? 'ผลตรวจทั่วไป',
+                'category'     => 'OPD',
             ];
         }
 

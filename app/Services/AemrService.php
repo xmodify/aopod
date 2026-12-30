@@ -503,7 +503,18 @@ class AemrService
                 // Agent HTTP unavailable, continue to local fallback
             }
 
-            // 4. Fallback to direct local HOSxP database if connected
+            // 4. Agent ไม่ตอบ: ใช้ Smart EMR แทน เพราะรายการ visit ของ รพ. นี้อาจมาจาก Smart EMR ตั้งแต่ตอนค้นหา
+            if ($isLocalAgentHosp && !empty($hn)) {
+                $profile = $this->smartEmrService->getServiceProfile($hospitalCode, $hn, $vn);
+                if ($profile) {
+                    $formatted = $this->smartEmrService->formatAsAopodVisitDetail($profile, $vn, $hospitalCode, $hosp->name ?? null);
+                    $formatted['success'] = true;
+                    $formatted['latency_ms'] = round((microtime(true) - $startTime) * 1000, 2);
+                    return $formatted;
+                }
+            }
+
+            // 5. Fallback to direct local HOSxP database if connected
             $directDetail = $this->collectLocalHosxpVisitDetail($vn);
             if ($directDetail) {
                 $directDetail['success'] = true;
